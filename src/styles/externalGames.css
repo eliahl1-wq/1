@@ -13,8 +13,8 @@
 .external-formats>div:first-child{border-color:var(--accent-border)}
 .external-formats strong,.external-formats small,.external-player small,.external-result small{display:block}
 .external-formats strong,.external-player strong,.external-result strong{color:var(--text-h);overflow-wrap:anywhere}
-.external-practice{display:grid;gap:8px;justify-items:start}
-.external-practice label{display:grid;gap:5px;width:100%;font-size:.78rem}
+.external-copy{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-block:4px}
+.external-copy .input{max-width:340px}
 .external-player{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .external-player>div{flex:1;min-width:0}
 .external-avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:var(--r-md);background:var(--accent-dim);color:var(--accent);font-weight:800}

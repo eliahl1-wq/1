@@ -1760,7 +1760,7 @@ export default function PreGame() {
                                                 </svg>
                                             </span>
                                             <span className="free-mode-option__copy">
-                                                <strong>Free play</strong>
+                                                <strong>Free Demo</strong>
                                             </span>
                                         </label>
                                     )}

@@ -171,6 +171,7 @@ function App() {
                 <Route path="/surviv-battle-royale" element={<PreGame />} />
                 <Route path="/admin" element={<AdminRoute><Suspense fallback={<AppLoadingScreen />}><AdminDashboard /></Suspense></AdminRoute>} />
                 <Route path="/external-games" element={<ExternalGamesRoute />} />
+                <Route path="/external-games/room/:roomId" element={<ExternalGamesRoute />} />
                 <Route path="/how-it-works" element={<LazyPage><HowItWorks /></LazyPage>} />
                 <Route path="/faq" element={<LazyPage><Faq /></LazyPage>} />
                 <Route path="/rewards" element={<PrivateRoute><LazyPage><Rewards /></LazyPage></PrivateRoute>} />
