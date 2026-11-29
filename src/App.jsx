@@ -33,6 +33,7 @@ import { isBattleRoyaleAvailable } from './constants/features';
 import useSitePresence from './hooks/useSitePresence';
 import AgarTokenExperience from './features/agar/ui/AgarTokenExperience';
 import { isPublicFreeModeEnabled } from './utils/freeMode';
+import { getGuestDemoLaunch } from './utils/guestDemo';
 import { applyRouteSeoPolicy } from './utils/seo';
 
 function RouteSeoPolicy() {
@@ -86,7 +87,10 @@ function ArenaRoute({ children }) {
   const { user, isAuthenticated, loading } = useAuth();
   const location = useLocation();
   if (loading) return <AppLoadingScreen />;
-  if (!isAuthenticated) return <Navigate to="/login" />;
+  if (!isAuthenticated) {
+    return getGuestDemoLaunch(location.pathname) ? children
+      : <Navigate to={{ pathname: '/login', search: location.search }} replace />;
+  }
   if (user?.freePlay) return children;
   if (isPublicFreeModeEnabled()) return children;
   if (isBattleRoyaleSession(!!user?.isAdmin)) return children;

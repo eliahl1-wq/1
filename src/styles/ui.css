@@ -1837,7 +1837,7 @@
   border: 1px solid var(--border-2);
   border-radius: var(--r-lg);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 24px;
   align-items: center;
   animation: fadeUp 0.35s ease-out;
@@ -1874,56 +1874,27 @@
   line-height: 1.45;
 }
 
-.guest-banner-links {
+.guest-banner-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-top: 8px;
-  font-size: 0.64rem;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.guest-banner-register {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--text-2);
+  font-size: .8rem;
   font-weight: 650;
+  text-underline-offset: 3px;
 }
 
-.guest-banner-links a {
-  color: var(--text-3);
-  text-decoration: none;
-}
-
-.guest-banner-links a:hover {
-  color: var(--accent);
-}
-
-.guest-banner-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.guest-step {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.guest-step-num {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--accent-dim);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  font-size: 0.65rem;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
+.guest-banner-register:hover { color: var(--text-h); }
 
 .guest-banner-cta {
-  grid-column: auto;
+  min-height: 44px;
   width: fit-content;
   padding: 0 18px;
   border-radius: var(--r-md);
@@ -3666,19 +3637,12 @@
   .guest-banner {
     width: calc(100% - 24px);
     margin: 12px auto;
-    padding: 16px;
+    padding: 12px 14px;
     grid-template-columns: 1fr;
-    gap: 14px;
-  }
-
-  .guest-banner-steps {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 10px 16px;
+    gap: 8px;
   }
 
   .guest-banner-cta {
-    width: 100%;
     text-align: center;
   }
 
@@ -5420,26 +5384,20 @@ input[type='checkbox']:focus-visible { box-shadow: var(--focus-ring); }
 .game-card.main-card{padding:22px 24px 14px}
 .pregame-nickname-block{margin-bottom:14px}
 .lobby-stake-selection{position:relative;width:100%;margin:0 auto 10px;padding:0;box-sizing:border-box;border:0;background:transparent}
-.free-mode-option{display:inline-flex;min-height:24px;box-sizing:border-box;align-items:center;gap:7px;margin:0 0 7px 1px;padding:0;border:0;background:transparent;cursor:pointer}
-.free-mode-option:hover .free-mode-option__copy strong{color:#d8d0ff}
-.free-mode-option>input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.free-mode-option__control{display:flex;width:17px;height:17px;flex:0 0 17px;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.2);border-radius:4px;background:rgba(5,6,9,.48);color:transparent;transition:background-color var(--duration-fast) var(--ease-standard),border-color var(--duration-fast) var(--ease-standard),color var(--duration-fast) var(--ease-standard)}
-.free-mode-option__control svg{width:10px;height:8px}
-.free-mode-option__copy{display:inline-flex;align-items:center}
-.free-mode-option__copy strong{color:var(--text-muted);font-size:.69rem;font-weight:690;line-height:1;transition:color var(--duration-fast) var(--ease-standard)}
-.free-mode-option--active .free-mode-option__control{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
-.free-mode-option--active .free-mode-option__copy strong{color:#d8d0ff}
-.free-mode-option:has(input:focus-visible) .free-mode-option__control{box-shadow:var(--focus-ring)}
-.free-mode-option:has(input:disabled){cursor:default;opacity:.72}
+.lobby-demo-button{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;box-sizing:border-box;width:100%;min-height:44px;margin:0 0 11px;padding:8px 12px;border:1px solid var(--accent-border);border-radius:var(--r-md);background:var(--accent-dim);color:var(--text-h);font:inherit;text-align:left;cursor:pointer;transition:background-color var(--duration-fast),border-color var(--duration-fast)}
+.lobby-demo-button:hover:not(:disabled),.lobby-demo-button.is-selected{border-color:var(--accent);background:rgba(167,139,250,.14)}
+.lobby-demo-button:focus-visible,.guest-banner-register:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.lobby-demo-button:disabled{opacity:.62;cursor:default}
+.lobby-demo-label{display:inline-flex;align-items:center;gap:8px;font-size:.86rem}
+.lobby-demo-label svg{width:13px;height:13px;color:var(--accent);flex:none}
+.lobby-demo-detail{color:var(--text-2);font-size:.72rem;font-weight:550}
+.lobby-demo-error{margin:8px 0 0;color:var(--text-h);font-size:.78rem;line-height:1.4}
 .lobby-stake-note{margin-top:7px;color:var(--accent);font-size:.7rem;font-weight:620;line-height:17px;text-align:center}
 @keyframes amount-option-pulse{0%,100%{border-color:rgba(173,152,255,.18);background:rgba(173,152,255,.018);box-shadow:none}50%{border-color:rgba(173,152,255,.56);background:rgba(173,152,255,.065);box-shadow:inset 0 0 0 1px rgba(173,152,255,.07)}}
 .lobby-tier-btn--needs-selection{animation:amount-option-pulse 2.15s ease-in-out infinite}
 .lobby-tier-btn--needs-selection:nth-child(2){animation-delay:.12s}
 .lobby-tier-btn--needs-selection:nth-child(3){animation-delay:.24s}
 .lobby-tier-btn--needs-selection:nth-child(4){animation-delay:.36s}
-.free-mode-option--active+.lobby-tier-row .lobby-tier-btn--free-covered:disabled{position:relative;overflow:hidden;opacity:1;border-color:rgba(255,255,255,.075);background:rgba(135,138,148,.11);color:var(--text-muted);box-shadow:inset 0 1px 0 rgba(255,255,255,.025)!important}
-.lobby-tier-btn__free-price{opacity:.18;filter:grayscale(1)}
-.lobby-tier-btn__free-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d5ccff;font-family:var(--ui);font-size:.69rem;font-weight:780;letter-spacing:.055em;text-transform:uppercase}
 @media (prefers-reduced-motion:reduce){.lobby-tier-btn--needs-selection,.selection-step--active,.selection-step--active .mode-mini-card{animation:none!important}}
 .game-card.main-card .hiw-wrap{margin-top:8px}
 .game-card.main-card .hiw-toggle{min-height:27px;font-size:.68rem;line-height:1}
@@ -5543,7 +5501,7 @@ input[type='checkbox']:focus-visible { box-shadow: var(--focus-ring); }
   .pre-game-grid .stats-card,
   .pre-game-grid .leaderboard-card{width:100%}
   .game-card.main-card{padding:18px 18px 12px}
-  .free-mode-option{min-height:26px;margin-bottom:7px}
+  .lobby-demo-button{margin-bottom:8px}
   .game-card.main-card .hiw-wrap{margin-top:7px}
   .game-card.main-card .hiw-toggle{min-height:27px}
   .play-btn{min-height:46px;font-size:.96rem}

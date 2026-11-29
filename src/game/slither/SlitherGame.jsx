@@ -4,6 +4,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from
 import { useNavigate, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../../context/AuthContext';
+import { getGuestDemoLaunch, trackArenaWelcome } from '../../utils/guestDemo';
 
 import { io } from 'socket.io-client';
 
@@ -64,12 +65,16 @@ export default function SlitherGame() {
 
     const location = useLocation();
 
-    const { user, token: authToken, refreshUser, applyOptimisticBalanceDelta } = useAuth();
+    const { user, token: accountToken, refreshUser, applyOptimisticBalanceDelta } = useAuth();
+    const guestDemo = accountToken ? null : getGuestDemoLaunch(location.pathname);
+    const authToken = accountToken || guestDemo?.token;
+    const resultKey = guestDemo ? 'guest-slither' : 'slither';
     const balanceCurrency = getStoredBalanceCurrency();
     const [serverSolPrice, setServerSolPrice] = useState(0);
     const gameSolPrice = serverSolPrice || Number(user?.solPrice) || 0;
 
-    const pendingAtMount = loadPendingResult('slither');
+    const pendingAtMount = loadPendingResult(resultKey);
+    const demoResultRef = useRef(!!guestDemo || !!pendingAtMount?.demoRound);
     const blockAutoJoinRef = useRef(!!pendingAtMount);
 
     const canvasRef = useRef(null);
@@ -163,17 +168,17 @@ export default function SlitherGame() {
     const dismissBrIntro = useCallback(() => setBrShowIntro(false), []);
 
     const matchNickname = hideNames ? ' ' : (location.state?.nickname || user?.username || 'Guest');
-    const gameModeStored = localStorage.getItem('current_game_mode') || 'slither';
+    const gameModeStored = guestDemo?.mode || localStorage.getItem('current_game_mode') || 'slither';
     const tournamentId = location.state?.tournamentId || localStorage.getItem('current_tournament_id');
-    const isTournamentMode = gameModeStored === 'tournament-slither'
-        || location.state?.selectedMode === 'tournament-slither';
-    const isBRMode = gameModeStored.startsWith('br-') || !!location.state?.battleRoyale;
+    const isTournamentMode = !guestDemo && (gameModeStored === 'tournament-slither'
+        || location.state?.selectedMode === 'tournament-slither');
+    const isBRMode = !guestDemo && (gameModeStored.startsWith('br-') || !!location.state?.battleRoyale);
     const isCompetitiveMode = gameModeStored === 'competitive-slither' || location.state?.selectedMode === 'competitive-slither';
-    const entryFeeUsd = isTournamentMode ? 1 : isBRMode
+    const entryFeeUsd = guestDemo?.entryFeeUsd ?? (isTournamentMode ? 1 : isBRMode
         ? normalizeBREntryFee(localStorage.getItem('selected_entry_fee'))
         : isCompetitiveMode
             ? normalizeCompetitiveEntryFee(localStorage.getItem('selected_entry_fee'))
-            : normalizeEntryFee(localStorage.getItem('selected_entry_fee'));
+            : normalizeEntryFee(localStorage.getItem('selected_entry_fee')));
 
     joinParamsRef.current = {
         nickname: matchNickname,
@@ -259,7 +264,7 @@ export default function SlitherGame() {
     const handlePlayAgain = useCallback(() => {
         if (playAgainPendingRef.current) return;
         if (joinParamsRef.current.isTournament) {
-            clearPendingResult('slither');
+            clearPendingResult(resultKey);
             navigate(`/tournaments/${joinParamsRef.current.tournamentId}/lobby`);
             return;
         }
@@ -288,13 +293,13 @@ export default function SlitherGame() {
                 skinColor: preferredSkin,
                 skinId: getPremiumSkinId(preferredSkin),
                 useFreeTicket: false,
-                publicFreeMode: isPublicFreeModeEnabled(),
+                publicFreeMode: !!guestDemo || isPublicFreeModeEnabled(),
             });
         }
     }, [authToken, liveSession, navigate]);
 
     const handleLobby = useCallback(() => {
-        clearPendingResult('slither');
+        clearPendingResult(resultKey);
         blockAutoJoinRef.current = true;
         worldUpdatesEnabledRef.current = false;
         if (joinParamsRef.current.isTournament) {
@@ -504,13 +509,13 @@ export default function SlitherGame() {
 
 
 
-        const gameMode = localStorage.getItem('current_game_mode') || 'slither';
-        const isBR = gameMode.startsWith('br-') || !!location.state?.battleRoyale;
+        const gameMode = guestDemo?.mode || localStorage.getItem('current_game_mode') || 'slither';
+        const isBR = !guestDemo && (gameMode.startsWith('br-') || !!location.state?.battleRoyale);
         const isCompetitive = gameMode === 'competitive-slither' || !!location.state?.selectedMode && location.state.selectedMode === 'competitive-slither';
         if (isBR) setIsBattleRoyale(true);
 
         const socket = io(API_URL, {
-            auth: { token: authToken, presenceId: getOrCreatePresenceId(), snapshotProtocol: 2 },
+            auth: { token: accountToken, presenceId: getOrCreatePresenceId(), snapshotProtocol: 2 },
             // WebSocket first for low-latency play; fall back to polling when necessary
             transports: ['websocket', 'polling'],
             tryAllTransports: true,
@@ -548,7 +553,7 @@ export default function SlitherGame() {
                 } else {
                     const joinMode = joinParamsRef.current.isCompetitive ? 'competitive-slither' : 'slither';
                     const preferredSkin = localStorage.getItem('selected_skin') || '#c080ff';
-                    const useFreeTicket = localStorage.getItem('use_free_ticket') === 'true';
+                    const useFreeTicket = !guestDemo && localStorage.getItem('use_free_ticket') === 'true';
                     socket.emit('joinGame', {
                         username: nickname,
                         token: authToken,
@@ -557,7 +562,7 @@ export default function SlitherGame() {
                         skinColor: preferredSkin,
                         skinId: getPremiumSkinId(preferredSkin),
                         useFreeTicket,
-                        publicFreeMode: isPublicFreeModeEnabled(),
+                        publicFreeMode: !!guestDemo || isPublicFreeModeEnabled(),
                     });
                 }
                 hasJoinedRef.current = true;
@@ -572,6 +577,8 @@ export default function SlitherGame() {
 
 
         socket.on('welcome', (playerSettings, gameSizes) => {
+            trackArenaWelcome(playerSettings, gameSizes);
+            demoResultRef.current = !!gameSizes?.guestDemo || !!(playerSettings?.personalFreePlay && !gameSizes?.adminFreeSurvivEntry && !gameSizes?.tournament);
             if (Number(gameSizes?.solPrice) > 0) setServerSolPrice(Number(gameSizes.solPrice));
             playAgainPendingRef.current = false;
             blockAutoJoinRef.current = false;
@@ -581,7 +588,7 @@ export default function SlitherGame() {
             setCashedAmount(null);
             setCashoutRetainedForClaim(false);
             setSessionStats({ timeSurvivedMs: 0, eliminations: 0 });
-            clearPendingResult('slither');
+            clearPendingResult(resultKey);
             const mode = gameSizes?.mode || lobbyModeForSession(joinParamsRef.current.isCompetitive);
             const expectedMode = lobbyModeForSession(joinParamsRef.current.isCompetitive);
             if (!joinParamsRef.current.isBR && !joinParamsRef.current.isTournament && mode !== expectedMode) {
@@ -785,7 +792,8 @@ export default function SlitherGame() {
             setCashoutRetainedForClaim(retainedForClaim);
             setShowResultModal(true);
             setIsSpectating(false);
-            savePendingResult('slither', {
+            savePendingResult(resultKey, {
+                demoRound: demoResultRef.current,
                 type: 'cashout',
                 cashedAmount: amount,
                 retainedForClaim,
@@ -845,7 +853,8 @@ export default function SlitherGame() {
             setSessionStats(stats);
             setShowResultModal(true);
             setIsSpectating(false);
-            savePendingResult('slither', {
+            savePendingResult(resultKey, {
+                demoRound: demoResultRef.current,
                 type: 'death',
                 cashedAmount: null,
                 ...stats,
@@ -868,7 +877,7 @@ export default function SlitherGame() {
 
 
         socket.on('tournamentEnded', () => {
-            clearPendingResult('slither');
+            clearPendingResult(resultKey);
             rendererRef.current?.pause();
             navigate(`/tournaments/${joinParamsRef.current.tournamentId}/lobby`);
         });
@@ -924,7 +933,7 @@ export default function SlitherGame() {
                         skinColor: localStorage.getItem('selected_skin') || '#c080ff',
                         skinId: getPremiumSkinId(localStorage.getItem('selected_skin') || '#c080ff'),
                         useFreeTicket: false,
-                        publicFreeMode: isPublicFreeModeEnabled(),
+                        publicFreeMode: !!guestDemo || isPublicFreeModeEnabled(),
                     });
                 }
             }
@@ -1072,6 +1081,7 @@ export default function SlitherGame() {
 
             {!isBattleRoyale && (cashedAmount !== null || isDead) && showResultModal && (
                 <GameResultModal
+                    demoRound={demoResultRef.current}
                     type={cashedAmount !== null ? 'cashout' : 'death'}
                     amount={cashedAmount ?? undefined}
                     retainedForClaim={cashoutRetainedForClaim}

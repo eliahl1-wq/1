@@ -1,6 +1,7 @@
 import { getPremiumSkinId } from '../../constants/flagSkins';
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { getGuestDemoLaunch, trackArenaWelcome } from '../../utils/guestDemo';
 import { io } from 'socket.io-client';
 import global from './global.js';
 import Canvas from './canvas.js';
@@ -97,16 +98,20 @@ function getAgarCameraZoom(cells) {
 export default function Game() {
     const canvasRef = useRef(null);
     const viewportRef = useRef(null);
-    const { user, token, refreshUser, applyOptimisticBalanceDelta } = useAuth();
+    const { user, token: accountToken, refreshUser, applyOptimisticBalanceDelta } = useAuth();
     const balanceCurrency = getStoredBalanceCurrency();
     const [serverSolPrice, setServerSolPrice] = useState(0);
     const gameSolPrice = serverSolPrice || Number(user?.solPrice) || 0;
     global.balanceCurrency = balanceCurrency;
     global.solPrice = gameSolPrice;
 
-    const pendingAtMount = loadPendingResult('agar');
-    const blockAutoJoinRef = useRef(!!pendingAtMount);
     const location = useLocation();
+    const guestDemo = accountToken ? null : getGuestDemoLaunch(location.pathname);
+    const token = accountToken || guestDemo?.token;
+    const resultKey = guestDemo ? 'guest-agar' : 'agar';
+    const pendingAtMount = loadPendingResult(resultKey);
+    const demoResultRef = useRef(!!guestDemo || !!pendingAtMount?.demoRound);
+    const blockAutoJoinRef = useRef(!!pendingAtMount);
     const navigate = useNavigate();
     const socketRef = useRef(null);
     const inputSenderRef = useRef(null);
@@ -302,7 +307,7 @@ export default function Game() {
     const handlePlayAgain = useCallback(() => {
         if (playAgainPendingRef.current) return;
         if (joinParamsRef.current.isTournament) {
-            clearPendingResult('agar');
+            clearPendingResult(resultKey);
             navigate(`/tournaments/${joinParamsRef.current.tournamentId}/lobby`);
             return;
         }
@@ -331,13 +336,13 @@ export default function Game() {
                 skinColor: preferredSkinAgar,
                 skinId: getPremiumSkinId(preferredSkinAgar),
                 useFreeTicket: false,
-                publicFreeMode: isPublicFreeModeEnabled(),
+                publicFreeMode: !!guestDemo || isPublicFreeModeEnabled(),
             });
         }
     }, [token, liveSession, navigate]);
 
     const handleLobby = useCallback(() => {
-        clearPendingResult('agar');
+        clearPendingResult(resultKey);
         playAgainPendingRef.current = false;
         blockAutoJoinRef.current = true;
         worldUpdatesEnabledRef.current = false;
@@ -455,19 +460,19 @@ export default function Game() {
         }
 
         const matchNickname = hideNames ? ' ' : (location.state?.nickname || user?.username || 'Guest');
-        const storedMode = localStorage.getItem('current_game_mode') || localStorage.getItem('selected_gamemode') || 'agar';
+        const storedMode = guestDemo?.mode || localStorage.getItem('current_game_mode') || localStorage.getItem('selected_gamemode') || 'agar';
         const tournamentId = location.state?.tournamentId || localStorage.getItem('current_tournament_id');
-        const isTournamentMode = storedMode === 'tournament-agar'
-            || location.state?.selectedMode === 'tournament-agar';
-        const wantsBattleRoyale = storedMode === 'br-agar' || !!location.state?.battleRoyale;
+        const isTournamentMode = !guestDemo && (storedMode === 'tournament-agar'
+            || location.state?.selectedMode === 'tournament-agar');
+        const wantsBattleRoyale = !guestDemo && (storedMode === 'br-agar' || !!location.state?.battleRoyale);
         const sessionMode = wantsBattleRoyale ? 'br-agar' : 'agar';
         if (wantsBattleRoyale) {
             setIsBattleRoyale(true);
             global.battleRoyale = true;
         }
-        const entryFeeUsd = wantsBattleRoyale
+        const entryFeeUsd = guestDemo?.entryFeeUsd ?? (wantsBattleRoyale
             ? normalizeBREntryFee(localStorage.getItem('selected_entry_fee'))
-            : normalizeEntryFee(localStorage.getItem('selected_entry_fee'));
+            : normalizeEntryFee(localStorage.getItem('selected_entry_fee')));
 
         joinParamsRef.current = {
             nickname: matchNickname,
@@ -478,7 +483,7 @@ export default function Game() {
         };
 
         const socket = io(API_URL, {
-            auth: { token, presenceId: getOrCreatePresenceId() },
+            auth: { token: accountToken, presenceId: getOrCreatePresenceId() },
             transports: ['websocket', 'polling'],
             tryAllTransports: true,
             upgrade: true,
@@ -516,7 +521,7 @@ export default function Game() {
                     socket.emit('brRejoinMatch', { token });
                 } else {
                     const preferredSkinAgar = localStorage.getItem('selected_skin_agar') || '#c080ff';
-                    const useFreeTicket = localStorage.getItem('use_free_ticket') === 'true';
+                    const useFreeTicket = !guestDemo && localStorage.getItem('use_free_ticket') === 'true';
                     socket.emit('joinGame', {
                         username: matchNickname,
                         token,
@@ -525,7 +530,7 @@ export default function Game() {
                         skinColor: preferredSkinAgar,
                         skinId: getPremiumSkinId(preferredSkinAgar),
                         useFreeTicket,
-                        publicFreeMode: isPublicFreeModeEnabled(),
+                        publicFreeMode: !!guestDemo || isPublicFreeModeEnabled(),
                     });
                 }
                 hasJoinedGameRef.current = true;
@@ -543,6 +548,8 @@ export default function Game() {
         });
 
         socket.on('welcome', (playerSettings, gameSizes) => {
+            trackArenaWelcome(playerSettings, gameSizes);
+            demoResultRef.current = !!gameSizes?.guestDemo || !!(playerSettings?.personalFreePlay && !gameSizes?.adminFreeSurvivEntry && !gameSizes?.tournament);
             presentationRef.current.reset();
             presentationRef.current.update([playerSettings], performance.now());
             foodCacheRef.current.clear();
@@ -562,7 +569,7 @@ export default function Game() {
             setSessionStats({ timeSurvivedMs: 0, eliminations: 0 });
             setIsSpectating(false);
             foodCacheRef.current.clear();
-            clearPendingResult('agar');
+            clearPendingResult(resultKey);
             const isRejoin = gameSizes?.rejoin === true;
             console.log(isRejoin ? 'Rejoined arena' : 'Welcome to Arena');
             foodCacheRef.current.clear(); // Prevent flickering from old food cache
@@ -764,7 +771,8 @@ export default function Game() {
             setCashoutRetainedForClaim(retainedForClaim);
             setShowResultModal(true);
             setIsSpectating(false);
-            savePendingResult('agar', {
+            savePendingResult(resultKey, {
+                demoRound: demoResultRef.current,
                 type: 'cashout',
                 cashedAmount: amount,
                 retainedForClaim,
@@ -794,7 +802,8 @@ export default function Game() {
             setSessionStats(stats);
             setShowResultModal(true);
             setIsSpectating(false);
-            savePendingResult('agar', {
+            savePendingResult(resultKey, {
+                demoRound: demoResultRef.current,
                 type: 'death',
                 cashedAmount: null,
                 ...stats,
@@ -824,7 +833,7 @@ export default function Game() {
         });
 
         socket.on('tournamentEnded', () => {
-            clearPendingResult('agar');
+            clearPendingResult(resultKey);
             navigate(`/tournaments/${joinParamsRef.current.tournamentId}/lobby`);
         });
 
@@ -908,7 +917,7 @@ export default function Game() {
                             skinColor: preferredSkinAgar,
                             skinId: getPremiumSkinId(preferredSkinAgar),
                             useFreeTicket: false,
-                            publicFreeMode: isPublicFreeModeEnabled(),
+                            publicFreeMode: !!guestDemo || isPublicFreeModeEnabled(),
                         });
                     }
                 }
@@ -1343,6 +1352,7 @@ export default function Game() {
 
             {!isBattleRoyale && (cashedAmount !== null || isDead) && showResultModal && (
                 <GameResultModal
+                    demoRound={demoResultRef.current}
                     type={cashedAmount !== null ? 'cashout' : 'death'}
                     amount={cashedAmount ?? undefined}
                     retainedForClaim={cashoutRetainedForClaim}

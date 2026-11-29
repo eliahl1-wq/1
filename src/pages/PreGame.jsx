@@ -37,6 +37,7 @@ import AgarLogo from '../features/agar/ui/AgarLogo';
 import { formatAgarAmount } from '../features/agar/formatAgarAmount';
 import { hasUnlockedFreeTicket } from '../utils/freeTicket';
 import { FREE_MODE_STORAGE_KEY, getFreeModeEntryFee, setPublicFreeModeEnabled } from '../utils/freeMode';
+import { demoGamePath, prepareGuestDemo } from '../utils/guestDemo';
 import { formatGameSolAmount, formatWalletBalanceAmount } from '../utils/displayCurrency';
 import useBalanceCurrency from '../hooks/useBalanceCurrency';
 
@@ -117,13 +118,8 @@ function readStoredGameMode() {
 
 function resolvePreGameMode(pathname, locationStateMode, isAdmin = false) {
     const stored = readStoredGameMode();
-    const brAvailable = isBattleRoyaleAvailable(isAdmin);
     if (pathname === '/agar') return 'agar';
-    if (pathname === '/slither') {
-        if (stored === 'competitive-slither') return stored;
-        if (brAvailable && stored === 'br-slither') return stored;
-        return 'slither';
-    }
+    if (pathname === '/slither') return 'slither';
     if (pathname === '/surviv') return 'surviv';
     if (pathname === '/surviv-battle-royale') return 'br-surviv';
     const raw = locationStateMode || stored || 'agar';
@@ -411,6 +407,8 @@ export default function PreGame() {
     const [publicFreeMode, setPublicFreeMode] = useState(
         () => localStorage.getItem(FREE_MODE_STORAGE_KEY) === 'true'
     );
+    const freeDemoButtonRef = useRef(null);
+    const [demoLaunchError, setDemoLaunchError] = useState('');
     const [activeEntryFee, setActiveEntryFee] = useState(null);
     const [currentGameMode, setCurrentGameMode] = useState(
         () => localStorage.getItem('current_game_mode') || null
@@ -581,7 +579,7 @@ export default function PreGame() {
 
     useEffect(() => {
         const raw = localStorage.getItem('selected_gamemode');
-        if (!raw || !isBRGamemode(raw)) return;
+        if (!raw || !isBRGamemode(raw) || ['/agar', '/slither', '/surviv'].includes(location.pathname)) return;
         if (isAlreadyInGame) return;
 
         if (brAvailable) {
@@ -592,7 +590,7 @@ export default function PreGame() {
         const normalized = normalizeGamemodeForLobby(raw, false);
         setSelectedMode(normalized);
         localStorage.setItem('selected_gamemode', normalized);
-    }, [user?.isAdmin, brAvailable, isAlreadyInGame]);
+    }, [user?.isAdmin, brAvailable, isAlreadyInGame, location.pathname]);
 
 
     const displayedPlayersByGamemode = liveStats.displayPlayersByGamemode || liveStats.playersByGamemode || {};
@@ -938,24 +936,55 @@ export default function PreGame() {
     };
 
     // ── Handlers ───────────────────────────────────────
-    const handleStartMatch = () => {
-        if (!isAuthenticated) { navigate('/login'); return; }
+    const handleFreeDemo = async (source = 'lobby') => {
+        if (!selectedMode || isMatchmaking || serverUpdating || isAlreadyInGame) return;
+        const path = demoGamePath(selectedMode);
+        if (!path && !(isAuthenticated && selectedMode === 'br-surviv')) {
+            setDemoLaunchError('Choose Agar, Slither, Slither Arena or Surviv Normal to play a demo.');
+            modeCardRef.current?.scrollIntoView({ block: 'nearest' });
+            return;
+        }
+        trackMixpanelEvent(isAuthenticated ? 'account_play_free_clicked' : 'guest_play_free_clicked', {
+            mode: selectedMode, source, platform: 'web',
+        });
+        setDemoLaunchError('');
+        if (isAuthenticated) {
+            handleStartMatch(true);
+            return;
+        }
+        setIsMatchmaking(true);
+        try {
+            await prepareGuestDemo(selectedMode);
+            markGamemodePlayed(selectedMode);
+            navigate({ pathname: path, search: location.search }, { state: { selectedMode } });
+        } catch (error) {
+            setDemoLaunchError(error?.name === 'TimeoutError' || error?.name === 'TypeError'
+                ? 'Could not connect to Free Demo. Please try again.'
+                : error.message || 'Could not start Free Demo.');
+            setIsMatchmaking(false);
+        }
+    };
+
+    const handleStartMatch = (startFree = false) => {
+        if (!isAuthenticated) { navigate({ pathname: '/login', search: location.search }); return; }
         if (!selectedMode) return;
+        const playFree = startFree || freePlay;
+        const sessionFee = startFree ? fixedFreeModeEntryFee : entryFeeForSession;
 
         if (isAlreadyInGame && !canRejoinThisMode) return;
         if (serverUpdating && !(isAlreadyInGame && canRejoinThisMode)) return;
 
-        if (!canJoin && !isAlreadyInGame) {
+        if (!playFree && !canJoin && !isAlreadyInGame) {
             navigate('/lobby', { state: { depositIntent: true, selectedMode, requiredBalanceUsd: requiredEntryUsd } });
             return;
         }
 
         trackMixpanelEvent('game_started', {
             mode: selectedMode,
-            entry_fee_usd: entryFeeForSession,
-            paid_entry_usd: requiredEntryUsd,
-            admin_starting_balance_only: isAdminStartingBalanceOnly,
-            free_mode: freePlay,
+            entry_fee_usd: sessionFee,
+            paid_entry_usd: playFree ? 0 : requiredEntryUsd,
+            admin_starting_balance_only: !playFree && isAdminStartingBalanceOnly,
+            free_mode: playFree,
             is_battle_royale: isBattleRoyaleMode,
             is_rejoin: isAlreadyInGame && canRejoinThisMode,
             platform: 'web',
@@ -965,12 +994,16 @@ export default function PreGame() {
         refreshUser();
         const matchNickname = hideNames ? ' ' : nickname;
         if (!hideNames) localStorage.setItem('match_nickname', nickname);
-        localStorage.setItem('selected_entry_fee', String(entryFeeForSession));
-        setPublicFreeModeEnabled(freePlay);
+        localStorage.setItem('selected_entry_fee', String(sessionFee));
+        setPublicFreeModeEnabled(playFree);
+        if (startFree) {
+            setPublicFreeMode(true);
+            setSelectedEntryFee(sessionFee);
+        }
         localStorage.removeItem('admin_free_surviv_entry');
 
         // Use Free Ticket check
-        const isNormal5 = entryFeeForSession === 5 && !isBattleRoyaleMode && !isCompetitiveSlitherMode && !isSurvivMode;
+        const isNormal5 = !playFree && sessionFee === 5 && !isBattleRoyaleMode && !isCompetitiveSlitherMode && !isSurvivMode;
         const hasFreeTicket = hasUnlockedFreeTicket(user);
         if (!isAlreadyInGame && isNormal5 && hasFreeTicket) {
             localStorage.setItem('use_free_ticket', 'true');
@@ -998,7 +1031,7 @@ export default function PreGame() {
                 state: {
                     nickname: matchNickname,
                     variant,
-                    entryFeeUsd: entryFeeForSession,
+                    entryFeeUsd: sessionFee,
                 },
             }), 800);
             return;
@@ -1010,14 +1043,14 @@ export default function PreGame() {
                 ? '/slither-game'
                 : '/game';
         const baseMode = activeMode.replace(/^br-/, '');
-        setTimeout(() => navigate(targetPath, {
+        setTimeout(() => navigate({ pathname: targetPath, search: location.search }, {
             state: {
                 nickname: matchNickname,
                 selectedMode: baseMode,
                 useFreeTicket: !isAlreadyInGame && isNormal5 && hasFreeTicket,
-                publicFreeMode: !isAlreadyInGame && freePlay,
+                publicFreeMode: !isAlreadyInGame && playFree,
             },
-        }), 1200);
+        }), startFree ? 0 : 1200);
     };
 
     const normalizeMode = (mode) => (mode || '').replace(/^br-/, '');
@@ -1130,17 +1163,17 @@ export default function PreGame() {
             }
             : location.pathname === '/surviv'
                 ? {
-                    title: 'Play Arenifi Surviv battle royale online',
+                    title: 'Play Surviv online',
                     subtitle: 'Loot equipment, fight for position and survive the shrinking zone in a top-down browser arena.',
                 }
                 : {
-                    title: 'Play Agar, Slither and Surviv arenas on Arenifi',
-                    subtitle: 'Choose free play or an available SOL-staked match, then compete in real time from your browser.',
+                    title: 'Pick a game. Enter the arena.',
+                    subtitle: 'Play Agar, Slither or Surviv in your browser. Try a free round, or sign in to compete in SOL arenas.',
                 };
 
     const playBtnLabel = isMatchmaking
         ? <><span className="spinner" /> {isBattleRoyaleMode ? 'Finding match…' : 'Joining…'}</>
-        : !isAuthenticated ? 'Play Now'
+        : !isAuthenticated ? 'Sign in to play for SOL'
             : (isAlreadyInGame && canRejoinThisMode)
                 ? 'Rejoin'
                 : serverUpdating
@@ -1151,7 +1184,7 @@ export default function PreGame() {
                         ? 'Choose Gamemode'
                         : selectedEntryFee === null
                         ? (isBattleRoyaleMode ? 'Select Entry Fee' : 'Select Entry Stake')
-                        : canJoin ? (isBattleRoyaleMode ? 'Find Match' : 'Play')
+                        : canJoin ? (isBattleRoyaleMode ? 'Find Match' : freePlay ? 'Play Free' : 'Play')
                             : 'Deposit to Play';
 
     const showPlayIcon = !isMatchmaking && (
@@ -1513,7 +1546,20 @@ export default function PreGame() {
             )}
 
             {/* ── Main layout ── */}
-            {!isAuthenticated && <GuestWelcomeBanner {...guestSeoCopy} />}
+            {!isAuthenticated && !tournamentId && <GuestWelcomeBanner
+                {...guestSeoCopy}
+                search={location.search}
+                busy={isMatchmaking}
+                onStart={() => {
+                    if (demoGamePath(selectedMode) && !serverUpdating && !isAlreadyInGame) {
+                        void handleFreeDemo('welcome');
+                    } else {
+                        freeDemoButtonRef.current?.scrollIntoView({ block: 'nearest' });
+                        freeDemoButtonRef.current?.focus({ preventScroll: true });
+                    }
+                }}
+                onRegister={() => trackMixpanelEvent('lobby_registration_started', { source: 'welcome', platform: 'web' })}
+            />}
 
             {tournamentId && tournamentLoading ? (
                 <div className="tournament-empty" style={{ margin: '15vh auto', maxWidth: 520, textAlign: 'center', color: 'var(--text-2)' }}>
@@ -1591,6 +1637,7 @@ export default function PreGame() {
                                 localStorage.setItem('selected_gamemode', nextMode);
                                 setSelectedEntryFee(null);
                                 setSelectedMode(nextMode);
+                                setDemoLaunchError('');
                             }}
                             cardRef={modeCardRef}
                         />
@@ -1740,35 +1787,21 @@ export default function PreGame() {
                                     </label>
                                 </div>
 
-                                {/* Stake selection and simulated free room toggle */}
+                                {/* Paid stakes stay visible alongside the direct demo action. */}
                                 <div className="lobby-stake-selection">
-                                    {(!isBattleRoyaleMode || selectedMode === 'br-surviv') && (
-                                        <label className={`free-mode-option${freePlay ? ' free-mode-option--active' : ''}`}>
-                                            <input
-                                                type="checkbox"
-                                                checked={freePlay}
-                                                disabled={!selectedMode || isAlreadyInGame || isMatchmaking || !!user?.freePlay}
-                                                onChange={event => {
-                                                    const enabled = event.target.checked;
-                                                    setPublicFreeMode(enabled);
-                                                    setSelectedEntryFee(enabled ? fixedFreeModeEntryFee : null);
-                                                }}
-                                            />
-                                            <span className="free-mode-option__control" aria-hidden="true">
-                                                <svg viewBox="0 0 12 10" fill="none">
-                                                    <path d="m1.5 5 3 3 6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                                                </svg>
-                                            </span>
-                                            <span className="free-mode-option__copy">
-                                                <strong>Free Demo</strong>
-                                            </span>
-                                        </label>
+                                    {(demoGamePath(selectedMode) || (isAuthenticated && selectedMode === 'br-surviv') || !selectedMode) && (
+                                        <button ref={freeDemoButtonRef} type="button"
+                                            className={`lobby-demo-button${freePlay ? ' is-selected' : ''}`}
+                                            disabled={!selectedMode || isAlreadyInGame || isMatchmaking || serverUpdating}
+                                            onClick={() => void handleFreeDemo()}>
+                                            <span className="lobby-demo-label"><PlayIcon /><strong>Play Free</strong></span>
+                                            <span className="lobby-demo-detail">{isMatchmaking && !isAuthenticated ? 'Connecting…' : 'No deposit required'}</span>
+                                        </button>
                                     )}
                                     <div className="lobby-tier-row">
                                         {tierOptions.map(tier => {
                                             const locked = isAlreadyInGame && activeEntryFee != null && tier !== activeEntryFee;
                                             const active = entryFeeForSession === tier;
-                                            const isFreeCovered = freePlay && (!isBattleRoyaleMode || selectedMode === 'br-surviv');
                                             const needsSelection = isAuthenticated && !!selectedMode && selectedEntryFee === null && !isAlreadyInGame;
                                             const isNormal5 = tier === 5 && !isBattleRoyaleMode && !isCompetitiveSlitherMode && !isSurvivMode;
                                             const hasFreeTicket = hasUnlockedFreeTicket(user);
@@ -1778,16 +1811,21 @@ export default function PreGame() {
                                                 <button
                                                     key={tier}
                                                     type="button"
-                                                    className={`lobby-tier-btn${active && !isFreeCovered ? ' lobby-tier-btn--active' : ''}${locked ? ' lobby-tier-btn--locked' : ''}${needsSelection ? ' lobby-tier-btn--needs-selection' : ''}${isFreeCovered ? ' lobby-tier-btn--free-covered' : ''}`}
-                                                    disabled={!selectedMode || locked || isMatchmaking || isFreeCovered}
-                                                    onClick={() => !isAlreadyInGame && setSelectedEntryFee(tier)}
+                                                    className={`lobby-tier-btn${active && !freePlay ? ' lobby-tier-btn--active' : ''}${locked ? ' lobby-tier-btn--locked' : ''}${needsSelection ? ' lobby-tier-btn--needs-selection' : ''}`}
+                                                    aria-pressed={active && !freePlay}
+                                                    disabled={!selectedMode || locked || isMatchmaking || !!user?.freePlay}
+                                                    onClick={() => {
+                                                        if (isAlreadyInGame) return;
+                                                        setPublicFreeMode(false);
+                                                        setPublicFreeModeEnabled(false);
+                                                        setSelectedEntryFee(tier);
+                                                        setDemoLaunchError('');
+                                                        if (!isFreeTicketButton) trackMixpanelEvent('paid_stake_selected', {
+                                                            mode: selectedMode, entry_fee_usd: tier, guest: !isAuthenticated, platform: 'web',
+                                                        });
+                                                    }}
                                                 >
-                                                    {isFreeCovered ? (
-                                                        <>
-                                                            <span className="lobby-tier-btn__free-price">{renderEntryFee(tier, 10)}</span>
-                                                            <span className="lobby-tier-btn__free-label">Free</span>
-                                                        </>
-                                                    ) : (isFreeTicketButton && !freePlay ? 'Free Ticket' : renderEntryFee(tier))}
+                                                    {isFreeTicketButton ? 'Free Ticket' : renderEntryFee(tier)}
                                                 </button>
                                             );
                                         })}
@@ -1806,12 +1844,13 @@ export default function PreGame() {
 
                                 <button
                                     className={playBtnClass}
-                                    onClick={handleStartMatch}
+                                    onClick={() => handleStartMatch()}
                                     disabled={isMatchmaking || (serverUpdating && !(isAlreadyInGame && canRejoinThisMode)) || (isAlreadyInGame && !canRejoinThisMode) || (isAuthenticated && !isAlreadyInGame && (!selectedMode || selectedEntryFee === null))}
                                 >
                                     {showPlayIcon && <PlayIcon />}
                                     <span className="play-btn-label">{playBtnLabel}</span>
                                 </button>
+                                {demoLaunchError && <p role="alert" className="lobby-demo-error">{demoLaunchError}</p>}
 
                                 {isAlreadyInGame && currentGameMode && (
                                     <div style={{ marginTop: '10px', fontSize: '0.72rem', color: 'var(--accent)', textAlign: 'center', fontWeight: 600 }}>

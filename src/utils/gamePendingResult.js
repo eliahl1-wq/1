@@ -2,6 +2,9 @@ const KEYS = {
     slither: 'slither_pending_result',
     agar: 'agar_pending_result',
     surviv: 'surviv_pending_result',
+    'guest-agar': 'guest_agar_pending_result',
+    'guest-slither': 'guest_slither_pending_result',
+    'guest-surviv': 'guest_surviv_pending_result',
 };
 
 export function savePendingResult(game, data) {

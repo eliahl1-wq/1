@@ -109,6 +109,7 @@ function HomeIcon() {
 export default function GameResultModal({
     type,
     amount,
+    demoRound = false,
     retainedForClaim = false,
     timeSurvivedMs = 0,
     eliminations = 0,
@@ -123,7 +124,7 @@ export default function GameResultModal({
     showSpectate = false,
 }) {
     const isWin = type === 'cashout';
-    const showSol = getStoredBalanceCurrency() === 'SOL' && Number(solPrice) > 0;
+    const showSol = !demoRound && getStoredBalanceCurrency() === 'SOL' && Number(solPrice) > 0;
     const [displayAmount, setDisplayAmount] = useState(0);
 
     useEffect(() => {
@@ -180,18 +181,18 @@ export default function GameResultModal({
                             <TrophyIcon />
                         </div>
                         <h2 className="game-result-title game-result-title--win">
-                            {retainedForClaim ? 'Cashout Saved!' : 'Cashout Successful!'}
+                            {demoRound ? 'Demo complete' : retainedForClaim ? 'Cashout Saved!' : 'Cashout Successful!'}
                         </h2>
 
-                        <p className="game-result-label">{retainedForClaim ? 'Available in Rewards' : 'Amount Received'}</p>
+                        <p className="game-result-label">{demoRound ? 'Simulated cashout' : retainedForClaim ? 'Available in Rewards' : 'Amount Received'}</p>
                         <div className="game-result-amount">
                             {showSol ? <><SolLogo size={28} />{formattedAmountSol}</> : `$${displayAmount.toFixed(2)}`}
                         </div>
-                        <p className="game-result-sol">
+                        {!demoRound && <p className="game-result-sol">
                             {showSol
                                 ? `$${displayAmount.toFixed(2)}`
                                 : <><SolLogo size={12} />{formattedAmountSol}</>}
-                        </p>
+                        </p>}
                         {retainedForClaim && (
                             <p className="game-result-caption">House liquidity was temporarily low, so the full amount was saved for claim instead of being reduced.</p>
                         )}
@@ -219,20 +220,20 @@ export default function GameResultModal({
                             </div>
                         </div>
 
-                        <div className="game-result-wallet">
+                        {!demoRound && <div className="game-result-wallet">
                             <WalletIcon />
                             <span>
                                 {showSol
                                     ? <><SolLogo />{formattedWalletSol}<span className="game-result-wallet-separator">/</span>${Number(walletBalanceUsd).toFixed(2)}</>
                                     : <>${Number(walletBalanceUsd).toFixed(2)}<span className="game-result-wallet-separator">/</span><SolLogo />{formattedWalletSol}</>}
                             </span>
-                        </div>
+                        </div>}
                     </>
                 ) : (
                     <>
                         <div className="game-result-badge game-result-badge--loss">Eliminated</div>
                         <h2 className="game-result-title">Game over</h2>
-                        <p className="game-result-caption">Your stake was lost. Play again or return home.</p>
+                        <p className="game-result-caption">{demoRound ? 'No real funds were used. Play another round anytime.' : 'Your stake was lost. Play again or return home.'}</p>
                     </>
                 )}
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { getGuestDemoLaunch, trackArenaWelcome } from '../../utils/guestDemo';
 import { io } from 'socket.io-client';
 import { SurvivRenderer } from './SurvivRenderer.js';
 import { normalizeSurvivEntryFee } from '../../constants/economy';
@@ -236,8 +237,11 @@ function renderLegacyWeaponIcon(weaponId, strokeColor = 'currentColor', size = 2
 export default function SurvivGame() {
     const navigate = useNavigate();
     const location = useLocation();
-    const { user, token: authToken, refreshUser, applyOptimisticBalanceDelta } = useAuth();
-    const [isBR] = useState(() => !!location.state?.battleRoyale || (localStorage.getItem('current_game_mode') || localStorage.getItem('selected_gamemode')) === 'br-surviv');
+    const { user, token: accountToken, refreshUser, applyOptimisticBalanceDelta } = useAuth();
+    const guestDemo = accountToken ? null : getGuestDemoLaunch(location.pathname);
+    const authToken = accountToken || guestDemo?.token;
+    const resultKey = guestDemo ? 'guest-surviv' : 'surviv';
+    const [isBR] = useState(() => !guestDemo && (!!location.state?.battleRoyale || (localStorage.getItem('current_game_mode') || localStorage.getItem('selected_gamemode')) === 'br-surviv'));
     const sessionMode = isBR ? 'br-surviv' : 'surviv';
     const brStateRef = useRef({ matchStatus: 'countdown' });
     const [brActive, setBRActive] = useState(!isBR);
@@ -245,7 +249,8 @@ export default function SurvivGame() {
     const balanceCurrency = getStoredBalanceCurrency();
     const gameSolPrice = Number(user?.solPrice) || 0;
 
-    const pendingAtMount = isBR ? null : loadPendingResult('surviv');
+    const pendingAtMount = isBR ? null : loadPendingResult(resultKey);
+    const demoResultRef = useRef(!!guestDemo || !!pendingAtMount?.demoRound);
     const blockAutoJoinRef = useRef(!!pendingAtMount);
 
     const canvasRef = useRef(null);
@@ -418,14 +423,14 @@ export default function SurvivGame() {
     const hideNames = localStorage.getItem('hide_player_names') === 'true';
 
     const matchNickname = hideNames ? ' ' : (location.state?.nickname || user?.username || 'Guest');
-    const entryFeeUsd = (isBR ? normalizeBREntryFee : normalizeSurvivEntryFee)(localStorage.getItem('selected_entry_fee'));
+    const entryFeeUsd = guestDemo?.entryFeeUsd ?? (isBR ? normalizeBREntryFee : normalizeSurvivEntryFee)(localStorage.getItem('selected_entry_fee'));
 
     useEffect(() => () => {
         if (pickupConfirmationTimerRef.current) clearTimeout(pickupConfirmationTimerRef.current);
     }, []);
     // Preserve the requested join type across a direct refresh. The server
     // remains authoritative and ignores this flag for every non-admin account.
-    const adminFreeSurvivEntry = (
+    const adminFreeSurvivEntry = !guestDemo && (
         location.state?.adminFreeSurvivEntry === true
         || localStorage.getItem('admin_free_surviv_entry') === 'true'
     );
@@ -526,14 +531,14 @@ export default function SurvivGame() {
                 mode: 'surviv',
                 entryFeeUsd: joinParamsRef.current.entryFeeUsd,
                 adminFreeSurvivEntry: joinParamsRef.current.adminFreeSurvivEntry,
-                publicFreeMode: isPublicFreeModeEnabled(),
+                publicFreeMode: !!guestDemo || isPublicFreeModeEnabled(),
                 skinColor: preferredSkin,
             });
         }
     }, [authToken, liveSession, isBR, entryFeeUsd, navigate]);
 
     const handleLobby = useCallback(() => {
-        clearPendingResult('surviv');
+        clearPendingResult(resultKey);
         blockAutoJoinRef.current = true;
         worldUpdatesEnabledRef.current = false;
         localStorage.setItem('selected_gamemode', sessionMode);
@@ -663,7 +668,7 @@ export default function SurvivGame() {
         rendererRef.current = renderer;
 
         const socket = io(API_URL, {
-            auth: { token: authToken, presenceId: getOrCreatePresenceId() },
+            auth: { token: accountToken, presenceId: getOrCreatePresenceId() },
             transports: ['websocket', 'polling'],
             tryAllTransports: true,
             reconnection: true,
@@ -723,7 +728,7 @@ export default function SurvivGame() {
                 mode: 'surviv',
                 entryFeeUsd,
                 adminFreeSurvivEntry,
-                publicFreeMode: isPublicFreeModeEnabled(),
+                publicFreeMode: !!guestDemo || isPublicFreeModeEnabled(),
                 skinColor: preferredSkin,
             });
         };
@@ -918,6 +923,8 @@ export default function SurvivGame() {
 
         socket.on('welcome', (player, world) => {
             if (isBR && world?.mode !== 'br-surviv') return;
+            trackArenaWelcome(player, world);
+            demoResultRef.current = !!world?.guestDemo || !!(player?.personalFreePlay && !world?.adminFreeSurvivEntry && !world?.tournament);
             const isRejoin = !!world?.rejoin || (isBR && hasJoinedRef.current);
             if (isBR) {
                 brStateRef.current = { ...world, receivedAt: performance.now() };
@@ -927,7 +934,7 @@ export default function SurvivGame() {
             playAgainPendingRef.current = false;
             blockAutoJoinRef.current = false;
             worldUpdatesEnabledRef.current = true;
-            clearPendingResult('surviv');
+            clearPendingResult(resultKey);
             if (!isRejoin) {
                 renderer.resetSession();
                 clearPendingActions();
@@ -1139,7 +1146,8 @@ export default function SurvivGame() {
             setIsDead(false);
             renderer.clearInput();
             renderer.pause();
-            savePendingResult('surviv', {
+            savePendingResult(resultKey, {
+                demoRound: demoResultRef.current,
                 type: 'cashout',
                 cashedAmount: amount,
                 retainedForClaim,
@@ -1173,7 +1181,8 @@ export default function SurvivGame() {
             setShowResultModal(true);
             renderer.clearInput();
             renderer.pause();
-            savePendingResult('surviv', {
+            savePendingResult(resultKey, {
+                demoRound: demoResultRef.current,
                 type: 'death',
                 balance: data?.balance ?? currentBalanceRef.current,
                 timeSurvivedMs: survived,
@@ -1857,6 +1866,7 @@ export default function SurvivGame() {
 
             {showResultModal && !isBR && (
                 <GameResultModal
+                    demoRound={demoResultRef.current}
                     type={cashedAmount != null ? 'cashout' : 'death'}
                     amount={cashedAmount}
                     retainedForClaim={cashoutRetainedForClaim}
