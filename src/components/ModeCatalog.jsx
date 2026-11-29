@@ -1,0 +1,104 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+import GamemodePreview from './GamemodePreview';
+import GamemodeBadge from './GamemodeBadge';
+import { CLASH_MODE, getGamemodePlayingCount, getModeShelves } from '../constants/modeCatalog';
+import '../styles/modeCatalog.css';
+
+export function ModeChevron({ up = false }) {
+    return <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <path d={up ? 'm6 15 6-6 6 6' : 'm9 6 6 6-6 6'} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>;
+}
+
+export function ClashArtwork() {
+    return <div className="clash-artwork" aria-hidden="true">
+        <div className="clash-artwork__aura" />
+        <span className="clash-artwork__card" /><span className="clash-artwork__card" />
+        <svg viewBox="0 0 100 100" fill="none">
+            <path d="M15 35 33 48 50 25 67 48 85 35 77 68H23L15 35Z" fill="#f6c96c" stroke="#ffe5a9" strokeWidth="3" strokeLinejoin="round" />
+            <path d="M25 75H75" stroke="#ffe5a9" strokeWidth="5" strokeLinecap="round" />
+            <path d="m50 48 7 9-7 9-7-9 7-9Z" fill="#5a40bd" />
+        </svg>
+    </div>;
+}
+
+export function ModeArtwork({ mode }) {
+    return mode === CLASH_MODE
+        ? <ClashArtwork />
+        : <GamemodePreview mode={mode} className="mode-discovery-art" fit />;
+}
+
+function ModeShelf({ shelf, selectedMode, players, onSelect }) {
+    const rail = useRef(null);
+    const titleId = useId();
+    const [scroll, setScroll] = useState({ left: false, right: false });
+    function updateArrows() {
+        const el = rail.current;
+        if (!el) return;
+        const left = el.scrollLeft > 3;
+        const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 3;
+        setScroll(previous => previous.left === left && previous.right === right ? previous : { left, right });
+    }
+    useEffect(() => {
+        updateArrows();
+        const observer = new ResizeObserver(updateArrows);
+        if (rail.current) observer.observe(rail.current);
+        return () => observer.disconnect();
+    }, [shelf.modes.length]);
+    return <section className="discovery-shelf" aria-labelledby={titleId}>
+        <div className="discovery-shelf__heading">
+            <div><h2 id={titleId}>{shelf.title}</h2><p>{shelf.subtitle}</p></div>
+            {(scroll.left || scroll.right) && <div className="discovery-shelf__arrows">
+                {[-1, 1].map(direction => <button type="button" className="discovery-icon-button" key={direction}
+                    aria-label={`Scroll ${shelf.title} ${direction < 0 ? 'left' : 'right'}`}
+                    disabled={direction < 0 ? !scroll.left : !scroll.right}
+                    onClick={() => rail.current?.scrollBy({ left: direction * rail.current.clientWidth * .8,
+                        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>
+                    <span className={direction < 0 ? 'discovery-arrow--previous' : undefined}><ModeChevron /></span>
+                </button>)}
+            </div>}
+        </div>
+        <div ref={rail} className="discovery-rail" onScroll={updateArrows}>
+            {shelf.modes.map(mode => {
+                const selected = mode.id === selectedMode;
+                const external = mode.id === CLASH_MODE;
+                return <button key={mode.id} type="button" className={`discovery-tile discovery-tile--${mode.tab}${selected ? ' is-selected' : ''}`}
+                    aria-pressed={selected} aria-label={mode.subtitle ? `${mode.title} ${mode.subtitle}` : mode.title}
+                    onClick={() => onSelect(mode.id)}>
+                    <div className="discovery-tile__art"><ModeArtwork mode={mode.id} /></div>
+                    <div className="discovery-tile__top">
+                        <span className="discovery-tile__status">{external ? 'Private test' : <><i aria-hidden="true" />{getGamemodePlayingCount(players, mode.id)} playing</>}</span>
+                        {selected ? <span className="discovery-tile__selected">Selected</span> : mode.badge && <GamemodeBadge type={mode.badge} />}
+                    </div>
+                    <div className="discovery-tile__caption">
+                        <span><strong>{mode.title}</strong><small>{mode.subtitle ? `${mode.subtitle} · 1v1` : mode.desc}</small></span>
+                        <span className="discovery-tile__go"><ModeChevron /></span>
+                    </div>
+                </button>;
+            })}
+        </div>
+    </section>;
+}
+
+export default function ModeCatalog({ brAvailable, externalAccess, players, selectedMode, onSelect, titleId, inDrawer = false }) {
+    const [query, setQuery] = useState('');
+    const rows = getModeShelves({ brAvailable, externalAccess, query });
+    const Heading = inDrawer ? 'h2' : 'h1';
+    return <div className={`mode-discovery${inDrawer ? ' mode-discovery--drawer' : ''}`}>
+        <header className="discovery-masthead">
+            <div>
+                <p className="discovery-eyebrow">Arenifi <span /> Game library</p>
+                <Heading id={titleId}>Discover <em>games.</em></Heading>
+                <p className="discovery-intro">Pick a mode and head straight to its lobby.</p>
+            </div>
+            <label className="discovery-search">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>
+                <input type="search" aria-label="Search games" placeholder="Search games or modes" value={query} onChange={e => setQuery(e.target.value)} />
+            </label>
+        </header>
+        <div className="discovery-shelves">
+            {rows.map(shelf => <ModeShelf key={shelf.id} shelf={shelf} selectedMode={selectedMode} players={players} onSelect={onSelect} />)}
+            {!rows.length && <div className="discovery-empty" role="status"><strong>No games found</strong><p>Try a game name like Slither or a mode like Battle Royale.</p><button type="button" className="btn btn-ghost" onClick={() => setQuery('')}>Clear search</button></div>}
+        </div>
+    </div>;
+}

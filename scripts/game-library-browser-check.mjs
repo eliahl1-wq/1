@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const origin = process.env.EXTERNAL_UI_ORIGIN || 'http://127.0.0.1:5179';
+const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : {}) });
+try {
+    for (const mobile of [false, true]) {
+        const page = await browser.newPage({ viewport: mobile ? { width: 360, height: 760 } : { width: 1440, height: 900 }, hasTouch: mobile });
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.route('**/*', route => {
+            const url = new URL(route.request().url());
+            if (url.pathname === '/ready') return route.fulfill({ json: { ready: true, status: 'ready' } });
+            if (url.pathname === '/api/stats') return route.fulfill({ json: { displayPlayersByGamemode: { agar: 27, slither: 15, competitiveSlither: 9 } } });
+            if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
+            return url.origin === origin ? route.continue() : route.abort();
+        });
+        await page.goto(`${origin}/?utm_source=fixture`);
+        const trigger = page.getByRole('button', { name: 'Choose gamemode', exact: true });
+        await trigger.waitFor();
+        if (mobile) {
+            const touch = await page.context().newCDPSession(page);
+            const box = await trigger.boundingBox();
+            const x = box.x + box.width / 2;
+            const y = box.y + box.height / 2;
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 58 }] });
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await touch.detach();
+        } else { await trigger.hover(); await page.mouse.wheel(0, -140); }
+        const drawer = page.getByRole('dialog', { name: 'Discover games.' });
+        await drawer.waitFor();
+        assert.deepEqual(await drawer.locator('.discovery-shelf h2').allTextContents(), ['Slither', 'Agar', 'Surviv']);
+        if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) {
+            await drawer.locator('.discovery-search').waitFor();
+            await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/drawer-${mobile ? 'mobile' : 'desktop'}.png`, animations: 'disabled' });
+        }
+        await drawer.getByRole('searchbox').fill('slither arena');
+        await drawer.getByRole('button', { name: 'Slither Arena', exact: true }).click();
+        await drawer.waitFor({ state: 'hidden' });
+        await page.getByRole('heading', { name: 'Slither Arena', exact: true }).waitFor();
+        assert.equal(page.url(), `${origin}/?utm_source=fixture`);
+        assert.equal(await page.getByRole('button', { name: 'Play Free', exact: false }).count(), 1);
+        assert.equal(await page.locator('.mode-mini-card').count(), 0);
+        const reopen = page.getByRole('button', { name: 'Gamemodes', exact: true });
+        if (mobile) await reopen.tap();
+        else await reopen.click();
+        await drawer.waitFor();
+        await page.keyboard.press('Escape');
+        await drawer.waitFor({ state: 'hidden' });
+        await page.goto(`${origin}/gamemodes?utm_source=fixture`);
+        await page.getByRole('heading', { name: 'Discover games.' }).waitFor();
+        assert.match(await page.title(), /Game Modes/);
+        await page.getByText('27 playing', { exact: true }).waitFor();
+        assert.equal(await page.getByRole('heading', { name: 'External Games' }).count(), 0);
+        assert.equal(await page.getByRole('tab').count(), 0);
+        assert.ok(await page.locator('.mode-catalog-page').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        if (mobile) {
+            assert.ok(await page.locator('.discovery-rail').first().evaluate(el => el.scrollWidth > el.clientWidth));
+            assert.ok(await page.getByRole('searchbox').evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+        }
+        if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/library-${mobile ? 'mobile' : 'desktop'}.png` });
+        await page.getByRole('searchbox').fill('not-a-mode');
+        await page.getByRole('status').filter({ hasText: 'No games found' }).waitFor();
+        await page.getByRole('button', { name: 'Clear search' }).click();
+        await page.getByRole('button', { name: 'Agar Normal', exact: true }).click();
+        await page.waitForURL(`${origin}/pre-game?utm_source=fixture`);
+        await page.getByRole('heading', { name: 'Agar Normal', exact: true }).waitFor();
+        assert.deepEqual(errors, []);
+        await page.close();
+    }
+    console.log('Game library: desktop wheel, mobile swipe and tap, search, shelves, counters, drawer keyboard close, mode selection, and direct URL passed.');
+} finally { await browser.close(); }

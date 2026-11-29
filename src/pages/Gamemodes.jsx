@@ -1,181 +1,56 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Background from '../components/Background';
 import AppTopbar from '../components/AppTopbar';
 import AppFooter from '../components/AppFooter';
-import ProductPageHeader from '../components/ProductPageHeader';
-import GamemodePreview from '../components/GamemodePreview';
-import GamemodeBadge from '../components/GamemodeBadge';
-import '../styles/ui.css';
-import { setPageSeo, SEO } from '../utils/seo';
+import ModeCatalog from '../components/ModeCatalog';
 import { useAuth } from '../context/AuthContext';
 import { isBattleRoyaleAvailable } from '../constants/features';
-import { getVisibleGamemodes } from '../constants/gamemodes';
+import { CLASH_LOBBY, CLASH_MODE } from '../constants/modeCatalog';
+import { setPageSeo, SEO } from '../utils/seo';
 import { API_URL } from '../utils/apiBase';
-
-
-const PLAYING_KEY = {
-    agar: 'agar',
-    slither: 'slither',
-    'competitive-slither': 'competitiveSlither',
-    surviv: 'surviv',
-    'br-agar': 'brAgar',
-    'br-slither': 'brSlither',
-    'br-surviv': 'brSurviv',
-};
 
 export default function Gamemodes() {
     const navigate = useNavigate();
+    const { search } = useLocation();
     const { user } = useAuth();
-    const brAvailable = isBattleRoyaleAvailable(!!user?.isAdmin);
-    const [activeTab, setActiveTab] = useState('all');
-    const [playersByGamemode, setPlayersByGamemode] = useState({
-        agar: 0,
-        slither: 0,
-        brAgar: 0,
-        brSlither: 0,
-        competitiveSlither: 0,
-        surviv: 0,
-    });
-
-    const catalog = useMemo(() => getVisibleGamemodes(brAvailable), [brAvailable]);
-    const agarModes = catalog.filter((m) => m.tab === 'agar');
-    const slitherModes = catalog.filter((m) => m.tab === 'slither');
-    const survivModes = catalog.filter((m) => m.tab === 'surviv');
-
-    useEffect(() => {
-        let alive = true;
-        const fetchStats = async () => {
-            try {
-                const statsResponse = await fetch(`${API_URL}/api/stats?t=${Date.now()}`, {
-                    headers: { 'bypass-tunnel-reminders': 'true', 'Cache-Control': 'no-cache' },
-                });
-                if (statsResponse.ok && alive) {
-                    const d = await statsResponse.json();
-                    setPlayersByGamemode(d.displayPlayersByGamemode || d.playersByGamemode || {});
-                }
-            } catch { /* ignore */ }
-        };
-        fetchStats();
-        const id = setInterval(fetchStats, 5000);
-        return () => { alive = false; clearInterval(id); };
-    }, []);
-
-    const handleTabChange = (mode) => {
-        setActiveTab(mode);
-    };
-
-    const isSlitherTab = activeTab === 'slither' || activeTab === 'competitive-slither'
-        || (brAvailable && activeTab === 'br-slither');
-    const isSurvivTab = activeTab === 'surviv' || activeTab === 'br-surviv';
-    const isAgarTab = activeTab === 'agar' || (brAvailable && activeTab === 'br-agar');
+    const [players, setPlayers] = useState({});
+    const selectedMode = localStorage.getItem('selected_gamemode');
 
     useEffect(() => {
         setPageSeo(SEO.gamemodes);
+        let alive = true;
+        const poll = async () => {
+            if (document.hidden) return;
+            try {
+                const response = await fetch(`${API_URL}/api/stats?t=${Date.now()}`, { cache: 'no-store' });
+                if (!response.ok) return;
+                const data = await response.json();
+                if (alive) setPlayers(data.displayPlayersByGamemode || data.playersByGamemode || {});
+            } catch { /* Keep the last good counters when offline. */ }
+        };
+        poll();
+        const timer = setInterval(poll, 5000);
+        return () => { alive = false; clearInterval(timer); };
     }, []);
 
-    const handleSelectMode = (modeId) => {
-        localStorage.setItem('selected_gamemode', modeId);
-        navigate('/', { state: { selectedMode: modeId } });
-    };
+    function select(mode) {
+        if (mode === CLASH_MODE) {
+            navigate({ pathname: CLASH_LOBBY, search });
+            return;
+        }
+        localStorage.setItem('selected_gamemode', mode);
+        if (mode !== selectedMode) localStorage.removeItem('selected_entry_fee');
+        navigate({ pathname: '/pre-game', search }, { state: { selectedMode: mode } });
+    }
 
-    const activeModes = activeTab === 'all' ? catalog : isAgarTab ? agarModes : isSurvivTab ? survivModes : slitherModes;
-
-    return (
-        <div className="page-shell page-shell--with-topbar page-shell--scroll">
-            <Background />
-
-            <AppTopbar />
-
-            <div className="page-content">
-                <ProductPageHeader
-                    eyebrow="Game catalog"
-                    title="Select gamemode"
-                    description="Choose a game and mode. Your selection carries directly into the pregame terminal."
-                    actions={(
-                        <button type="button" className="btn btn-ghost" onClick={() => navigate('/how-it-works')}>
-                            How it works
-                        </button>
-                    )}
-                />
-
-                <div className="gm-tabs">
-                    <button
-                        className={`gm-tab${activeTab === 'all' ? ' gm-tab--active' : ''}`}
-                        onClick={() => handleTabChange('all')}
-                    >
-                        All
-                    </button>
-                    <button
-                        className={`gm-tab${isAgarTab ? ' gm-tab--active' : ''}`}
-                        onClick={() => handleTabChange('agar')}
-                    >
-                        Agar
-                    </button>
-                    <button
-                        className={`gm-tab${isSlitherTab ? ' gm-tab--active' : ''}`}
-                        onClick={() => handleTabChange('slither')}
-                    >
-                        Slither
-                    </button>
-                    <button
-                        className={`gm-tab${isSurvivTab ? ' gm-tab--active' : ''}`}
-                        onClick={() => handleTabChange('surviv')}
-                    >
-                        Surviv
-                    </button>
-                </div>
-
-                <div className="gm-grid">
-                    {activeModes.map((mode) => (
-                        <ModeCard
-                            key={mode.id}
-                            mode={mode.id}
-                            title={mode.title}
-                            desc={mode.longDesc}
-                            badge={mode.badge}
-                            playing={playersByGamemode[PLAYING_KEY[mode.id]]}
-                            onPlay={() => handleSelectMode(mode.id)}
-                        />
-                    ))}
-                </div>
-            </div>
-
-            <AppFooter />
-        </div>
-    );
-}
-
-function ModeCard({ mode, title, desc, badge, playing, onPlay }) {
-    const isDisabled = !onPlay;
-
-    return (
-        <div className={`gm-card ${isDisabled ? 'gm-card--disabled' : 'gm-card--active'}`}>
-            <div className="gm-card-body">
-                <div className="gm-card-left">
-                    <div className="gm-card-title-row">
-                        <div className="gm-card-title" title={title}>{title}</div>
-                        {badge && <GamemodeBadge type={badge} />}
-                    </div>
-                    <div className="gm-card-desc">{desc}</div>
-                    {playing != null && (
-                        <div className={`gm-card-playing${Number(playing) > 0 ? ' is-live' : ''}`}>
-                            <span className="gm-card-playing-dot" aria-hidden="true" />
-                            <span className="mono">{playing}</span> playing
-                        </div>
-                    )}
-                </div>
-                <div className="gm-card-right">
-                    {mode && (
-                        <div className="gm-card-preview-wrap">
-                            <GamemodePreview mode={mode} className="gm-card-preview" fit />
-                        </div>
-                    )}
-                    {!isDisabled && (
-                        <button className="gm-play-btn" onClick={onPlay}>Select</button>
-                    )}
-                </div>
-            </div>
-        </div>
-    );
+    return <div className="page-shell page-shell--with-topbar page-shell--scroll">
+        <Background />
+        <AppTopbar />
+        <main className="page-content mode-catalog-page">
+            <ModeCatalog brAvailable={isBattleRoyaleAvailable(!!user?.isAdmin)} externalAccess={user?.externalGamesAccess}
+                players={players} selectedMode={selectedMode} onSelect={select} />
+        </main>
+        <AppFooter />
+    </div>;
 }

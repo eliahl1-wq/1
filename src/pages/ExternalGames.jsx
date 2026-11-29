@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import AppTopbar from '../components/AppTopbar';
-import Background from '../components/Background';
-import ProductPageHeader from '../components/ProductPageHeader';
+import { ClashArtwork } from '../components/ModeCatalog';
+import { CLASH_LOBBY } from '../constants/modeCatalog';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../utils/apiBase';
-import { formatBalanceAmount, getStoredBalanceCurrency } from '../utils/displayCurrency';
 import '../styles/externalGames.css';
 
 const labels = { ready: 'Ready check', baseline: 'Preparing match', battle: 'Battle window', completed: 'Verified', disputed: 'Needs review', cancelled: 'Cancelled', expired: 'Expired' };
@@ -31,35 +29,34 @@ function Player({ profile, status }) {
     </div>;
 }
 
-function LinkDialog({ call, onClose, onLinked }) {
-    const dialog = useRef(null);
+function LinkAccountForm({ call, onLinked, disabled }) {
     const [tag, setTag] = useState(''), [profile, setProfile] = useState(null), [token, setToken] = useState('');
     const [busy, setBusy] = useState(false), [error, setError] = useState('');
-    useEffect(() => { dialog.current.showModal(); }, []);
     async function submit(event) {
         event.preventDefault();
+        if (busy || disabled) return;
         setBusy(true); setError('');
         try {
             if (!profile) setProfile(await call('/profile', 'POST', { tag }));
             else {
                 await call('/link', 'POST', { tag: profile.tag, token });
-                setToken('');
-                await onLinked(); onClose();
+                setToken(''); setProfile(null); setTag('');
+                await onLinked();
             }
         } catch (err) { setError(err.message); setToken(''); }
         finally { setBusy(false); }
     }
-    return <dialog ref={dialog} className="external-dialog" aria-labelledby="external-link-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-        <form onSubmit={submit}>
-            <span className="external-kicker">Account security</span><h2 id="external-link-title">Connect Clash Royale</h2>
-            {!profile ? <label>Player tag<input className="input" required value={tag} maxLength={16} onChange={e => setTag(e.target.value)} placeholder="#PLAYER" autoComplete="off" /></label>
-                : <><Player profile={profile} /><p>Copy the API token from Clash Royale’s in-game settings. Never enter your Supercell ID password or recovery code. Your player tag stays assigned to this Arenifi account even if you disconnect it.</p>
-                    <label>In-game API token<input type="password" className="input" required value={token} maxLength={64} onChange={e => setToken(e.target.value)} autoComplete="off" /></label></>}
+    return <form className="clash-link-form" onSubmit={submit}>
+            {!profile ? <label>Clash Royale player tag<input className="input" required value={tag} maxLength={16}
+                onChange={e => setTag(e.target.value)} placeholder="#PLAYER" autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={disabled || busy} /></label>
+                : <><Player profile={profile} /><p>In Clash Royale, go to Settings and copy your API token. Never enter your Supercell ID password or recovery code.</p>
+                    <label>In-game API token<input type="password" className="input" required value={token} maxLength={64} onChange={e => setToken(e.target.value)} autoComplete="off" disabled={disabled || busy} /></label></>}
             {error && <p className="external-error" role="alert">{error}</p>}
-            <div className="external-actions"><button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>Cancel</button>
-                <button className="btn btn-primary" disabled={busy}>{busy ? 'Checking…' : profile ? 'Verify & connect' : 'Look up profile'}</button></div>
-        </form>
-    </dialog>;
+            <div className="external-actions">
+                {profile && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setProfile(null); setToken(''); setError(''); }}>Change tag</button>}
+                <button type="submit" className="btn btn-primary" disabled={disabled || busy || !(profile ? token.trim() : tag.trim())}>{busy ? 'Checking…' : profile ? 'Verify & connect' : 'Look up profile'}</button>
+            </div>
+        </form>;
 }
 
 function Room({ match, self, now, busy, act }) {
@@ -137,7 +134,7 @@ function TesterAccess({ call }) {
         } catch (err) { setError(err.message); } finally { setBusy(false); }
     }
     return <section className="external-panel"><span className="external-kicker">Admin only</span><h2>Approve a second player</h2>
-        <p>Approve their existing Arenifi account here. They can then open External Games, link their own Clash Royale account and queue without admin rights.</p>
+        <p>Approve their existing Arenifi account so they can find Clash Royale in the game library and join without admin rights.</p>
         <form className="external-tools" onSubmit={event => { event.preventDefault(); update({ username: name, active: true }); }}>
             <label>Arenifi username<input className="input" required maxLength={80} autoComplete="off" value={name} onChange={e => setName(e.target.value)} /></label>
             <button type="submit" className="btn btn-primary" disabled={busy || !name.trim()}>Approve tester</button>
@@ -146,15 +143,15 @@ function TesterAccess({ call }) {
         {error && <p className="external-error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
         {approved && <ul className="external-history">{approved.map(row => <li className="external-result" key={row._id}><strong>{row.username}</strong>
             <button className="btn btn-ghost" onClick={() => update({ userId: row._id, active: false })} disabled={busy}>Revoke</button></li>)}</ul>}
-        <CopyButton value={`${window.location.origin}/external-games`}>Copy tester page link</CopyButton>
+        <CopyButton value={`${window.location.origin}${CLASH_LOBBY}`}>Copy tester lobby link</CopyButton>
     </section>;
 }
 
-export default function ExternalGames() {
-    const { user, token } = useAuth();
+export default function ClashPregamePanels() {
+    const { token } = useAuth();
     const { roomId } = useParams(), navigate = useNavigate();
     const [data, setData] = useState(null), [closed, setClosed] = useState(false), [error, setError] = useState(''), [linking, setLinking] = useState(false);
-    const [busy, setBusy] = useState(false), [now, setNow] = useState(Date.now()), [currency, setCurrency] = useState(getStoredBalanceCurrency);
+    const [busy, setBusy] = useState(false), [now, setNow] = useState(Date.now());
     const sequence = useRef(0), reading = useRef(null), mutation = useRef(false), clockOffset = useRef(0), tracking = useRef(false);
     const inaccessibleRoom = useRef(false);
     async function call(path, method = 'GET', body) {
@@ -190,12 +187,12 @@ export default function ExternalGames() {
     }
     useEffect(() => {
         inaccessibleRoom.current = false;
-        setData(null); setError('');
+        setData(null); setError(''); setLinking(false);
         refresh();
         const poll = () => { if ((!document.hidden || tracking.current) && !reading.current && !mutation.current && !inaccessibleRoom.current) refresh(); };
         const polling = setInterval(poll, 2500);
         document.addEventListener('visibilitychange', poll);
-        const timer = setInterval(() => { setNow(Date.now() + clockOffset.current); setCurrency(getStoredBalanceCurrency()); }, 1000);
+        const timer = setInterval(() => { if (tracking.current) setNow(Date.now() + clockOffset.current); }, 1000);
         return () => { sequence.current++; clearInterval(polling); clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
     }, [token, roomId]);
     async function act(path, method, body) {
@@ -208,38 +205,58 @@ export default function ExternalGames() {
         finally { mutation.current = false; setBusy(false); }
     }
     if (closed) return <Navigate replace to="/" />;
-    if (!data) return <div className="page-shell page-shell--with-topbar"><AppTopbar /><main className="page-content">
+    if (!data) return <section className="external-panel clash-lobby-loading">
         <p role={error ? 'alert' : 'status'}>{error || 'Checking access…'}</p>
-        {roomId && <Link className="btn btn-ghost" to="/external-games">Back to matchmaking</Link>}
-    </main></div>;
+        {roomId && <Link className="btn btn-ghost" to={CLASH_LOBBY}>Back to matchmaking</Link>}
+    </section>;
     const profile = data.profile;
     const verifyExpired = profile && now - +new Date(profile.verifiedAt) > 30 * 86_400_000;
-    return <div className="page-shell page-shell--with-topbar page-shell--scroll"><Background /><AppTopbar />
-        <main className="page-content external-page">
-            <ProductPageHeader eyebrow="Private testing" title="External Games" description="Find an opponent here. Play native Triple Draft in the official Clash Royale app." />
-            <div className="external-test-note"><span className="external-chip">Invite only</span> Independent Arenifi feature. Not affiliated with or endorsed by Supercell.</div>
-            {error && <p role="alert" className="external-error">{error}</p>}
-            <>
-                <div className="external-grid"><section className="external-panel external-hero"><span className="external-kicker">Clash Royale</span><h2>Triple Draft</h2><p>1v1 Friendly Battle · Play in the official app</p>
-                    <div className="external-formats"><div><strong>Free Play</strong><small>No entry fee or prize</small></div></div>
-                    {!data.canQueue && <p className="external-tip">{data.paused ? 'New matches are paused. Existing battles can still be verified.' : !data.configured ? 'Setup required: add a Clash Royale Developer API key to the backend.' : !data.tokenVerification ? 'Setup required: enable authorized in-game API token verification.' : 'Setup required: confirm a native Triple Draft Friendly Battle in the official logs.'}</p>}
-                    {!roomId && !data.match && !data.queue && <button className="btn btn-primary" disabled={busy || !profile || verifyExpired || !data.canQueue} onClick={() => act('/queue', 'POST', { entry: 'free' })}>Find Free Play match</button>}
+    const linkDisabled = busy || !!data.queue || activeMatch(data.match) || !data.configured || !data.tokenVerification;
+    const setup = !data.canQueue && (data.paused ? 'New matches are paused. Existing battles can still be verified.'
+        : !data.admin ? 'Matchmaking is not available yet. Check back when the test is open.'
+            : !data.configured ? 'Setup required: add a Clash Royale Developer API key to the backend.'
+                : !data.tokenVerification ? 'Setup required: enable authorized in-game API token verification.'
+                    : 'Setup required: confirm a native Triple Draft Friendly Battle in the official logs.');
+    return <>
+        <section className="external-panel clash-account">
+            <span className="external-kicker">Player profile</span><h2>Connect account</h2>
+            {profile && <Player profile={profile} status={verifyExpired ? 'Reverify' : 'Verified'} />}
+            {!profile && <p>Find your player tag under your name in the Clash Royale app.</p>}
+            {(!profile || linking) && <LinkAccountForm call={call} disabled={linkDisabled} onLinked={async () => { setLinking(false); await refresh(); }} />}
+            {profile && !linking && <div className="external-actions">
+                <button type="button" className="btn btn-ghost" disabled={linkDisabled} onClick={() => setLinking(true)}>Reverify</button>
+                <button type="button" className="btn btn-ghost" disabled={busy || !!data.queue || activeMatch(data.match)} onClick={() => act('/unlink', 'POST')}>Disconnect</button>
+            </div>}
+            {profile && linking && <button type="button" className="btn btn-ghost clash-link-cancel" onClick={() => setLinking(false)}>Cancel linking</button>}
+        </section>
+
+        <div className="clash-stage">
+            <section className="external-panel clash-hero">
+                <div className="clash-hero__art"><ClashArtwork /></div>
+                <div className="clash-hero__title"><span className="external-kicker">Clash Royale · Private test</span><h1>Triple Draft</h1>
+                    <p>Match here. Battle in the official app.</p></div>
+                <div className="clash-hero__action">
+                    <div className="clash-facts"><span>1v1 Friendly Battle</span><span>Free play · No prize</span></div>
+                    {setup && <p className="external-tip">{setup}</p>}
+                    {error && <p role="alert" className="external-error">{error}</p>}
+                    {!roomId && !activeMatch(data.match) && !data.queue && <button type="button" className="play-btn play-btn-ready"
+                        disabled={busy || !profile || verifyExpired || !data.canQueue} onClick={() => act('/queue', 'POST', { entry: 'free' })}>Find Free Play match</button>}
                     {data.queue && <div className="external-search"><span className="external-search-dot" aria-hidden="true" /><span role="status">Searching · {minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}</span><button className="btn btn-ghost" disabled={busy} onClick={() => act('/queue', 'DELETE')}>Cancel</button></div>}
-                </section><section className="external-panel"><span className="external-kicker">Your account</span><h2>{formatBalanceAmount(user?.balanceUsd, user?.solPrice, currency)}</h2><p className="external-muted">Arenifi balance · Free Play never uses it</p>
-                    {profile ? <Player profile={profile} status={verifyExpired ? 'Reverify' : 'Verified'} /> : <p>No verified Clash Royale account.</p>}
-                    <div className="external-actions"><button className="btn btn-ghost" disabled={busy || !!data.match || !!data.queue || !data.configured || !data.tokenVerification} onClick={() => setLinking(true)}>{profile ? 'Reverify' : 'Connect account'}</button>
-                        {profile && <button className="btn btn-ghost" disabled={busy || !!data.match || !!data.queue} onClick={() => act('/unlink', 'POST')}>Disconnect</button>}</div>
-                </section></div>
-                {activeMatch(data.match) && <Room match={data.match} self={data.self} now={now} busy={busy} act={act} />}
-                {roomId && data.match && !activeMatch(data.match) && <section className="external-panel"><h2>Match result</h2>
-                    <ul className="external-history"><MatchResult match={data.match} self={data.self} /></ul>
-                    <Link className="btn btn-primary" to="/external-games">Back to matchmaking</Link></section>}
-                <section className="external-panel"><header className="external-section-header"><h2>Match history</h2><span className="external-muted">{data.stats.wins} wins · {data.stats.losses} losses · {data.stats.draws} draws · {data.stats.winRate ?? '—'}{data.stats.winRate == null ? '' : '%'} win rate</span></header>
-                    {data.history.length ? <ul className="external-history">{data.history.map(match => <MatchResult key={match.id} match={match} self={data.self} />)}</ul> : <p className="external-muted">No matches yet.</p>}
-                </section>
-                {data.admin && !roomId && <><TesterAccess call={call} /><AdminReview call={call} /></>}
-                {linking && <LinkDialog call={call} onClose={() => setLinking(false)} onLinked={refresh} />}
-            </>
-        </main>
-    </div>;
+                </div>
+            </section>
+            {activeMatch(data.match) && <Room match={data.match} self={data.self} now={now} busy={busy} act={act} />}
+            {roomId && data.match && !activeMatch(data.match) && <section className="external-panel"><h2>Match result</h2>
+                <ul className="external-history"><MatchResult match={data.match} self={data.self} /></ul>
+                <Link className="btn btn-primary" to={CLASH_LOBBY}>Back to matchmaking</Link></section>}
+        </div>
+
+        <div className="clash-aside">
+            <section className="external-panel"><span className="external-kicker">Your battles</span><h2>Match history</h2>
+                <p className="external-muted">{data.stats.wins} wins · {data.stats.losses} losses · {data.stats.draws} draws</p>
+                {data.history.length ? <ul className="external-history">{data.history.map(match => <MatchResult key={match.id} match={match} self={data.self} />)}</ul> : <p className="external-muted">No matches yet.</p>}
+                <small>Independent Arenifi feature. Not affiliated with or endorsed by Supercell.</small>
+            </section>
+            {data.admin && !roomId && <><TesterAccess call={call} /><AdminReview call={call} /></>}
+        </div>
+    </>;
 }

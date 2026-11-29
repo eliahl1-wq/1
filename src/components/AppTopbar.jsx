@@ -88,7 +88,8 @@ export default function AppTopbar({ children }) {
     };
     const isPathActive = (path) => {
         if (path === '/') {
-            return ['/', '/pre-game', '/agar', '/slither', '/surviv'].includes(location.pathname);
+            return ['/', '/pre-game', '/agar', '/slither', '/surviv', '/clash-royale'].includes(location.pathname)
+                || location.pathname.startsWith('/external-games/room/');
         }
         return location.pathname === path || location.pathname.startsWith(`${path}/`);
     };
@@ -136,11 +137,6 @@ export default function AppTopbar({ children }) {
             {user && (
                 <button type="button" className={linkClass('/profile')} aria-current={currentPage('/profile')} onClick={() => navigate('/profile')}>
                     Portfolio
-                </button>
-            )}
-            {user?.externalGamesAccess === true && (
-                <button type="button" className={linkClass('/external-games')} aria-current={currentPage('/external-games')} onClick={() => navigate('/external-games')}>
-                    External Games
                 </button>
             )}
             {user?.isAdmin && (

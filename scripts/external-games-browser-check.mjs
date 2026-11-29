@@ -38,11 +38,11 @@ try {
             if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
             return url.origin === origin ? route.continue() : route.abort();
         });
-        await page.goto(['ordinary', 'outsider'].includes(kind) ? roomUrl : `${origin}/external-games`);
+        await page.goto(['ordinary', 'outsider'].includes(kind) ? roomUrl : kind === 'tester' ? `${origin}/gamemodes` : `${origin}/external-games`);
         if (kind === 'ordinary' || kind === 'denied') {
             await page.waitForURL(`${origin}/`);
             await page.locator('nav.topbar').waitFor();
-            assert.equal(await page.locator('.external-page').count(), 0);
+            assert.equal(await page.locator('.pre-game-grid--clash').count(), 0);
             if (kind === 'ordinary') {
                 assert.equal(await page.getByRole('button', { name: 'External Games', exact: true }).count(), 0);
                 assert.deepEqual(externalCalls, []);
@@ -51,8 +51,13 @@ try {
             await page.getByRole('alert').filter({ hasText: 'This match room is not available to your account.' }).waitFor();
             assert.equal(await page.locator('.external-room').count(), 0);
         } else if (kind === 'tester') {
-            await page.getByRole('button', { name: 'Connect account' }).click();
-            await page.getByRole('textbox', { name: 'Player tag' }).fill('#P0Y');
+            await page.getByRole('searchbox', { name: 'Search games' }).fill('triple draft');
+            await page.getByRole('button', { name: 'Clash Royale Triple Draft', exact: true }).click();
+            await page.waitForURL(`${origin}/clash-royale`);
+            await page.getByRole('heading', { name: 'Triple Draft', exact: true }).waitFor();
+            assert.equal(await page.locator('nav.topbar').getByText('External Games', { exact: true }).count(), 0);
+            if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/clash-mobile.png` });
+            await page.getByRole('textbox', { name: 'Clash Royale player tag' }).fill('#P0Y');
             await page.getByRole('button', { name: 'Look up profile' }).click();
             await page.getByLabel('In-game API token').fill('fixtureonly');
             await page.getByRole('button', { name: 'Verify & connect' }).click();
@@ -67,9 +72,9 @@ try {
             phase = 'completed';
             await page.getByRole('heading', { name: 'Match result' }).waitFor();
             await page.getByRole('link', { name: 'Back to matchmaking' }).click();
-            assert.equal(page.url(), `${origin}/external-games`);
+            await page.waitForURL(`${origin}/clash-royale`);
             assert.equal(await page.getByText('Internal operations', { exact: true }).count(), 0);
-            assert.ok(await page.locator('.external-page').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            assert.ok(await page.locator('.pre-game-grid--clash').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
         } else {
             await page.getByRole('button', { name: 'Find Free Play match' }).waitFor();
             assert.equal(await page.getByLabel('Opponent’s Clash Royale player tag').count(), 0);
@@ -83,5 +88,5 @@ try {
         assert.deepEqual(errors, []);
         await page.close();
     }
-    console.log('External Games: route and participant privacy, mobile linking/queue/ready/reload/result and admin tester approval passed.');
+    console.log('Clash pregame: library discovery, route and participant privacy, mobile linking/queue/ready/reload/result and admin approval passed.');
 } finally { await browser.close(); }
