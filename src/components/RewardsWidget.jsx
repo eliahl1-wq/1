@@ -15,13 +15,14 @@ const SolLogo = ({ size = 13, style }) => (
     />
 );
 
-export default function RewardsWidget() {
+export default function RewardsWidget({ compact = false }) {
     const { user, refreshUser } = useAuth();
     const [balanceCurrency] = useBalanceCurrency();
     const navigate = useNavigate();
     const location = useLocation();
     const { snapshot: agarMarket, launchReady: agarLaunchReady, openAgarModal, config: agarConfig } = useAgarToken();
     const [expanded, setExpanded] = useState(true);
+    const panelExpanded = expanded && !compact;
     const [isInitialized, setIsInitialized] = useState(false);
     const [hasSeen, setHasSeen] = useState(false);
     const [claimStatus, setClaimStatus] = useState(null); // { type: 'success'|'error'|'loading', message: string }
@@ -69,7 +70,7 @@ export default function RewardsWidget() {
     const hasUnusedTicket = Boolean(user && hasUnlockedFreeTicket(user));
 
     useEffect(() => {
-        if (!isInitialized || !user || (!hasTicketChallenge && !hasUnusedTicket)) return;
+        if (compact || !isInitialized || !user || (!hasTicketChallenge && !hasUnusedTicket)) return;
 
         const accountKey = user._id || user.id || user.username || 'account';
         const state = hasTicketChallenge ? 'challenge' : 'unlocked';
@@ -85,13 +86,13 @@ export default function RewardsWidget() {
         localStorage.setItem('rewards_widget_expanded', 'true');
         localStorage.removeItem('rewards_notif_seen');
         localStorage.setItem(popupKey, 'shown');
-    }, [hasTicketChallenge, hasUnusedTicket, isInitialized, user]);
+    }, [compact, hasTicketChallenge, hasUnusedTicket, isInitialized, user]);
 
     if (!user || !isInitialized) return null;
 
     const allowedPaths = ['/', '/pre-game', '/agar', '/slither', '/surviv', '/competitive-slither', '/competitive-agar'];
     if (!allowedPaths.includes(location.pathname)) return null;
-    const isPregame = location.pathname === '/' || location.pathname === '/pre-game';
+    const isPregame = compact || location.pathname === '/' || location.pathname === '/pre-game';
 
     const promoBalance = Number(user.sponsoredRewardsBalance) || 0;
     const permanentRewards = user.permanentRewards || {};
@@ -136,6 +137,10 @@ export default function RewardsWidget() {
 
     const toggleExpand = (e) => {
         e.stopPropagation();
+        if (compact) {
+            navigate('/rewards');
+            return;
+        }
         const newState = !expanded;
         setExpanded(newState);
         localStorage.setItem('rewards_widget_expanded', String(newState));
@@ -204,7 +209,7 @@ export default function RewardsWidget() {
             {/* Expanded Content */}
             <div style={{
                 position: isPregame ? 'absolute' : 'relative',
-                bottom: isPregame ? 'calc(100% + 12px)' : 'auto',
+                bottom: isPregame ? 'calc(100% + var(--pregame-rewards-gap, 12px))' : 'auto',
                 right: isPregame ? '0' : 'auto',
                 width: '320px',
                 background: 'var(--bg-2)',
@@ -213,9 +218,10 @@ export default function RewardsWidget() {
                 padding: '16px',
                 boxShadow: 'var(--shadow-xl)',
                 marginBottom: isPregame ? '0' : '10px',
-                transform: expanded ? 'translateY(0) scale(1)' : 'translateY(20px) scale(0.95)',
-                opacity: expanded ? 1 : 0,
-                pointerEvents: expanded ? 'auto' : 'none',
+                transform: panelExpanded ? 'translateY(0) scale(1)' : 'translateY(20px) scale(0.95)',
+                visibility: panelExpanded ? 'visible' : 'hidden',
+                opacity: panelExpanded ? 1 : 0,
+                pointerEvents: panelExpanded ? 'auto' : 'none',
                 transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
                 transformOrigin: 'bottom right'
             }}>
@@ -407,6 +413,7 @@ export default function RewardsWidget() {
                 <button
                     type="button"
                     className="rewards-widget-toggle"
+                    aria-expanded={compact ? undefined : panelExpanded}
                     onClick={toggleExpand}
                     style={{
                         padding: '5px 12px',
@@ -429,10 +436,10 @@ export default function RewardsWidget() {
                         <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
                     </svg>
                     Rewards
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-2)', transition: 'transform 0.2s ease', transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}>
+                    {!compact && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-2)', transition: 'transform 0.2s ease', transform: panelExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }}>
                         <polyline points="6 9 12 15 18 9"></polyline>
-                    </svg>
-                    {hasNotification && !expanded && (
+                    </svg>}
+                    {hasNotification && !panelExpanded && (
                         <div style={{
                             position: 'absolute',
                             top: '-2px',

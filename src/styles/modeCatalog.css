@@ -67,22 +67,27 @@
 .lobby-mode-brief__browse { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:38px; padding:0 10px; border:1px solid #67558075; border-radius:8px; background:#262032; color:#e0d0f5; font-size:.77rem; font-weight:700; cursor:pointer; }
 .lobby-mode-brief__browse:hover { background:#362c47; }
 
-.lobby-discovery-anchor { position:fixed; display:flex; justify-content:center; bottom:calc(43px + env(safe-area-inset-bottom, 0px)); inset-inline:0; z-index:21; pointer-events:none; }
+.lobby-discovery-anchor { position:absolute; display:flex; justify-content:center; bottom:100%; inset-inline:0; z-index:1; pointer-events:none; }
 .page-shell--pregame.page-shell--has-mode-drawer { padding-bottom:calc(102px + env(safe-area-inset-bottom, 0px)); }
-.lobby-discovery-trigger { display:flex; align-items:center; gap:7px; min-height:42px; padding:0 17px; color:#f0e6ff; font:750 .8rem var(--ui, sans-serif); border:1px solid #5d4e76; border-radius:12px; background:linear-gradient(180deg,#2e253b,#1e1828); cursor:pointer; box-shadow:0 6px 19px #0007; pointer-events:auto; touch-action:none; }
-.lobby-discovery-trigger:hover { border-color:#b9a0f0; background:#352945; }
-.lobby-discovery-trigger.is-guided { border-color:#a185e0; box-shadow:0 0 18px #9768e066,0 6px 19px #0007; animation:discover-guide 3s ease-in-out infinite; }
-@keyframes discover-guide { 50% { box-shadow:0 0 27px #9768e09c,0 6px 19px #0007; } }
-.lobby-discovery-drawer { position:fixed; inset:auto 0 0; width:min(1450px,100%); max-width:none; height:min(87dvh,895px); max-height:none; margin:0 auto; padding:0; border:1px solid #584c6c; border-bottom:0; border-radius:24px 24px 0 0; background:#15131c; color:#fff; overscroll-behavior:contain; box-shadow:0 -20px 80px #08060fb3; animation:discover-rise 280ms cubic-bezier(.16,1,.3,1) both; }
-.lobby-discovery-drawer::backdrop { background:#08060eab; backdrop-filter:blur(4px); }
-@keyframes discover-rise { from { transform:translateY(101%); } to { transform:translateY(0); } }
-.lobby-discovery-drawer.is-closing { animation:discover-fall 175ms ease-in both; }
-@keyframes discover-fall { to { transform:translateY(102%); } }
-.lobby-discovery-drawer__inside { min-height:100%; padding:0 clamp(14px,3vw,38px) calc(15px + env(safe-area-inset-bottom, 0px)); }
+.lobby-discovery-trigger { display:flex; align-items:center; min-height:44px; padding:0 14px; border:0; background:none; color:var(--text-2,#c2bdcb); font:680 .8rem var(--ui, sans-serif); cursor:pointer; pointer-events:auto; touch-action:none; transition:color 150ms ease; text-shadow:0 1px 5px #08060c; }
+.lobby-discovery-trigger:hover,.lobby-discovery-trigger:focus-visible { color:#f0e6ff; text-decoration:underline; text-underline-offset:5px; }
+.lobby-discovery-trigger:focus-visible { outline:none; }
+.lobby-discovery-trigger.is-guided { color:#d1baff; animation:discover-guide 3s ease-in-out infinite; }
+@keyframes discover-guide { 50% { text-shadow:0 0 12px #b48af08c; } }
+.lobby-discovery-drawer { position:fixed; inset:auto 0 0; width:100%; max-width:none; height:min(91dvh,970px); max-height:none; margin:0; padding:0; border:0; border-radius:0; background:#14121a; color:#fff; overscroll-behavior:contain; animation:discover-rise 350ms cubic-bezier(.18,.76,.24,1) both; }
+.lobby-discovery-drawer::backdrop { background:#09071099; animation:discover-shade 260ms ease-out both; }
+@keyframes discover-rise { from { transform:translateY(100%); } to { transform:translateY(0); } }
+@keyframes discover-shade { from { opacity:0; } to { opacity:1; } }
+.lobby-discovery-drawer.is-closing { animation:discover-fall 200ms cubic-bezier(.45,0,.8,.4) both; }
+.lobby-discovery-drawer.is-closing::backdrop { animation:discover-shade 200ms ease-out reverse both; }
+@keyframes discover-fall { to { transform:translateY(100%); } }
+.lobby-discovery-drawer__inside { max-width:1340px; min-height:100%; box-sizing:border-box; margin-inline:auto; padding:0 clamp(14px,3vw,36px) calc(15px + env(safe-area-inset-bottom, 0px)); }
 .lobby-discovery-drawer__bar { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; background:#15131cf9; color:#d1c4e2; font-size:.78rem; font-weight:700; }
 .lobby-discovery-drawer__bar::before { content:""; position:absolute; inset:10px auto auto 50%; transform:translateX(-50%); width:37px; height:3px; border-radius:9px; background:#746681; pointer-events:none; }
 .lobby-discovery-drawer__grip { flex:1; display:flex; align-items:center; min-height:38px; touch-action:none; }
-.mode-discovery--drawer .discovery-masthead { padding:19px clamp(14px,3vw,30px); }
+.mode-discovery--drawer .discovery-masthead { padding:16px 0 20px; border:0; border-radius:0; background:none; }
+.mode-discovery--drawer .discovery-masthead::before { display:none; }
+.mode-discovery--drawer .discovery-shelves { padding-top:10px; }
 .mode-discovery--drawer .discovery-masthead h2 { font-size:clamp(1.9rem,4vw,2.85rem); margin-top:6px; }
 
 @media(min-width:850px) {
@@ -94,6 +99,7 @@
     .discovery-tile:only-child::after { background:linear-gradient(90deg,#171320 15%,transparent 84%),linear-gradient(0deg,#0e0c13a8,transparent 70%); }
 }
 @media(max-width:1120px) {
+    .page-shell--has-mode-drawer .pregame-bottom-dock { --pregame-rewards-gap:52px; }
     .lobby-mode-brief { max-width:620px; min-height:0; }
     .lobby-mode-brief__body { min-height:132px; padding:13px; }
     .lobby-mode-brief__art { inset:0 0 0 36%; mask-image:linear-gradient(90deg,transparent,#000 82%); }
@@ -113,11 +119,10 @@
     .discovery-rail:has(>.discovery-tile:only-child) { grid-auto-columns:100%; }
     .discovery-tile { min-height:152px; padding:10px; }
     .discovery-tile__caption small { font-size:.67rem; }
-    .lobby-discovery-anchor { bottom:calc(44px + env(safe-area-inset-bottom, 0px)); }
     .lobby-discovery-trigger,.lobby-discovery-drawer__bar .discovery-icon-button { min-height:44px; }
-    .lobby-discovery-drawer { height:92dvh; border-radius:17px 17px 0 0; }
+    .lobby-discovery-drawer { height:94dvh; }
 }
 @media(prefers-reduced-motion:reduce) {
-    .lobby-discovery-drawer,.lobby-discovery-drawer.is-closing,.lobby-discovery-trigger.is-guided { animation:none; }
+    .lobby-discovery-drawer,.lobby-discovery-drawer.is-closing,.lobby-discovery-drawer::backdrop,.lobby-discovery-drawer.is-closing::backdrop,.lobby-discovery-trigger.is-guided { animation:none; }
     .discovery-tile,.discovery-tile__art { transition:none; }
 }

@@ -6,7 +6,7 @@ import AppFooter from '../components/AppFooter';
 import ModeCatalog from '../components/ModeCatalog';
 import { useAuth } from '../context/AuthContext';
 import { isBattleRoyaleAvailable } from '../constants/features';
-import { CLASH_LOBBY, CLASH_MODE } from '../constants/modeCatalog';
+import { clearClashPregame } from '../constants/modeCatalog';
 import { setPageSeo, SEO } from '../utils/seo';
 import { API_URL } from '../utils/apiBase';
 
@@ -35,13 +35,9 @@ export default function Gamemodes() {
     }, []);
 
     function select(mode) {
-        if (mode === CLASH_MODE) {
-            navigate({ pathname: CLASH_LOBBY, search });
-            return;
-        }
         localStorage.setItem('selected_gamemode', mode);
         if (mode !== selectedMode) localStorage.removeItem('selected_entry_fee');
-        navigate({ pathname: '/pre-game', search }, { state: { selectedMode: mode } });
+        navigate({ pathname: '/pre-game', search: clearClashPregame(search) }, { state: { selectedMode: mode } });
     }
 
     return <div className="page-shell page-shell--with-topbar page-shell--scroll">

@@ -88,8 +88,7 @@ export default function AppTopbar({ children }) {
     };
     const isPathActive = (path) => {
         if (path === '/') {
-            return ['/', '/pre-game', '/agar', '/slither', '/surviv', '/clash-royale'].includes(location.pathname)
-                || location.pathname.startsWith('/external-games/room/');
+            return ['/', '/pre-game', '/agar', '/slither', '/surviv'].includes(location.pathname);
         }
         return location.pathname === path || location.pathname.startsWith(`${path}/`);
     };

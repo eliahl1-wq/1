@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ClashArtwork } from '../components/ModeCatalog';
-import { CLASH_LOBBY } from '../constants/modeCatalog';
+import { clashPregamePath } from '../constants/modeCatalog';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../utils/apiBase';
 import '../styles/externalGames.css';
@@ -11,7 +11,7 @@ const seconds = (date, now) => Math.max(0, Math.ceil((new Date(date).getTime() -
 const minutes = duration => `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}`;
 const time = value => value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
 const activeMatch = match => ['ready', 'baseline', 'battle'].includes(match?.state);
-const roomPath = id => `/external-games/room/${encodeURIComponent(id)}`;
+const roomPath = roomId => clashPregamePath({ roomId });
 
 function CopyButton({ value, children }) {
     const [status, setStatus] = useState('');
@@ -66,7 +66,7 @@ function Room({ match, self, now, busy, act }) {
     const startsIn = match.opensAt ? seconds(match.opensAt, now) : 0;
     const opponent = match.players.find(player => player.id !== self);
     return <section className="external-panel external-room" aria-live="polite">
-        <header className="external-section-header"><div><span className="external-kicker">Triple Draft · 1v1 · Free Play</span><h2>{verifies ? 'Verifying match result…' : labels[match.state]}</h2></div>
+        <header className="external-section-header"><div><span className="external-kicker">Triple Draft · 1v1 · Free Demo</span><h2>{verifies ? 'Verifying match result…' : labels[match.state]}</h2></div>
             {['ready', 'battle'].includes(match.state) && <span className="external-clock">{verifies ? 'Checking logs' : minutes(seconds(match.deadline, now))}</span>}</header>
         <div className="external-versus">{match.players.map(player => <Player key={player.id} profile={player} status={match.state === 'ready' ? match.ready.includes(player.id) ? 'Ready' : 'Waiting' : player.id === match.hostId ? 'Host' : 'Challenger'} />)}</div>
         <div className="external-actions"><CopyButton value={`${window.location.origin}${roomPath(match.id)}`}>Copy match room link</CopyButton><small>Only the two matched players can open this room.</small></div>
@@ -143,13 +143,15 @@ function TesterAccess({ call }) {
         {error && <p className="external-error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
         {approved && <ul className="external-history">{approved.map(row => <li className="external-result" key={row._id}><strong>{row.username}</strong>
             <button className="btn btn-ghost" onClick={() => update({ userId: row._id, active: false })} disabled={busy}>Revoke</button></li>)}</ul>}
-        <CopyButton value={`${window.location.origin}${CLASH_LOBBY}`}>Copy tester lobby link</CopyButton>
+        <CopyButton value={`${window.location.origin}${clashPregamePath()}`}>Copy tester lobby link</CopyButton>
     </section>;
 }
 
-export default function ClashPregamePanels() {
+export default function ClashPregamePanels({ roomId, onLeave }) {
     const { token } = useAuth();
-    const { roomId } = useParams(), navigate = useNavigate();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const lobbyPath = clashPregamePath({ pathname: location.pathname, search: location.search });
     const [data, setData] = useState(null), [closed, setClosed] = useState(false), [error, setError] = useState(''), [linking, setLinking] = useState(false);
     const [busy, setBusy] = useState(false), [now, setNow] = useState(Date.now());
     const sequence = useRef(0), reading = useRef(null), mutation = useRef(false), clockOffset = useRef(0), tracking = useRef(false);
@@ -173,21 +175,23 @@ export default function ClashPregamePanels() {
                 setNow(Date.now() + clockOffset.current);
                 tracking.current = !!next.queue || activeMatch(next.match);
                 setData(next); setError('');
-                if (!roomId && activeMatch(next.match)) navigate(roomPath(next.match.id), { replace: true });
+                if (!roomId && activeMatch(next.match)) navigate(clashPregamePath({
+                    pathname: location.pathname, search: location.search, roomId: next.match.id,
+                }), { replace: true });
             }
         } catch (error) {
             if (sequence.current !== id) return;
             if ([401, 403, 404].includes(error.status)) {
                 setData(null);
                 if (roomId && error.status === 404) { inaccessibleRoom.current = true; setError('This match room is not available to your account.'); }
-                else setClosed(true);
+                else { inaccessibleRoom.current = true; setClosed(true); }
             }
             else setError(error.message);
         } finally { if (reading.current === id) reading.current = null; }
     }
     useEffect(() => {
         inaccessibleRoom.current = false;
-        setData(null); setError(''); setLinking(false);
+        setData(null); setError(''); setLinking(false); setClosed(false);
         refresh();
         const poll = () => { if ((!document.hidden || tracking.current) && !reading.current && !mutation.current && !inaccessibleRoom.current) refresh(); };
         const polling = setInterval(poll, 2500);
@@ -204,10 +208,13 @@ export default function ClashPregamePanels() {
         catch (error) { setError(error.message); }
         finally { mutation.current = false; setBusy(false); }
     }
-    if (closed) return <Navigate replace to="/" />;
+    if (closed) return <section className="external-panel clash-lobby-loading">
+        <p role="alert">Clash Royale is not available for this account.</p>
+        <button type="button" className="btn btn-ghost" onClick={onLeave}>Browse games</button>
+    </section>;
     if (!data) return <section className="external-panel clash-lobby-loading">
         <p role={error ? 'alert' : 'status'}>{error || 'Checking access…'}</p>
-        {roomId && <Link className="btn btn-ghost" to={CLASH_LOBBY}>Back to matchmaking</Link>}
+        {roomId && <Link className="btn btn-ghost" to={lobbyPath}>Back to matchmaking</Link>}
     </section>;
     const profile = data.profile;
     const verifyExpired = profile && now - +new Date(profile.verifiedAt) > 30 * 86_400_000;
@@ -236,18 +243,18 @@ export default function ClashPregamePanels() {
                 <div className="clash-hero__title"><span className="external-kicker">Clash Royale · Private test</span><h1>Triple Draft</h1>
                     <p>Match here. Battle in the official app.</p></div>
                 <div className="clash-hero__action">
-                    <div className="clash-facts"><span>1v1 Friendly Battle</span><span>Free play · No prize</span></div>
+                    <div className="clash-facts"><span>1v1 Friendly Battle</span><span>Free Demo · No prize</span></div>
                     {setup && <p className="external-tip">{setup}</p>}
                     {error && <p role="alert" className="external-error">{error}</p>}
                     {!roomId && !activeMatch(data.match) && !data.queue && <button type="button" className="play-btn play-btn-ready"
-                        disabled={busy || !profile || verifyExpired || !data.canQueue} onClick={() => act('/queue', 'POST', { entry: 'free' })}>Find Free Play match</button>}
+                        disabled={busy || !profile || verifyExpired || !data.canQueue} onClick={() => act('/queue', 'POST', { entry: 'free' })}>Find demo match</button>}
                     {data.queue && <div className="external-search"><span className="external-search-dot" aria-hidden="true" /><span role="status">Searching · {minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}</span><button className="btn btn-ghost" disabled={busy} onClick={() => act('/queue', 'DELETE')}>Cancel</button></div>}
                 </div>
             </section>
             {activeMatch(data.match) && <Room match={data.match} self={data.self} now={now} busy={busy} act={act} />}
             {roomId && data.match && !activeMatch(data.match) && <section className="external-panel"><h2>Match result</h2>
                 <ul className="external-history"><MatchResult match={data.match} self={data.self} /></ul>
-                <Link className="btn btn-primary" to={CLASH_LOBBY}>Back to matchmaking</Link></section>}
+                <Link className="btn btn-primary" to={lobbyPath}>Back to matchmaking</Link></section>}
         </div>
 
         <div className="clash-aside">

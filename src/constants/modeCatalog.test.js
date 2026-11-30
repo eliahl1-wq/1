@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getModeShelves, getGamemodePlayingCount } from './modeCatalog.js';
+import { clashPregamePath, clearClashPregame, readClashPregame, getModeShelves, getGamemodePlayingCount } from './modeCatalog.js';
 
 test('the library groups browser modes and does not advertise the private test to guests', () => {
     const shelves = getModeShelves();
@@ -15,4 +15,14 @@ test('search matches both game names and variants without leaking private modes'
     assert.deepEqual(getModeShelves({ query: 'triple draft' }), []);
     assert.equal(getModeShelves({ externalAccess: true, query: ' draft clash ' })[0].modes[0].id, 'clash-royale');
     assert.equal(getGamemodePlayingCount({ competitiveSlither: '71' }, 'competitive-slither'), 71);
+});
+
+test('private room links keep the pregame path and can clear just the Clash context', () => {
+    assert.equal(clashPregamePath({ roomId: 'match-1' }), '/pre-game?mode=clash-royale&room=match-1');
+    const path = clashPregamePath({ pathname: '/', search: '?utm_source=example', roomId: 'room/value' });
+    const url = new URL(path, 'https://example.test');
+    assert.equal(url.pathname, '/');
+    assert.deepEqual(readClashPregame(url.search), { roomId: 'room/value' });
+    assert.equal(clearClashPregame(url.search), '?utm_source=example');
+    assert.equal(readClashPregame('?mode=agar&room=3'), null);
 });

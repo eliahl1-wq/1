@@ -14,7 +14,7 @@ import TournamentPrizeNote from '../components/TournamentPrizeNote';
 import AppFooter from '../components/AppFooter';
 import GuestWelcomeBanner from '../components/GuestWelcomeBanner';
 import { LobbyModeCard, LobbyModeDrawer, LobbyModeHandle } from '../components/LobbyModeDiscovery';
-import { CLASH_MODE, CLASH_LOBBY, getGamemodePlayingCount } from '../constants/modeCatalog';
+import { CLASH_MODE, clearClashPregame, getGamemodePlayingCount, readClashPregame } from '../constants/modeCatalog';
 import RewardsWidget from '../components/RewardsWidget';
 import { markGamemodePlayed } from '../constants/gamemodes';
 import { ENTRY_TIERS, BR_ENTRY_TIERS, COMPETITIVE_ENTRY_TIERS, SURVIV_ENTRY_TIERS, DEFAULT_ENTRY_FEE, DEFAULT_BR_ENTRY_FEE, DEFAULT_COMPETITIVE_ENTRY_FEE, DEFAULT_SURVIV_ENTRY_FEE, tierEconomy, competitiveTierEconomy, survivTierEconomy, formatUsd } from '../constants/economy';
@@ -117,13 +117,15 @@ function readStoredGameMode() {
     return localStorage.getItem('selected_gamemode') || localStorage.getItem('current_game_mode') || null;
 }
 
-function resolvePreGameMode(pathname, locationStateMode, isAdmin = false) {
-    const stored = readStoredGameMode();
-    if (pathname === '/agar') return 'agar';
-    if (pathname === '/slither') return 'slither';
-    if (pathname === '/surviv') return 'surviv';
-    if (pathname === '/surviv-battle-royale') return 'br-surviv';
-    const raw = locationStateMode || stored || 'agar';
+function resolvePreGameMode(pathname, locationStateMode, isAdmin = false, hasClashAccess = false) {
+    if (!locationStateMode) {
+        if (pathname === '/agar') return 'agar';
+        if (pathname === '/slither') return 'slither';
+        if (pathname === '/surviv') return 'surviv';
+        if (pathname === '/surviv-battle-royale') return 'br-surviv';
+    }
+    const raw = locationStateMode || readStoredGameMode() || 'agar';
+    if (raw === CLASH_MODE) return hasClashAccess ? CLASH_MODE : 'agar';
     return normalizeGamemodeForLobby(raw, isAdmin);
 }
 
@@ -150,7 +152,7 @@ const getChromaName = (color) => {
     }
 };
 
-export default function PreGame({ clashLobby = false }) {
+export default function PreGame() {
     const { user, logout, token, login, refreshUser, isAuthenticated } = useAuth();
     const { updating: serverUpdating, phase: serverPhase } = useServerReadiness();
     const serverUnavailableLabel = serverPhase === 'resetting' || serverPhase === 'deploying'
@@ -169,6 +171,9 @@ export default function PreGame({ clashLobby = false }) {
 
     // ── Tournament States ───────────────────────────────
     const { tournamentId } = useParams();
+    const hasClashAccess = !tournamentId && user?.externalGamesAccess === true;
+    const clashLink = readClashPregame(location.search);
+    const requestedClash = hasClashAccess && !!clashLink;
     const [tournament, setTournament] = useState(null);
     const [tournamentLoading, setTournamentLoading] = useState(true);
     const [tournamentError, setTournamentError] = useState('');
@@ -391,10 +396,11 @@ export default function PreGame({ clashLobby = false }) {
     }, [selectedSkinSurviv]);
 
     const [selectedMode, setSelectedMode] = useState(
-        () => resolvePreGameMode(location.pathname, location.state?.selectedMode)
+        () => requestedClash ? CLASH_MODE : resolvePreGameMode(location.pathname, location.state?.selectedMode, !!user?.isAdmin, hasClashAccess)
     );
+    const clashLobby = selectedMode === CLASH_MODE && hasClashAccess;
     useEffect(() => {
-        if (!selectedMode) return;
+        if (!selectedMode || selectedMode === CLASH_MODE) return;
         // Load the chosen match UI while the player chooses the amount, so the
         // play click does not also wait for an unrelated admin or game bundle.
         const timer = window.setTimeout(() => {
@@ -418,6 +424,7 @@ export default function PreGame({ clashLobby = false }) {
         localStorage.getItem('selected_gamemode')
         || localStorage.getItem('current_game_mode')
         || location.state?.selectedMode
+        || requestedClash
         || ['/agar', '/slither', '/surviv'].includes(location.pathname)
     ));
     const freshSelectionInitializedRef = useRef(false);
@@ -442,6 +449,7 @@ export default function PreGame({ clashLobby = false }) {
 
         const isPlainPregameVisit = (location.pathname === '/' || location.pathname === '/pre-game')
             && !location.state?.selectedMode
+            && !requestedClash
             && !tournamentId;
         if (!isPlainPregameVisit) return;
 
@@ -456,7 +464,7 @@ export default function PreGame({ clashLobby = false }) {
             setSelectedEntryFee(null);
             freshSelectionPendingRef.current = false;
         }
-    }, [isAuthenticated, isAlreadyInGame, location.pathname, location.state?.selectedMode, tournamentId]);
+    }, [isAuthenticated, isAlreadyInGame, location.pathname, location.state?.selectedMode, tournamentId, requestedClash]);
 
     useEffect(() => {
         if (selectedEntryFee !== null && !isNaN(selectedEntryFee)) {
@@ -467,16 +475,15 @@ export default function PreGame({ clashLobby = false }) {
     }, [selectedEntryFee]);
 
     useEffect(() => {
-        if (location.pathname === '/slither') {
-            setSelectedMode(resolvePreGameMode('/slither', location.state?.selectedMode, !!user?.isAdmin));
-        } else if (location.pathname === '/agar') {
-            setSelectedMode('agar');
-        } else if (location.pathname === '/surviv') {
-            setSelectedMode('surviv');
-        } else if (location.state?.selectedMode) {
-            setSelectedMode(normalizeGamemodeForLobby(location.state.selectedMode, !!user?.isAdmin));
+        if (requestedClash) {
+            setSelectedMode(CLASH_MODE);
+        } else if (location.state?.selectedMode || ['/agar', '/slither', '/surviv', '/surviv-battle-royale'].includes(location.pathname)) {
+            setSelectedMode(resolvePreGameMode(location.pathname, location.state?.selectedMode, !!user?.isAdmin, hasClashAccess));
         }
-    }, [location.pathname, location.state?.selectedMode, user?.isAdmin]);
+    }, [location.pathname, location.state?.selectedMode, user?.isAdmin, requestedClash, hasClashAccess]);
+    useEffect(() => {
+        if (!hasClashAccess) setSelectedMode(mode => mode === CLASH_MODE ? 'agar' : mode);
+    }, [hasClashAccess]);
 
     useEffect(() => {
         if (currentGameMode) {
@@ -561,7 +568,7 @@ export default function PreGame({ clashLobby = false }) {
     }, [publicFreeMode]);
 
     useEffect(() => {
-        if (isAlreadyInGame) return;
+        if (isAlreadyInGame || clashLobby) return;
         if (publicFreeMode && (!selectedMode || (isBattleRoyaleMode && selectedMode !== 'br-surviv'))) {
             setPublicFreeMode(false);
             return;
@@ -570,13 +577,13 @@ export default function PreGame({ clashLobby = false }) {
         if (selectedEntryFee !== fixedFreeModeEntryFee) {
             setSelectedEntryFee(fixedFreeModeEntryFee);
         }
-    }, [freePlay, publicFreeMode, isAlreadyInGame, selectedMode, isBattleRoyaleMode, fixedFreeModeEntryFee, selectedEntryFee]);
+    }, [freePlay, publicFreeMode, isAlreadyInGame, selectedMode, isBattleRoyaleMode, fixedFreeModeEntryFee, selectedEntryFee, clashLobby]);
 
     useEffect(() => {
-        if (selectedEntryFee !== null && !tierOptions.includes(selectedEntryFee)) {
+        if (!clashLobby && selectedEntryFee !== null && !tierOptions.includes(selectedEntryFee)) {
             setSelectedEntryFee(defaultEntryFeeForMode);
         }
-    }, [selectedMode, selectedEntryFee, tierOptions, defaultEntryFeeForMode]);
+    }, [selectedMode, selectedEntryFee, tierOptions, defaultEntryFeeForMode, clashLobby]);
 
     useEffect(() => {
         const raw = localStorage.getItem('selected_gamemode');
@@ -647,8 +654,8 @@ export default function PreGame({ clashLobby = false }) {
 
     // ── Effects ────────────────────────────────────────
     useEffect(() => {
-        if (clashLobby) {
-            setPageSeo({ tabTitle: 'Clash Royale Triple Draft | Arenifi', path: CLASH_LOBBY, noindex: true });
+        if (requestedClash) {
+            setPageSeo({ ...SEO.home, path: '/pre-game', noindex: true });
             return;
         }
         if (location.pathname === '/agar') {
@@ -664,7 +671,7 @@ export default function PreGame({ clashLobby = false }) {
             return;
         }
         setPageSeo(SEO.home);
-    }, [location.pathname, clashLobby]);
+    }, [location.pathname, requestedClash]);
 
 
     useEffect(() => {
@@ -835,7 +842,7 @@ export default function PreGame({ clashLobby = false }) {
 
                 if (d.inGame && d.mode) {
                     setCurrentGameMode(d.mode);
-                    setSelectedMode(d.mode);
+                    setSelectedMode(mode => mode === CLASH_MODE ? mode : d.mode);
                     setPublicFreeMode(d.freeMode === true);
                     setActiveGameBalance(d.balance ?? null);
                     if (d.entryFeeUsd) {
@@ -843,7 +850,7 @@ export default function PreGame({ clashLobby = false }) {
                         setSelectedEntryFee(d.entryFeeUsd);
                     }
                     localStorage.setItem('current_game_mode', d.mode);
-                    localStorage.setItem('selected_gamemode', d.mode);
+                    if (readStoredGameMode() !== CLASH_MODE) localStorage.setItem('selected_gamemode', d.mode);
                     if (d.entryFeeUsd) localStorage.setItem('selected_entry_fee', String(d.entryFeeUsd));
                 } else if (r.ok) {
                     setCurrentGameMode(null);
@@ -944,23 +951,22 @@ export default function PreGame({ clashLobby = false }) {
     const openModeDrawer = () => { if (!isMatchmaking) setModeDrawerOpen(true); };
     const chooseLobbyMode = (modeId) => {
         setModeDrawerOpen(false);
-        if (modeId === CLASH_MODE) {
-            if (!clashLobby && user?.externalGamesAccess === true) navigate({ pathname: CLASH_LOBBY, search: location.search });
-            return;
-        }
+        if (modeId === CLASH_MODE && user?.externalGamesAccess !== true) return;
         if (isBRGamemode(modeId) && !isBattleRoyaleAvailable(!!user?.isAdmin, modeId)) return;
         const nextMode = normalizeGamemodeForLobby(modeId, !!user?.isAdmin);
         modeSelectionMadeRef.current = true;
         localStorage.setItem('selected_gamemode', nextMode);
         setDemoLaunchError('');
-        if (!isAlreadyInGame && (nextMode !== selectedMode || clashLobby)) {
+        if (!isAlreadyInGame && nextMode !== CLASH_MODE && nextMode !== selectedMode) {
             setSelectedEntryFee(null);
             localStorage.removeItem('selected_entry_fee');
         }
-        if (clashLobby || tournamentId) {
+        setSelectedMode(nextMode);
+        if (tournamentId) {
             navigate({ pathname: '/pre-game', search: location.search }, { state: { selectedMode: nextMode } });
-        } else {
-            setSelectedMode(nextMode);
+        } else if (nextMode !== CLASH_MODE && (clashLink || location.state?.selectedMode === CLASH_MODE)) {
+            navigate({ pathname: location.pathname, search: clearClashPregame(location.search) },
+                { replace: true, state: { selectedMode: nextMode } });
         }
     };
     const handleFreeDemo = async (source = 'lobby') => {
@@ -1211,7 +1217,7 @@ export default function PreGame({ clashLobby = false }) {
                         ? 'Choose Gamemode'
                         : selectedEntryFee === null
                         ? (isBattleRoyaleMode ? 'Select Entry Fee' : 'Select Entry Stake')
-                        : canJoin ? (isBattleRoyaleMode ? 'Find Match' : freePlay ? 'Play Free' : 'Play')
+                        : canJoin ? (isBattleRoyaleMode ? 'Find Match' : freePlay ? 'Play Demo' : 'Play')
                             : 'Deposit to Play';
 
     const showPlayIcon = !isMatchmaking && (
@@ -1590,7 +1596,7 @@ export default function PreGame({ clashLobby = false }) {
             {clashLobby ? (
                 <div className="pre-game-grid pre-game-grid--clash">
                     <Suspense fallback={<div className="clash-lobby-loading" role="status">Loading Triple Draft…</div>}>
-                        <ClashPregamePanels />
+                        <ClashPregamePanels roomId={clashLink?.roomId} onLeave={openModeDrawer} />
                     </Suspense>
                 </div>
             ) : tournamentId && tournamentLoading ? (
@@ -1815,8 +1821,8 @@ export default function PreGame({ clashLobby = false }) {
                                             className={`lobby-demo-button${freePlay ? ' is-selected' : ''}`}
                                             disabled={!selectedMode || isAlreadyInGame || isMatchmaking || serverUpdating}
                                             onClick={() => void handleFreeDemo()}>
-                                            <span className="lobby-demo-label"><PlayIcon /><strong>Play Free</strong></span>
-                                            <span className="lobby-demo-detail">{isMatchmaking && !isAuthenticated ? 'Connecting…' : 'No deposit required'}</span>
+                                            <span className="lobby-demo-label"><PlayIcon /><strong>Free Demo</strong></span>
+                                            {isMatchmaking && !isAuthenticated && <span className="lobby-demo-detail">Connecting…</span>}
                                         </button>
                                     )}
                                     <div className="lobby-tier-row">
@@ -2207,14 +2213,14 @@ export default function PreGame({ clashLobby = false }) {
                 </div>
             )}
 
-            <LobbyModeHandle onOpen={openModeDrawer} expanded={modeDrawerOpen}
-                guide={!clashLobby && !tournamentId && (!selectedMode || (!isAuthenticated && !modeSelectionMadeRef.current))} />
             {modeDrawerOpen && <LobbyModeDrawer onClose={() => setModeDrawerOpen(false)} onSelect={chooseLobbyMode}
                 selectedMode={clashLobby ? CLASH_MODE : selectedMode} players={displayedPlayersByGamemode}
-                brAvailable={brAvailable} externalAccess={user?.externalGamesAccess === true} />}
+                brAvailable={brAvailable} externalAccess={hasClashAccess || (!!tournamentId && user?.externalGamesAccess === true)} />}
 
             {/* Bottom navigation bar */}
             <div className="pregame-bottom-dock">
+                <LobbyModeHandle onOpen={openModeDrawer} expanded={modeDrawerOpen}
+                    guide={!clashLobby && !tournamentId && (!selectedMode || (!isAuthenticated && !modeSelectionMadeRef.current))} />
                 <div className="pregame-bottom-dock__left">
                     <a
                         className="pregame-discord-link pregame-discord-link--dock"
@@ -2278,7 +2284,7 @@ export default function PreGame({ clashLobby = false }) {
                 </div>
 
                 <div className="pregame-bottom-dock__right">
-                    <RewardsWidget />
+                    <RewardsWidget compact={clashLobby} />
                 </div>
             </div>
 

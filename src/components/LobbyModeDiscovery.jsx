@@ -40,7 +40,7 @@ export function LobbyModeHandle({ onOpen, expanded, guide }) {
             onPointerUp={() => { pointer.current = null; }}
             onPointerCancel={() => { pointer.current = null; }}
             onClick={onOpen}>
-            <ModeChevron up /><span>{guide ? 'Choose gamemode' : 'Gamemodes'}</span>
+            {guide ? 'Choose gamemode' : 'Gamemodes'}
         </button>
     </div>;
 }
@@ -70,7 +70,7 @@ export function LobbyModeDrawer({ onClose, onSelect, ...catalogProps }) {
         if (closeTimer.current) return;
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { callback(); return; }
         setClosing(true);
-        closeTimer.current = window.setTimeout(callback, 175);
+        closeTimer.current = window.setTimeout(callback, 200);
     };
     return <dialog ref={dialog} className={`lobby-discovery-drawer${closing ? ' is-closing' : ''}`} aria-labelledby={titleId}
         onCancel={e => { e.preventDefault(); dismiss(); }}

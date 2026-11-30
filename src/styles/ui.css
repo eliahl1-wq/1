@@ -5384,12 +5384,12 @@ input[type='checkbox']:focus-visible { box-shadow: var(--focus-ring); }
 .game-card.main-card{padding:22px 24px 14px}
 .pregame-nickname-block{margin-bottom:14px}
 .lobby-stake-selection{position:relative;width:100%;margin:0 auto 10px;padding:0;box-sizing:border-box;border:0;background:transparent}
-.lobby-demo-button{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;box-sizing:border-box;width:100%;min-height:44px;margin:0 0 11px;padding:8px 12px;border:1px solid var(--accent-border);border-radius:var(--r-md);background:var(--accent-dim);color:var(--text-h);font:inherit;text-align:left;cursor:pointer;transition:background-color var(--duration-fast),border-color var(--duration-fast)}
-.lobby-demo-button:hover:not(:disabled),.lobby-demo-button.is-selected{border-color:var(--accent);background:rgba(167,139,250,.14)}
-.lobby-demo-button:focus-visible,.guest-banner-register:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.lobby-demo-button{display:inline-flex;align-items:center;gap:9px;min-height:36px;margin:0 0 3px;padding:0 6px;border:0;border-radius:6px;background:none;color:var(--text-2);font:inherit;cursor:pointer;transition:color var(--duration-fast)}
+.lobby-demo-button:hover:not(:disabled),.lobby-demo-button.is-selected{color:var(--accent)}
+.lobby-demo-button:focus-visible,.guest-banner-register:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .lobby-demo-button:disabled{opacity:.62;cursor:default}
-.lobby-demo-label{display:inline-flex;align-items:center;gap:8px;font-size:.86rem}
-.lobby-demo-label svg{width:13px;height:13px;color:var(--accent);flex:none}
+.lobby-demo-label{display:inline-flex;align-items:center;gap:6px;font-size:.79rem}
+.lobby-demo-label svg{width:14px;height:14px;color:var(--accent);flex:none}
 .lobby-demo-detail{color:var(--text-2);font-size:.72rem;font-weight:550}
 .lobby-demo-error{margin:8px 0 0;color:var(--text-h);font-size:.78rem;line-height:1.4}
 .lobby-stake-note{margin-top:7px;color:var(--accent);font-size:.7rem;font-weight:620;line-height:17px;text-align:center}
@@ -5501,7 +5501,7 @@ input[type='checkbox']:focus-visible { box-shadow: var(--focus-ring); }
   .pre-game-grid .stats-card,
   .pre-game-grid .leaderboard-card{width:100%}
   .game-card.main-card{padding:18px 18px 12px}
-  .lobby-demo-button{margin-bottom:8px}
+  .lobby-demo-button{min-height:44px;margin-bottom:2px}
   .game-card.main-card .hiw-wrap{margin-top:7px}
   .game-card.main-card .hiw-toggle{min-height:27px}
   .play-btn{min-height:46px;font-size:.96rem}

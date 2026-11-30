@@ -39,7 +39,7 @@ try {
         await drawer.waitFor({ state: 'hidden' });
         await page.getByRole('heading', { name: 'Slither Arena', exact: true }).waitFor();
         assert.equal(page.url(), `${origin}/?utm_source=fixture`);
-        assert.equal(await page.getByRole('button', { name: 'Play Free', exact: false }).count(), 1);
+        assert.equal(await page.getByRole('button', { name: 'Free Demo', exact: true }).count(), 1);
         assert.equal(await page.locator('.mode-mini-card').count(), 0);
         const reopen = page.getByRole('button', { name: 'Gamemodes', exact: true });
         if (mobile) await reopen.tap();

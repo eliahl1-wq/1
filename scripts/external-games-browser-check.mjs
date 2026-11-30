@@ -6,7 +6,9 @@ const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_E
 const profile = { tag: '#P0Y', name: 'Fixture Player', trophies: 1234, clan: 'Fixture Clan', verifiedAt: new Date().toISOString() };
 const stats = { wins: 0, draws: 0, losses: 0, winRate: null };
 const roomId = '12345678-1234-4abc-8def-123456789abc';
-const roomUrl = `${origin}/external-games/room/${roomId}`;
+const legacyRoomUrl = `${origin}/external-games/room/${roomId}`;
+const lobbyUrl = `${origin}/pre-game`;
+const roomUrl = `${lobbyUrl}?mode=clash-royale&room=${roomId}`;
 try {
     for (const kind of ['ordinary', 'denied', 'outsider', 'tester', 'admin']) {
         const page = await browser.newPage({ viewport: kind === 'tester' ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
@@ -38,30 +40,47 @@ try {
             if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
             return url.origin === origin ? route.continue() : route.abort();
         });
-        await page.goto(['ordinary', 'outsider'].includes(kind) ? roomUrl : kind === 'tester' ? `${origin}/gamemodes` : `${origin}/external-games`);
-        if (kind === 'ordinary' || kind === 'denied') {
+        await page.goto(['ordinary', 'outsider'].includes(kind) ? legacyRoomUrl : kind === 'tester' ? `${origin}/gamemodes` : `${origin}/external-games`);
+        if (kind === 'ordinary') {
             await page.waitForURL(`${origin}/`);
             await page.locator('nav.topbar').waitFor();
             assert.equal(await page.locator('.pre-game-grid--clash').count(), 0);
-            if (kind === 'ordinary') {
-                assert.equal(await page.getByRole('button', { name: 'External Games', exact: true }).count(), 0);
-                assert.deepEqual(externalCalls, []);
-            } else assert.ok(externalCalls.length > 0 && externalCalls.every(path => path === '/state'));
+            assert.equal(await page.getByRole('button', { name: 'External Games', exact: true }).count(), 0);
+            await page.goto(roomUrl);
+            await page.locator('nav.topbar').waitFor();
+            assert.equal(await page.locator('.pre-game-grid--clash').count(), 0);
+            assert.deepEqual(externalCalls, []);
+        } else if (kind === 'denied') {
+            await page.getByRole('alert').filter({ hasText: 'Clash Royale is not available for this account.' }).waitFor();
+            assert.ok(externalCalls.length > 0 && externalCalls.every(path => path === '/state'));
         } else if (kind === 'outsider') {
+            await page.waitForURL(roomUrl);
             await page.getByRole('alert').filter({ hasText: 'This match room is not available to your account.' }).waitFor();
             assert.equal(await page.locator('.external-room').count(), 0);
         } else if (kind === 'tester') {
             await page.getByRole('searchbox', { name: 'Search games' }).fill('triple draft');
             await page.getByRole('button', { name: 'Clash Royale Triple Draft', exact: true }).click();
-            await page.waitForURL(`${origin}/clash-royale`);
+            await page.waitForURL(lobbyUrl);
             await page.getByRole('heading', { name: 'Triple Draft', exact: true }).waitFor();
+            const pregame = await page.locator('.page-shell--pregame').elementHandle();
+            const modeTrigger = page.getByRole('button', { name: 'Gamemodes', exact: true });
+            await modeTrigger.click();
+            await page.getByRole('dialog').getByRole('button', { name: 'Agar Normal', exact: true }).click();
+            await page.getByRole('button', { name: 'Free Demo', exact: true }).waitFor();
+            assert.equal(page.url(), lobbyUrl);
+            assert.ok(await pregame.evaluate(el => el.isConnected));
+            await modeTrigger.click();
+            await page.getByRole('dialog').getByRole('button', { name: 'Clash Royale Triple Draft', exact: true }).click();
+            await page.getByRole('heading', { name: 'Triple Draft', exact: true }).waitFor();
+            assert.equal(page.url(), lobbyUrl);
+            assert.ok(await pregame.evaluate(el => el.isConnected));
             assert.equal(await page.locator('nav.topbar').getByText('External Games', { exact: true }).count(), 0);
             if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/clash-mobile.png` });
             await page.getByRole('textbox', { name: 'Clash Royale player tag' }).fill('#P0Y');
             await page.getByRole('button', { name: 'Look up profile' }).click();
             await page.getByLabel('In-game API token').fill('fixtureonly');
             await page.getByRole('button', { name: 'Verify & connect' }).click();
-            await page.getByRole('button', { name: 'Find Free Play match' }).click();
+            await page.getByRole('button', { name: 'Find demo match' }).click();
             await page.waitForURL(roomUrl);
             await page.getByRole('button', { name: 'Accept match' }).click();
             await page.getByRole('heading', { name: 'Battle window', exact: true }).waitFor();
@@ -72,11 +91,11 @@ try {
             phase = 'completed';
             await page.getByRole('heading', { name: 'Match result' }).waitFor();
             await page.getByRole('link', { name: 'Back to matchmaking' }).click();
-            await page.waitForURL(`${origin}/clash-royale`);
+            await page.waitForURL(`${lobbyUrl}?mode=clash-royale`);
             assert.equal(await page.getByText('Internal operations', { exact: true }).count(), 0);
             assert.ok(await page.locator('.pre-game-grid--clash').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
         } else {
-            await page.getByRole('button', { name: 'Find Free Play match' }).waitFor();
+            await page.getByRole('button', { name: 'Find demo match' }).waitFor();
             assert.equal(await page.getByLabel('Opponent’s Clash Royale player tag').count(), 0);
             await page.getByLabel('Arenifi username').fill('Opponent');
             await page.getByRole('button', { name: 'Approve tester' }).click();

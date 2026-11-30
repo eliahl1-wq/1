@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import PreGame from './pages/PreGame';
 import { loadAgarGame, loadSlitherGame, loadSurvivGame } from './game/gameModules.js';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
@@ -33,6 +33,7 @@ import useSitePresence from './hooks/useSitePresence';
 import AgarTokenExperience from './features/agar/ui/AgarTokenExperience';
 import { isPublicFreeModeEnabled } from './utils/freeMode';
 import { getGuestDemoLaunch } from './utils/guestDemo';
+import { clashPregamePath } from './constants/modeCatalog';
 import { applyRouteSeoPolicy } from './utils/seo';
 
 function RouteSeoPolicy() {
@@ -123,12 +124,13 @@ function AdminRoute({ children }) {
   return children;
 }
 
-function ClashLobbyRoute({ legacy = false }) {
+function LegacyClashRedirect() {
   const { user, isAuthenticated, loading } = useAuth();
   const { search } = useLocation();
+  const { roomId } = useParams();
   if (loading) return <AppLoadingScreen />;
   if (!isAuthenticated || user?.externalGamesAccess !== true) return <Navigate replace to="/" />;
-  return legacy ? <Navigate replace to={{ pathname: '/clash-royale', search }} /> : <PreGame clashLobby />;
+  return <Navigate replace to={clashPregamePath({ search, roomId })} />;
 }
 
 function App() {
@@ -174,9 +176,9 @@ function App() {
                 <Route path="/br-lobby" element={<PrivateRoute><LazyPage><BRLobby /></LazyPage></PrivateRoute>} />
                 <Route path="/surviv-battle-royale" element={<PreGame />} />
                 <Route path="/admin" element={<AdminRoute><Suspense fallback={<AppLoadingScreen />}><AdminDashboard /></Suspense></AdminRoute>} />
-                <Route path="/clash-royale" element={<ClashLobbyRoute />} />
-                <Route path="/external-games" element={<ClashLobbyRoute legacy />} />
-                <Route path="/external-games/room/:roomId" element={<ClashLobbyRoute />} />
+                <Route path="/clash-royale" element={<LegacyClashRedirect />} />
+                <Route path="/external-games" element={<LegacyClashRedirect />} />
+                <Route path="/external-games/room/:roomId" element={<LegacyClashRedirect />} />
                 <Route path="/how-it-works" element={<LazyPage><HowItWorks /></LazyPage>} />
                 <Route path="/faq" element={<LazyPage><Faq /></LazyPage>} />
                 <Route path="/rewards" element={<PrivateRoute><LazyPage><Rewards /></LazyPage></PrivateRoute>} />

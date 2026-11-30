@@ -1,7 +1,27 @@
 import { getVisibleGamemodes } from './gamemodes.js';
 
 export const CLASH_MODE = 'clash-royale';
-export const CLASH_LOBBY = '/clash-royale';
+export function clashPregamePath({ pathname = '/pre-game', search = '', roomId } = {}) {
+    const params = new URLSearchParams(search);
+    params.set('mode', CLASH_MODE);
+    if (roomId) params.set('room', roomId);
+    else params.delete('room');
+    return `${pathname}?${params.toString()}`;
+}
+
+export function readClashPregame(search = '') {
+    const params = new URLSearchParams(search);
+    return params.get('mode') === CLASH_MODE ? { roomId: params.get('room') } : null;
+}
+
+export function clearClashPregame(search = '') {
+    if (!readClashPregame(search)) return search;
+    const params = new URLSearchParams(search);
+    params.delete('mode');
+    params.delete('room');
+    const query = params.toString();
+    return query ? `?${query}` : '';
+}
 export const clashCatalogEntry = {
     id: CLASH_MODE, tab: 'external', title: 'Clash Royale', subtitle: 'Triple Draft',
     desc: 'Find a rival on Arenifi, then play a friendly 1v1 in the official app.',
