@@ -1206,7 +1206,7 @@ export default function PreGame() {
 
     const playBtnLabel = isMatchmaking
         ? <><span className="spinner" /> {isBattleRoyaleMode ? 'Finding match…' : 'Joining…'}</>
-        : !isAuthenticated ? 'Sign in to play for SOL'
+        : !isAuthenticated ? (freePlay ? 'Play Demo' : 'Sign in to play for SOL')
             : (isAlreadyInGame && canRejoinThisMode)
                 ? 'Rejoin'
                 : serverUpdating
@@ -1817,13 +1817,17 @@ export default function PreGame() {
                                 {/* Paid stakes stay visible alongside the direct demo action. */}
                                 <div className="lobby-stake-selection">
                                     {(demoGamePath(selectedMode) || (isAuthenticated && selectedMode === 'br-surviv') || !selectedMode) && (
-                                        <button type="button"
-                                            className={`lobby-demo-button${freePlay ? ' is-selected' : ''}`}
-                                            disabled={!selectedMode || isAlreadyInGame || isMatchmaking || serverUpdating}
-                                            onClick={() => void handleFreeDemo()}>
-                                            <span className="lobby-demo-label"><PlayIcon /><strong>Free Demo</strong></span>
-                                            {isMatchmaking && !isAuthenticated && <span className="lobby-demo-detail">Connecting…</span>}
-                                        </button>
+                                        <label className="lobby-demo-checkbox">
+                                            <input type="checkbox" checked={freePlay}
+                                                disabled={!selectedMode || isAlreadyInGame || isMatchmaking || serverUpdating || !!user?.freePlay}
+                                                onChange={event => {
+                                                    const enabled = event.target.checked;
+                                                    setPublicFreeMode(enabled);
+                                                    setSelectedEntryFee(enabled ? fixedFreeModeEntryFee : null);
+                                                    setDemoLaunchError('');
+                                                }} />
+                                            <span>Free Demo</span>
+                                        </label>
                                     )}
                                     <div className="lobby-tier-row">
                                         {tierOptions.map(tier => {
@@ -1871,7 +1875,13 @@ export default function PreGame() {
 
                                 <button
                                     className={playBtnClass}
-                                    onClick={() => handleStartMatch()}
+                                    onClick={() => {
+                                        if (freePlay && !isAlreadyInGame && (demoGamePath(selectedMode) || (isAuthenticated && selectedMode === 'br-surviv'))) {
+                                            void handleFreeDemo();
+                                        } else {
+                                            handleStartMatch();
+                                        }
+                                    }}
                                     disabled={isMatchmaking || (serverUpdating && !(isAlreadyInGame && canRejoinThisMode)) || (isAlreadyInGame && !canRejoinThisMode) || (isAuthenticated && !isAlreadyInGame && (!selectedMode || selectedEntryFee === null))}
                                 >
                                     {showPlayIcon && <PlayIcon />}

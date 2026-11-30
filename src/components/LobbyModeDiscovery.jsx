@@ -40,6 +40,7 @@ export function LobbyModeHandle({ onOpen, expanded, guide }) {
             onPointerUp={() => { pointer.current = null; }}
             onPointerCancel={() => { pointer.current = null; }}
             onClick={onOpen}>
+            <span className="lobby-discovery-arrow" aria-hidden="true"><ModeChevron up /></span>
             {guide ? 'Choose gamemode' : 'Gamemodes'}
         </button>
     </div>;
@@ -93,6 +94,13 @@ export function LobbyModeDrawer({ onClose, onSelect, ...catalogProps }) {
                 </button>
             </div>
             <ModeCatalog {...catalogProps} inDrawer titleId={titleId} onSelect={mode => dismiss(() => onSelect(mode))} />
+        </div>
+        <div className="lobby-discovery-drawer__handle">
+            <button type="button" className="lobby-discovery-trigger" aria-expanded={!closing}
+                aria-label="Close gamemodes" onClick={() => dismiss()}>
+                <span className="lobby-discovery-arrow" aria-hidden="true"><ModeChevron up /></span>
+                Gamemodes
+            </button>
         </div>
     </dialog>;
 }

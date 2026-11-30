@@ -66,7 +66,7 @@ try {
             const modeTrigger = page.getByRole('button', { name: 'Gamemodes', exact: true });
             await modeTrigger.click();
             await page.getByRole('dialog').getByRole('button', { name: 'Agar Normal', exact: true }).click();
-            await page.getByRole('button', { name: 'Free Demo', exact: true }).waitFor();
+            await page.getByRole('checkbox', { name: 'Free Demo', exact: true }).waitFor();
             assert.equal(page.url(), lobbyUrl);
             assert.ok(await pregame.evaluate(el => el.isConnected));
             await modeTrigger.click();
