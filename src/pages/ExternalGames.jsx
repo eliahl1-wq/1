@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import PregamePlayButton from '../components/PregamePlayButton';
+import PregameStakePicker from '../components/PregameStakePicker';
 import { clashPregamePath } from '../constants/modeCatalog';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../utils/apiBase';
@@ -12,6 +13,9 @@ const minutes = duration => `${Math.floor(duration / 60)}:${String(duration % 60
 const time = value => value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
 const activeMatch = match => ['ready', 'baseline', 'battle'].includes(match?.state);
 const roomPath = roomId => clashPregamePath({ roomId });
+const clashStakes = [2, 5, 10];
+const playCardClass = 'game-card main-card pregame-play-card clash-play-content';
+const extraCardClass = 'game-card main-card clash-play-content clash-extra-card';
 
 function CopyButton({ value, children }) {
     const [status, setStatus] = useState('');
@@ -147,13 +151,14 @@ function TesterAccess({ call }) {
     </section>;
 }
 
-export default function ClashPlayContent({ roomId, onLeave }) {
+export default function ClashPlayContent({ roomId, onLeave, renderEntryFee }) {
     const { token } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
     const lobbyPath = clashPregamePath({ pathname: location.pathname, search: location.search });
     const [data, setData] = useState(null), [closed, setClosed] = useState(false), [error, setError] = useState(''), [linking, setLinking] = useState(false);
     const [busy, setBusy] = useState(false), [now, setNow] = useState(Date.now());
+    const [freeDemo, setFreeDemo] = useState(true);
     const sequence = useRef(0), reading = useRef(null), mutation = useRef(false), clockOffset = useRef(0), tracking = useRef(false);
     const inaccessibleRoom = useRef(false);
     async function call(path, method = 'GET', body) {
@@ -208,11 +213,11 @@ export default function ClashPlayContent({ roomId, onLeave }) {
         catch (error) { setError(error.message); }
         finally { mutation.current = false; setBusy(false); }
     }
-    if (closed) return <section className="clash-play-content">
+    if (closed) return <section className={playCardClass}>
         <p role="alert">Clash Royale is not available for this account.</p>
         <button type="button" className="btn btn-ghost" onClick={onLeave}>Browse games</button>
     </section>;
-    if (!data) return <section className="clash-play-content">
+    if (!data) return <section className={playCardClass}>
         <p role={error ? 'alert' : 'status'}>{error || 'Checking access…'}</p>
         {roomId && <Link className="btn btn-ghost" to={lobbyPath}>Back to matchmaking</Link>}
     </section>;
@@ -224,14 +229,46 @@ export default function ClashPlayContent({ roomId, onLeave }) {
             : !data.configured ? 'Setup required: add a Clash Royale Developer API key to the backend.'
                 : !data.tokenVerification ? 'Setup required: enable authorized in-game API token verification.'
                     : 'Setup required: confirm a native Triple Draft Friendly Battle in the official logs.');
-    const canPlay = !busy && !!profile && !verifyExpired && data.canQueue;
-    return <div className="clash-play-content">
-        <header className="clash-play-header">
-            <div><span className="label">Clash Royale</span><h2>Triple Draft</h2></div>
-            <span className="external-chip">Free Demo</span>
-        </header>
+    const inMatch = activeMatch(data.match);
+    const canPlay = freeDemo && !busy && !!profile && !verifyExpired && data.canQueue && !inMatch && !data.queue;
+    return <>
+        <section className={playCardClass} aria-label="Clash Royale matchmaking">
+            {!roomId && <>
+                <header className="clash-play-header"><div><span className="label">Clash Royale</span><h2>Triple Draft</h2></div></header>
+                <PregameStakePicker
+                    demo={{ checked: freeDemo, disabled: busy || !!data.queue || inMatch, onChange: setFreeDemo }}
+                    tiers={clashStakes.map(stake => <button key={stake} type="button" className="lobby-tier-btn"
+                        disabled aria-describedby="clash-stake-note">{renderEntryFee(stake)}</button>)}>
+                    <p id="clash-stake-note" className="lobby-stake-note">Paid entry is not available. Free Demo only.</p>
+                </PregameStakePicker>
+                {!inMatch && !data.queue && <PregamePlayButton variant={canPlay ? 'ready' : 'disabled'}
+                    disabled={!canPlay} onClick={() => act('/queue', 'POST', { entry: 'free' })}>
+                    {freeDemo ? 'Play Demo' : 'Select Free Demo'}
+                </PregamePlayButton>}
+                {data.queue && <div className="external-search"><span className="external-search-dot" aria-hidden="true" />
+                    <span role="status">Searching · {minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}</span>
+                    <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('/queue', 'DELETE')}>Cancel</button>
+                </div>}
+                {!profile && <p className="clash-play-caption">Connect your Clash account below to play.</p>}
+                {setup && <p className="external-tip">{setup}</p>}
+                <details className="hiw-wrap clash-game-details">
+                    <summary className="hiw-toggle">Game details <span aria-hidden="true">⌄</span></summary>
+                    <div className="hiw-dropdown hiw-dropdown--open"><div className="hiw-content">
+                        <div className="stat-row"><span>Format</span><span>Friendly 1v1</span></div>
+                        <div className="stat-row"><span>Entry fee</span><span>Free</span></div>
+                        <p>Find an opponent here, then play Triple Draft in the official Clash Royale app.</p>
+                    </div></div>
+                </details>
+            </>}
+            {error && <p role="alert" className="external-error">{error}</p>}
+            {inMatch && <Room match={data.match} self={data.self} now={now} busy={busy} act={act} />}
+            {roomId && data.match && !inMatch && <section><h2>Match result</h2>
+                <ul className="external-history"><MatchResult match={data.match} self={data.self} /></ul>
+                <Link className="btn btn-ghost" to={lobbyPath}>Back to matchmaking</Link></section>}
+        </section>
         {!roomId && <>
-            <div className="clash-account-field">
+            <section className={extraCardClass} aria-label="Clash Royale account">
+                <h2>Clash Royale account</h2>
                 {profile && <Player profile={profile} status={verifyExpired ? 'Reverify' : 'Verified'} />}
                 {!profile && <p>Connect your player tag to queue for a friendly 1v1.</p>}
                 {(!profile || linking) && <LinkAccountForm call={call} disabled={linkDisabled} onLinked={async () => { setLinking(false); await refresh(); }} />}
@@ -240,28 +277,16 @@ export default function ClashPlayContent({ roomId, onLeave }) {
                     <button type="button" className="btn btn-ghost" disabled={busy || !!data.queue || activeMatch(data.match)} onClick={() => act('/unlink', 'POST')}>Disconnect</button>
                 </div>}
                 {profile && linking && <button type="button" className="btn btn-ghost clash-link-cancel" onClick={() => setLinking(false)}>Cancel linking</button>}
-            </div>
-            {setup && <p className="external-tip">{setup}</p>}
-            {!activeMatch(data.match) && !data.queue && <PregamePlayButton variant={canPlay ? 'ready' : 'disabled'}
-                disabled={!canPlay} onClick={() => act('/queue', 'POST', { entry: 'free' })}>Play</PregamePlayButton>}
-            {data.queue && <div className="external-search"><span className="external-search-dot" aria-hidden="true" />
-                <span role="status">Searching · {minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}</span>
-                <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('/queue', 'DELETE')}>Cancel</button>
-            </div>}
+            </section>
+            <details className={`${extraCardClass} external-review`}>
+                <summary>Match history</summary>
+                <p>{data.stats.wins} wins · {data.stats.losses} losses · {data.stats.draws} draws</p>
+                {data.history.length ? <ul className="external-history">{data.history.map(match => <MatchResult key={match.id} match={match} self={data.self} />)}</ul> : <p>No matches yet.</p>}
+            </details>
+            {data.admin && <details className={`${extraCardClass} external-review`}>
+                <summary>Test administration</summary><TesterAccess call={call} /><AdminReview call={call} />
+            </details>}
         </>}
-        {error && <p role="alert" className="external-error">{error}</p>}
-        {activeMatch(data.match) && <Room match={data.match} self={data.self} now={now} busy={busy} act={act} />}
-        {roomId && data.match && !activeMatch(data.match) && <section className="clash-play-section"><h2>Match result</h2>
-            <ul className="external-history"><MatchResult match={data.match} self={data.self} /></ul>
-            <Link className="btn btn-ghost" to={lobbyPath}>Back to matchmaking</Link></section>}
-        {!roomId && <details className="clash-play-section external-review">
-            <summary>Match history</summary>
-            <p>{data.stats.wins} wins · {data.stats.losses} losses · {data.stats.draws} draws</p>
-            {data.history.length ? <ul className="external-history">{data.history.map(match => <MatchResult key={match.id} match={match} self={data.self} />)}</ul> : <p>No matches yet.</p>}
-        </details>}
-        {data.admin && !roomId && <details className="clash-play-section external-review">
-            <summary>Test administration</summary><TesterAccess call={call} /><AdminReview call={call} />
-        </details>}
-        <p className="clash-play-caption">Private test · No stakes or prizes · Not endorsed by Supercell</p>
-    </div>;
+        <p className="clash-lobby-caption">Private test · No stakes or prizes · Not endorsed by Supercell</p>
+    </>;
 }

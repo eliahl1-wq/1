@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 174" fill="none">
+  <defs><linearGradient id="card" x2="0" y2="1"><stop stop-color="#5793e4"/><stop offset="1" stop-color="#183863"/></linearGradient></defs>
+  <g transform="translate(24 33) rotate(-17 44 58)">
+    <rect width="88" height="116" rx="10" fill="#284c80" stroke="#6494cf" stroke-width="3"/>
+    <path d="m19 57 25-32 25 32-25 32Z" fill="#548acf"/>
+  </g>
+  <g transform="translate(111 32) rotate(17 44 58)">
+    <rect width="88" height="116" rx="10" fill="#813948" stroke="#dfa175" stroke-width="3"/>
+    <path d="m19 57 25-32 25 32-25 32Z" fill="#c78565"/>
+  </g>
+  <g transform="translate(66 14)">
+    <rect y="5" width="92" height="134" rx="11" fill="#11264a"/>
+    <rect width="92" height="134" rx="11" fill="url(#card)" stroke="#e6c27b" stroke-width="4"/>
+    <rect x="7" y="7" width="78" height="120" rx="7" stroke="#bce2ff" stroke-opacity=".36"/>
+    <path d="M16 52 34 61 46 41 58 61 76 52 69 84H23Z" fill="#ffca59" stroke="#fff1b7" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M25 91h42" stroke="#ffce69" stroke-width="4" stroke-linecap="round"/>
+    <path d="m46 65 6 7-6 7-6-7Z" fill="#2361ab"/>
+  </g>
+</svg>

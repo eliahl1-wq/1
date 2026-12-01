@@ -28,7 +28,11 @@ try {
                 if (kind === 'denied' || kind === 'outsider' && url.searchParams.has('room')) return route.fulfill({ status: 404, json: {} });
                 if (path === '/profile') return route.fulfill({ json: profile });
                 if (path === '/link') { linked = true; return route.fulfill({ json: profile }); }
-                if (path === '/queue') { phase = req.method() === 'POST' ? 'ready' : null; return route.fulfill({ json: {} }); }
+                if (path === '/queue') {
+                    if (req.method() === 'POST') assert.deepEqual(req.postDataJSON(), { entry: 'free' });
+                    phase = req.method() === 'POST' ? 'ready' : null;
+                    return route.fulfill({ json: {} });
+                }
                 if (path.endsWith('/ready')) { phase = 'battle'; return route.fulfill({ json: {} }); }
                 if (path === '/admin/access') return route.fulfill({ json: req.method() === 'POST' ? { username: 'Opponent', active: true } : [{ _id: 'tester', username: 'Opponent' }] });
                 if (path === '/admin') return route.fulfill({ json: { matches: [], queued: [], links: [], audit: [], paused: false, provider: { status: 'ok' } } });
@@ -40,8 +44,8 @@ try {
             if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
             return url.origin === origin ? route.continue() : route.abort();
         });
-        const clash = page.locator('.pre-game-grid > .center-panel-stack > .pregame-play-card .clash-play-content');
-        const play = clash.getByRole('button', { name: 'Play', exact: true });
+        const clash = page.locator('.pre-game-grid > .center-panel-stack > .pregame-play-card.clash-play-content');
+        const play = clash.getByRole('button', { name: 'Play Demo', exact: true });
         await page.goto(['ordinary', 'outsider'].includes(kind) ? legacyRoomUrl : kind === 'tester' ? `${origin}/gamemodes` : `${origin}/external-games`);
         if (kind === 'ordinary') {
             await page.waitForURL(`${origin}/`);
@@ -79,6 +83,14 @@ try {
             assert.equal(await page.locator('nav.topbar').getByText('External Games', { exact: true }).count(), 0);
             const modeCard = page.locator('.pre-game-grid > .lobby-mode-brief');
             assert.equal(await modeCard.locator('.clash-artwork').count(), 1);
+            await page.waitForFunction(() => document.querySelector('.lobby-mode-brief .clash-artwork img')?.naturalWidth > 0);
+            const demo = clash.getByRole('checkbox', { name: 'Free Demo' });
+            assert.ok(await demo.isChecked());
+            for (const name of ['$2', '$5', '$10']) assert.ok(await clash.getByRole('button', { name, exact: true }).isDisabled());
+            await demo.uncheck();
+            assert.ok(await clash.getByRole('button', { name: 'Select Free Demo' }).isDisabled());
+            await demo.check();
+            assert.equal(await clash.getByRole('textbox').count(), 0);
             assert.equal(await modeCard.locator('dd').last().textContent(), 'Free Demo');
             assert.equal(await page.locator('.pre-game-grid > .right-panel-stack .leaderboard-card').count(), 1);
             assert.equal(await page.getByText('Customize Appearance', { exact: true }).count(), 0);

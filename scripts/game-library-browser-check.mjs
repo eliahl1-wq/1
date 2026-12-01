@@ -24,18 +24,34 @@ try {
         await page.goto(`${origin}/?utm_source=fixture`);
         const trigger = page.getByRole('button', { name: 'Choose gamemode', exact: true });
         await trigger.waitFor();
-        const peek = trigger.locator('.lobby-discovery-peek');
-        assert.equal(await peek.locator('.mode-discovery-art').count(), 3);
-        assert.ok(await peek.evaluate(el => el.clientHeight < el.firstElementChild.clientHeight));
+        const sheet = page.locator('.lobby-discovery-drawer[data-peek-ready="true"]');
+        await sheet.waitFor({ state: 'attached' });
+        const firstCard = await sheet.locator('.discovery-tile').first().elementHandle();
+        assert.ok(await firstCard.evaluate(el => {
+            const dockTop = document.querySelector('.pregame-bottom-dock').getBoundingClientRect().top;
+            const cardTop = el.getBoundingClientRect().top;
+            return dockTop - cardTop > 15 && dockTop - cardTop <= 24;
+        }));
         if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) {
             await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/lobby-peek-${mobile ? 'mobile' : 'desktop'}.png`, animations: 'disabled' });
         }
+        await sheet.evaluate(el => {
+            el.addEventListener('transitionrun', event => {
+                if (event.target === el && event.propertyName === 'transform') el.dataset.testSlide = 'true';
+            });
+        });
         if (mobile) {
             await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
             await swipe(page, 180, 400, -85);
-        } else { await page.locator('.lobby-mode-brief h2').hover(); await page.mouse.wheel(0, -140); }
+        } else {
+            await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
+            await page.mouse.move(450, 365);
+            await page.mouse.wheel(0, 140);
+        }
         const drawer = page.getByRole('dialog', { name: 'Discover games.' });
         await drawer.waitFor();
+        await sheet.and(page.locator('[data-test-slide="true"]')).waitFor({ timeout: 5000 });
+        assert.ok(await firstCard.evaluate(el => el === document.querySelector('.lobby-discovery-drawer .discovery-tile')));
         assert.equal(await drawer.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
         assert.deepEqual(await drawer.locator('.discovery-shelf h2').allTextContents(), ['Slither', 'Agar', 'Surviv']);
         if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) {
@@ -53,12 +69,12 @@ try {
             await swipe(page, box.x + 12, box.y + 12, 85);
         } else {
             await drawer.locator('.discovery-masthead h2').hover();
-            await page.mouse.wheel(0, -180);
+            await page.mouse.wheel(0, 180);
             await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer__inside').scrollTop > 0);
-            await page.mouse.wheel(0, 400);
+            await page.mouse.wheel(0, -400);
             await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer__inside').scrollTop === 0);
             assert.ok(await drawer.isVisible());
-            await page.mouse.wheel(0, 140);
+            await page.mouse.wheel(0, -140);
         }
         await drawer.waitFor({ state: 'hidden' });
         await trigger.click();

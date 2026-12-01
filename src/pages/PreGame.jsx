@@ -16,6 +16,7 @@ import GuestWelcomeBanner from '../components/GuestWelcomeBanner';
 import { LobbyModeCard, LobbyModeDrawer, LobbyModeHandle } from '../components/LobbyModeDiscovery';
 import useModeDrawerGesture from '../hooks/useModeDrawerGesture';
 import PregamePlayButton from '../components/PregamePlayButton';
+import PregameStakePicker from '../components/PregameStakePicker';
 import { CLASH_MODE, clearClashPregame, getGamemodePlayingCount, readClashPregame } from '../constants/modeCatalog';
 import RewardsWidget from '../components/RewardsWidget';
 import { markGamemodePlayed } from '../constants/gamemodes';
@@ -1220,6 +1221,7 @@ export default function PreGame() {
     );
     const panelOpen = isWalletExpanded || isWithdrawExpanded;
     const gestureScopeRef = useRef(null);
+    const modeDockRef = useRef(null);
     useModeDrawerGesture(gestureScopeRef, {
         enabled: !modeDrawerOpen && !isMatchmaking && !panelOpen && !showBugReport && !showCustomizer,
         onGesture: openModeDrawer,
@@ -1768,12 +1770,12 @@ export default function PreGame() {
                         </div>
                     ) : (
                         <div className="center-panel-stack" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
-                            <div className="game-card main-card pregame-play-card">
-                                {clashLobby ? (
+                            {clashLobby ? (
                                     <Suspense fallback={<p role="status">Loading Triple Draft…</p>}>
-                                        <ClashPlayContent roomId={clashLink?.roomId} onLeave={openModeDrawer} />
+                                        <ClashPlayContent roomId={clashLink?.roomId} onLeave={openModeDrawer}
+                                            renderEntryFee={renderEntryFee} />
                                     </Suspense>
-                                ) : <>
+                            ) : <div className="game-card main-card pregame-play-card">
                                 {/* Nickname field */}
                                 <div style={{ marginBottom: '18px' }}>
                                     {!hideNames && <>
@@ -1809,22 +1811,17 @@ export default function PreGame() {
                                 </div>
 
                                 {/* Paid stakes stay visible alongside the direct demo action. */}
-                                <div className="lobby-stake-selection">
-                                    {(demoGamePath(selectedMode) || (isAuthenticated && selectedMode === 'br-surviv') || !selectedMode) && (
-                                        <label className="lobby-demo-checkbox">
-                                            <input type="checkbox" checked={freePlay}
-                                                disabled={!selectedMode || isAlreadyInGame || isMatchmaking || serverUpdating || !!user?.freePlay}
-                                                onChange={event => {
-                                                    const enabled = event.target.checked;
+                                <PregameStakePicker
+                                    demo={(demoGamePath(selectedMode) || (isAuthenticated && selectedMode === 'br-surviv') || !selectedMode) && {
+                                                checked: freePlay,
+                                                disabled: !selectedMode || isAlreadyInGame || isMatchmaking || serverUpdating || !!user?.freePlay,
+                                                onChange: enabled => {
                                                     setPublicFreeMode(enabled);
                                                     setSelectedEntryFee(enabled ? fixedFreeModeEntryFee : null);
                                                     setDemoLaunchError('');
-                                                }} />
-                                            <span>Free Demo</span>
-                                        </label>
-                                    )}
-                                    <div className="lobby-tier-row">
-                                        {tierOptions.map(tier => {
+                                                },
+                                    }}
+                                    tiers={tierOptions.map(tier => {
                                             const locked = isAlreadyInGame && activeEntryFee != null && tier !== activeEntryFee;
                                             const active = entryFeeForSession === tier;
                                             const needsSelection = isAuthenticated && !!selectedMode && selectedEntryFee === null && !isAlreadyInGame;
@@ -1853,8 +1850,7 @@ export default function PreGame() {
                                                     {isFreeTicketButton ? 'Free Ticket' : renderEntryFee(tier)}
                                                 </button>
                                             );
-                                        })}
-                                    </div>
+                                        })}>
                                     {selectedMode && !freePlay && !isBattleRoyaleMode && !isCompetitiveSlitherMode && !isSurvivMode && hasUnlockedFreeTicket(user) && (
                                         <div className="lobby-stake-note" aria-live="polite">
                                             ✨ free ticket available
@@ -1865,7 +1861,7 @@ export default function PreGame() {
                                             Admin entry: only {formatUsd(economy.startBalance)} starting balance is charged. No food or bots are funded.
                                         </div>
                                     )}
-                                </div>
+                                </PregameStakePicker>
 
                                 <PregamePlayButton
                                     variant={playBtnVariant}
@@ -1979,8 +1975,7 @@ export default function PreGame() {
                                         </div>
                                     </div>
                                 </div>
-                                </>}
-                            </div>
+                            </div>}
 
                             {/* Customize Lobby Card */}
                             {!clashLobby && isAuthenticated && (isSlitherFamily || isAgarFamily || isSurvivFamily) && (
@@ -2218,12 +2213,12 @@ export default function PreGame() {
                 </div>
             )}
 
-            {modeDrawerOpen && <LobbyModeDrawer onClose={() => setModeDrawerOpen(false)} onSelect={chooseLobbyMode}
+            <LobbyModeDrawer expanded={modeDrawerOpen} dockRef={modeDockRef} onClose={() => setModeDrawerOpen(false)} onSelect={chooseLobbyMode}
                 selectedMode={clashLobby ? CLASH_MODE : selectedMode} players={displayedPlayersByGamemode}
-                brAvailable={brAvailable} externalAccess={hasClashAccess || (!!tournamentId && user?.externalGamesAccess === true)} />}
+                brAvailable={brAvailable} externalAccess={hasClashAccess || (!!tournamentId && user?.externalGamesAccess === true)} />
 
             {/* Bottom navigation bar */}
-            <div className="pregame-bottom-dock">
+            <div ref={modeDockRef} className="pregame-bottom-dock">
                 <LobbyModeHandle onOpen={openModeDrawer} expanded={modeDrawerOpen}
                     guide={!clashLobby && !tournamentId && (!selectedMode || (!isAuthenticated && !modeSelectionMadeRef.current))} />
                 <div className="pregame-bottom-dock__left">

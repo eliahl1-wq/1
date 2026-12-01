@@ -12,13 +12,7 @@ export function ModeChevron({ up = false }) {
 
 export function ClashArtwork() {
     return <div className="clash-artwork" aria-hidden="true">
-        <div className="clash-artwork__aura" />
-        <span className="clash-artwork__card" /><span className="clash-artwork__card" />
-        <svg viewBox="0 0 100 100" fill="none">
-            <path d="M15 35 33 48 50 25 67 48 85 35 77 68H23L15 35Z" fill="#f6c96c" stroke="#ffe5a9" strokeWidth="3" strokeLinejoin="round" />
-            <path d="M25 75H75" stroke="#ffe5a9" strokeWidth="5" strokeLinecap="round" />
-            <path d="m50 48 7 9-7 9-7-9 7-9Z" fill="#5a40bd" />
-        </svg>
+        <img src="/clash-triple-draft.svg" alt="" draggable={false} />
     </div>;
 }
 
@@ -80,8 +74,11 @@ function ModeShelf({ shelf, selectedMode, players, onSelect }) {
     </section>;
 }
 
-export default function ModeCatalog({ brAvailable, externalAccess, players, selectedMode, onSelect, titleId, inDrawer = false }) {
-    const [query, setQuery] = useState('');
+export default function ModeCatalog({ brAvailable, externalAccess, players, selectedMode, onSelect, titleId, inDrawer = false,
+    searchQuery, onSearchChange }) {
+    const [localQuery, setLocalQuery] = useState('');
+    const query = searchQuery ?? localQuery;
+    const setQuery = onSearchChange ?? setLocalQuery;
     const rows = getModeShelves({ brAvailable, externalAccess, query });
     const Heading = inDrawer ? 'h2' : 'h1';
     return <div className={`mode-discovery${inDrawer ? ' mode-discovery--drawer' : ''}`}>

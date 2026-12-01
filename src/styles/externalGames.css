@@ -6,7 +6,12 @@
 .clash-play-header h2{font-size:1.32rem}
 .clash-play-section{min-width:0;padding-top:10px;border-top:1px solid var(--border)}
 .clash-play-content .clash-play-caption{margin:0;color:var(--text-muted);font-size:.7rem}
-.clash-account-field .external-actions{margin-top:8px}
+.clash-play-content.pregame-play-card .lobby-stake-note{margin:8px 0 0;font-size:.7rem}
+.clash-play-content .lobby-tier-btn:disabled{opacity:1;color:var(--text-muted);background:#ffffff04;border-color:#ffffff0b}
+.clash-play-content.pregame-play-card .hiw-wrap{margin-top:0}
+.clash-play-content.clash-extra-card{display:block}
+.clash-game-details[open] .hiw-toggle span{transform:rotate(180deg)}
+.clash-lobby-caption{margin:-10px auto 0;color:var(--text-muted);font-size:.7rem;text-align:center}
 .external-kicker{color:var(--accent);text-transform:uppercase;letter-spacing:.1em;font-size:.66rem;font-weight:700}
 .external-chip{border:1px solid var(--accent-border);border-radius:var(--r-full);color:var(--accent);background:var(--accent-dim);padding:3px 8px;font-size:.64rem;white-space:nowrap}
 .external-versus{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
