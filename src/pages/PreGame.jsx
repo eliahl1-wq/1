@@ -1222,7 +1222,6 @@ export default function PreGame() {
     const gestureScopeRef = useRef(null);
     useModeDrawerGesture(gestureScopeRef, {
         enabled: !modeDrawerOpen && !isMatchmaking && !panelOpen && !showBugReport && !showCustomizer,
-        open: false,
         onGesture: openModeDrawer,
     });
 

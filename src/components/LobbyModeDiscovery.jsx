@@ -26,22 +26,9 @@ export function LobbyModeCard({ mode, playing, entryFeeLabel, cardRef, onBrowse 
 }
 
 export function LobbyModeHandle({ onOpen, expanded, guide }) {
-    const pointer = useRef(null);
     return <div className="lobby-discovery-anchor">
         <button type="button" className={`lobby-discovery-trigger${guide ? ' is-guided' : ''}`}
             aria-haspopup="dialog" aria-expanded={expanded}
-            onPointerDown={e => {
-                if (e.pointerType === 'mouse' || !e.isPrimary) return;
-                pointer.current = { id: e.pointerId, start: e.clientY };
-                e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={e => {
-                if (pointer.current?.id !== e.pointerId || pointer.current.start - e.clientY < 32) return;
-                pointer.current = null;
-                onOpen();
-            }}
-            onPointerUp={() => { pointer.current = null; }}
-            onPointerCancel={() => { pointer.current = null; }}
             onClick={onOpen}>
             <span className="lobby-discovery-arrow" aria-hidden="true"><ModeChevron up /></span>
             {guide ? 'Choose gamemode' : 'Gamemodes'}
@@ -53,7 +40,7 @@ export function LobbyModeDrawer({ onClose, onSelect, ...catalogProps }) {
     const dialog = useRef(null);
     const closeButton = useRef(null);
     const closeTimer = useRef(0);
-    const drag = useRef(null);
+    const scrollport = useRef(null);
     const [closing, setClosing] = useState(false);
     const titleId = useId();
     useEffect(() => {
@@ -76,35 +63,24 @@ export function LobbyModeDrawer({ onClose, onSelect, ...catalogProps }) {
         setClosing(true);
         closeTimer.current = window.setTimeout(callback, 200);
     };
-    useModeDrawerGesture(dialog, { enabled: !closing, open: true, onGesture: () => dismiss() });
+    useModeDrawerGesture(dialog, { enabled: !closing, scrollportRef: scrollport, onGesture: () => dismiss() });
     return <dialog ref={dialog} className={`lobby-discovery-drawer${closing ? ' is-closing' : ''}`} aria-labelledby={titleId}
         onCancel={e => { e.preventDefault(); dismiss(); }}
         onClick={e => { if (e.target === e.currentTarget) dismiss(); }}>
-        <div className="lobby-discovery-drawer__inside">
+        <div ref={scrollport} className="lobby-discovery-drawer__inside">
             <div className="lobby-discovery-drawer__bar">
-                <span className="lobby-discovery-drawer__grip"
-                    onPointerDown={e => {
-                        if (e.pointerType === 'mouse' || !e.isPrimary) return;
-                        drag.current = { id: e.pointerId, y: e.clientY };
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                    }}
-                    onPointerMove={e => {
-                        if (drag.current?.id === e.pointerId && e.clientY - drag.current.y > 42) dismiss();
-                    }}
-                    onPointerUp={() => { drag.current = null; }}
-                    onPointerCancel={() => { drag.current = null; }}>Game library</span>
+                <span className="lobby-discovery-drawer__label">Game library <small>Scroll up to browse</small></span>
                 <button ref={closeButton} type="button" className="discovery-icon-button" aria-label="Close game library" onClick={() => dismiss()}>
                     <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
                 </button>
             </div>
             <ModeCatalog {...catalogProps} inDrawer titleId={titleId} onSelect={mode => dismiss(() => onSelect(mode))} />
         </div>
-        <div className="lobby-discovery-drawer__handle">
-            <button type="button" className="lobby-discovery-trigger" aria-expanded={!closing}
-                aria-label="Close gamemodes" onClick={() => dismiss()}>
+        <footer className="lobby-discovery-drawer__footer">
+            <button type="button" className="lobby-discovery-trigger lobby-discovery-return" onClick={() => dismiss()}>
                 <span className="lobby-discovery-arrow" aria-hidden="true"><ModeChevron up /></span>
-                Gamemodes
+                Back to lobby
             </button>
-        </div>
+        </footer>
     </dialog>;
 }

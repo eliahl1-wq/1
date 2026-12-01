@@ -1,31 +1,36 @@
 import { useEffect, useRef } from 'react';
 
 function canScroll(element, direction) {
-    const remaining = element.scrollHeight - element.clientHeight - element.scrollTop;
-    return direction > 0 ? remaining > 1 : element.scrollTop > 1;
+    if (!element) return false;
+    return direction > 0
+        ? element.scrollHeight - element.clientHeight - element.scrollTop > 2
+        : element.scrollTop > 2;
 }
 
-function hasRoomToScroll(target, scope, direction, includePage) {
+function canScrollFrom(target, scope, direction) {
     for (let element = target; element; element = element.parentElement) {
         if (canScroll(element, direction) && /^(auto|scroll|overlay)$/.test(getComputedStyle(element).overflowY)) return true;
         if (element === scope) break;
     }
-    return includePage && document.scrollingElement && canScroll(document.scrollingElement, direction);
+    return false;
 }
 
-export default function useModeDrawerGesture(scopeRef, { enabled, open, onGesture }) {
+// The library follows the direction of the reveal: wheel up (or swipe up) to go deeper.
+// Wheel is inverted only in the library; touch and keyboard keep their native scrolling.
+export default function useModeDrawerGesture(scopeRef, { enabled, scrollportRef, onGesture }) {
     const action = useRef(onGesture);
     action.current = onGesture;
 
     useEffect(() => {
-        if (!enabled) return;
         const scope = scopeRef.current;
-        if (!scope) return;
-        const wheelDirection = open ? 1 : -1;
-        const isEligible = target => target instanceof Element && scope.contains(target)
+        if (!enabled || !scope) return;
+        const scrollport = scrollportRef?.current;
+        const eligible = target => target instanceof Element
             && !target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .rewards-widget-wrapper');
-        const isHandle = target => target.closest('.lobby-discovery-trigger, .lobby-discovery-drawer__bar');
-        let wheelDistance = 0;
+        const atEdge = (target, direction) => !canScroll(scrollport, direction)
+            && !canScrollFrom(target, scope, direction)
+            && (scrollport || target.closest('.lobby-discovery-trigger') || !canScroll(document.scrollingElement, direction));
+        let edgeDistance = 0;
         let lastWheel = 0;
         let touch = null;
         let activated = false;
@@ -35,28 +40,37 @@ export default function useModeDrawerGesture(scopeRef, { enabled, open, onGestur
             action.current();
         };
         const onWheel = event => {
-            const { target, deltaX, deltaY, deltaMode } = event;
-            if (activated || event.defaultPrevented || event.ctrlKey || !isEligible(target)
-                || Math.abs(deltaY) <= Math.abs(deltaX) || Math.sign(deltaY) !== wheelDirection
-                || (!isHandle(target) && hasRoomToScroll(target, scope, wheelDirection, false))) {
-                wheelDistance = 0;
+            const { target, deltaMode, deltaX, deltaY } = event;
+            if (activated || event.defaultPrevented || event.ctrlKey || event.shiftKey || !eligible(target)
+                || Math.abs(deltaY) <= Math.abs(deltaX)) {
+                edgeDistance = 0;
+                return;
+            }
+            const pixels = deltaY * (deltaMode === 1 ? 16 : deltaMode === 2 ? (scrollport?.clientHeight || innerHeight) : 1);
+            if (scrollport) {
+                if (event.cancelable) event.preventDefault();
+                if (pixels < 0 || !atEdge(target, -1)) {
+                    edgeDistance = 0;
+                    scrollport.scrollBy({ top: -pixels, behavior: 'instant' });
+                    return;
+                }
+            } else if (pixels >= 0 || !atEdge(target, -1)) {
+                edgeDistance = 0;
                 return;
             }
             const now = performance.now();
-            if (now - lastWheel > 180) wheelDistance = 0;
+            if (now - lastWheel > 180) edgeDistance = 0;
             lastWheel = now;
-            wheelDistance += Math.abs(deltaY) * (deltaMode === 1 ? 16 : deltaMode === 2 ? innerHeight : 1);
-            if (wheelDistance < 34) return;
+            edgeDistance += Math.abs(pixels);
+            if (edgeDistance < 48) return;
             if (event.cancelable) event.preventDefault();
             trigger();
         };
-        // A finger moving up scrolls the page down; let the page consume that swipe first.
         const onTouchStart = event => {
             touch = null;
-            const { target, touches } = event;
-            if (activated || touches.length !== 1 || !isEligible(target)) return;
-            if (!isHandle(target) && hasRoomToScroll(target, scope, -wheelDirection, !open)) return;
-            const { identifier, clientX, clientY } = touches[0];
+            const direction = scrollport ? -1 : 1;
+            if (activated || event.touches.length !== 1 || !eligible(event.target) || !atEdge(event.target, direction)) return;
+            const { identifier, clientX, clientY } = event.touches[0];
             touch = { identifier, x: clientX, y: clientY };
         };
         const onTouchEnd = event => {
@@ -65,7 +79,7 @@ export default function useModeDrawerGesture(scopeRef, { enabled, open, onGestur
             const dx = point ? point.clientX - touch.x : 0;
             const dy = point ? point.clientY - touch.y : 0;
             touch = null;
-            if (dy * wheelDirection >= 52 && Math.abs(dy) > Math.abs(dx) * 1.25) trigger();
+            if (dy * (scrollport ? 1 : -1) >= 56 && Math.abs(dy) > Math.abs(dx) * 1.25) trigger();
         };
         const onTouchCancel = () => { touch = null; };
 
@@ -79,5 +93,5 @@ export default function useModeDrawerGesture(scopeRef, { enabled, open, onGestur
             scope.removeEventListener('touchend', onTouchEnd);
             scope.removeEventListener('touchcancel', onTouchCancel);
         };
-    }, [enabled, open, scopeRef]);
+    }, [enabled, scopeRef, scrollportRef]);
 }

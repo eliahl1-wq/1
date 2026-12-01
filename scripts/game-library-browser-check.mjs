@@ -11,7 +11,7 @@ async function swipe(page, x, y, dy) {
 }
 try {
     for (const mobile of [false, true]) {
-        const page = await browser.newPage({ viewport: mobile ? { width: 360, height: 760 } : { width: 1440, height: 900 }, hasTouch: mobile });
+        const page = await browser.newPage({ viewport: mobile ? { width: 360, height: 760 } : { width: 1440, height: 720 }, hasTouch: mobile });
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.route('**/*', route => {
@@ -35,15 +35,22 @@ try {
             await drawer.locator('.discovery-search').waitFor();
             await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/drawer-${mobile ? 'mobile' : 'desktop'}.png`, animations: 'disabled' });
         }
+        const scroll = drawer.locator('.lobby-discovery-drawer__inside');
         if (mobile) {
+            await swipe(page, 180, 465, -170);
+            await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer__inside').scrollTop > 5);
+            await scroll.evaluate(el => { el.scrollTop = 0; });
             const masthead = drawer.locator('.discovery-masthead h2');
             await masthead.hover();
             const box = await masthead.boundingBox();
             await swipe(page, box.x + 12, box.y + 12, 85);
         } else {
-            const scroll = drawer.locator('.lobby-discovery-drawer__inside');
-            await scroll.evaluate(el => { el.scrollTop = el.scrollHeight; });
-            await drawer.locator('.discovery-shelf h2').last().hover();
+            await drawer.locator('.discovery-masthead h2').hover();
+            await page.mouse.wheel(0, -180);
+            await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer__inside').scrollTop > 0);
+            await page.mouse.wheel(0, 400);
+            await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer__inside').scrollTop === 0);
+            assert.ok(await drawer.isVisible());
             await page.mouse.wheel(0, 140);
         }
         await drawer.waitFor({ state: 'hidden' });
@@ -64,6 +71,9 @@ try {
         if (mobile) await reopen.tap();
         else await reopen.click();
         await drawer.waitFor();
+        await drawer.getByRole('button', { name: 'Back to lobby' }).click();
+        await drawer.waitFor({ state: 'hidden' });
+        await reopen.click();
         await page.keyboard.press('Escape');
         await drawer.waitFor({ state: 'hidden' });
         await page.goto(`${origin}/gamemodes?utm_source=fixture`);
@@ -87,5 +97,5 @@ try {
         assert.deepEqual(errors, []);
         await page.close();
     }
-    console.log('Game library: wheel and swipe away from the handle, tap, search, shelves, counters, keyboard close, mode selection and direct URL passed.');
+    console.log('Game library: continuous wheel direction, top-edge dismissal, native mobile swipe, tap, search, shelves, counters, keyboard close and selection passed.');
 } finally { await browser.close(); }
