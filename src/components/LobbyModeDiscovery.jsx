@@ -7,8 +7,10 @@ import useModeDrawerGesture from '../hooks/useModeDrawerGesture';
 export function LobbyModeCard({ mode, playing, entryFeeLabel, cardRef, onBrowse }) {
     const isClash = mode === CLASH_MODE;
     const config = isClash ? clashCatalogEntry : getGamemodeConfig(mode);
-    return <section className={`lobby-mode-brief${config ? ' lobby-mode-brief--filled' : ''}`} ref={cardRef} aria-label="Selected game">
-        {config && <div className="lobby-mode-brief__art"><ModeArtwork mode={mode} /></div>}
+    return <section className={`lobby-mode-brief${config ? ' lobby-mode-brief--filled' : ''}${isClash ? ' lobby-mode-brief--clash' : ''}`} ref={cardRef} aria-label="Selected game">
+        {config && <div className="lobby-mode-brief__art">{isClash
+            ? <div className="clash-artwork clash-lobby-artwork"><img src="/clash-royale-lobby.png" alt="" draggable={false} /></div>
+            : <ModeArtwork mode={mode} />}</div>}
         <div className="lobby-mode-brief__body">
             <span className="discovery-eyebrow">{config ? 'Selected game' : 'Game selection'}</span>
             <h2>{config?.title || 'Find your arena'}</h2>

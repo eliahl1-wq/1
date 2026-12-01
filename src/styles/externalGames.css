@@ -28,6 +28,9 @@
 .external-player strong,.external-result strong{color:var(--text-h);overflow-wrap:anywhere}
 .external-copy{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-block:4px}
 .external-copy .input{max-width:340px}
+.clash-opponent-id{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--border-2);border-radius:var(--r-md)}
+.clash-opponent-id>span:first-child{color:var(--text-muted);font-size:.72rem}
+.clash-opponent-id strong{color:var(--text-h);font:700 .94rem var(--mono);overflow-wrap:anywhere}
 .external-player{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .external-player>div{flex:1;min-width:0}
 .external-avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:var(--r-md);background:var(--accent-dim);color:var(--accent);font-weight:800}

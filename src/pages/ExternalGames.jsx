@@ -34,8 +34,9 @@ function Player({ profile, status }) {
     </div>;
 }
 
-function LinkAccountForm({ call, onLinked, disabled }) {
-    const [tag, setTag] = useState(''), [profile, setProfile] = useState(null);
+function LinkAccountForm({ call, onLinked, disabled, currentProfile }) {
+    const [tag, setTag] = useState(currentProfile?.tag || ''), [profile, setProfile] = useState(currentProfile || null);
+    const [playerId, setPlayerId] = useState(currentProfile?.playerId || '');
     const [busy, setBusy] = useState(false), [error, setError] = useState('');
     async function submit(event) {
         event.preventDefault();
@@ -44,8 +45,7 @@ function LinkAccountForm({ call, onLinked, disabled }) {
         try {
             if (!profile) setProfile(await call('/profile', 'POST', { tag }));
             else {
-                await call('/link', 'POST', { tag: profile.tag });
-                setProfile(null); setTag('');
+                await call('/link', 'POST', { tag: profile.tag, playerId: playerId.trim() });
                 await onLinked();
             }
         } catch (err) { setError(err.message); }
@@ -54,11 +54,16 @@ function LinkAccountForm({ call, onLinked, disabled }) {
     return <form className="clash-link-form" onSubmit={submit}>
             {!profile ? <label>Clash Royale player tag<input className="input" required value={tag} maxLength={16}
                 onChange={e => setTag(e.target.value)} placeholder="#PLAYER" autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={disabled || busy} /></label>
-                : <><Player profile={profile} /><p>Confirm this player tag for the private Free Demo. Account ownership is not verified.</p></>}
+                : <>{!currentProfile && <Player profile={profile} />}
+                    <label>Supercell Player ID<input className="input" required maxLength={64} value={playerId} placeholder="e.g. BraveBarbarian"
+                        autoComplete="off" autoCorrect="off" spellCheck={false} onChange={event => setPlayerId(event.target.value)} disabled={disabled || busy} /></label>
+                    <p>Use the ID shown next to your Clash profile icon, not your #tag. Only your matched opponent sees it during a match.</p></>}
             {error && <p className="external-error" role="alert">{error}</p>}
             <div className="external-actions">
-                {profile && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setProfile(null); setError(''); }}>Change tag</button>}
-                <button type="submit" className="btn btn-primary" disabled={disabled || busy || (!profile && !tag.trim())}>{busy ? 'Checking…' : profile ? 'Connect account' : 'Look up profile'}</button>
+                {profile && !currentProfile && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setProfile(null); setPlayerId(''); setError(''); }}>Change tag</button>}
+                <button type="submit" className="btn btn-primary" disabled={disabled || busy || !(profile ? playerId.trim() : tag.trim())}>
+                    {busy ? 'Saving…' : currentProfile ? 'Save Player ID' : profile ? 'Connect account' : 'Look up profile'}
+                </button>
             </div>
         </form>;
 }
@@ -80,8 +85,13 @@ function Room({ match, self, now, busy, act }) {
         {match.state === 'baseline' && <p>Reading both official battle logs. Do not start a battle yet.</p>}
         {match.state === 'battle' && (verifies ? <p>Arenifi is comparing official battle logs from both accounts. The result is independent of whether this page stays open.</p>
             : startsIn > 0 ? <p>Wait {startsIn} seconds before starting.</p>
-            : <><p>{host ? 'In Clash Royale, open Social and invite your opponent to a Triple Draft Friendly Battle.' : 'In Clash Royale, accept the host’s Triple Draft Friendly Battle.'} If you aren’t friends yet, use Add Friends → Share Link in the app.</p>
-                {opponent && <CopyButton value={opponent.tag}>Copy opponent’s player tag</CopyButton>}
+            : <>{opponent?.playerId ? <>
+                <p>Already friends? Skip adding each other. Otherwise, copy the Player ID below and enter it in Clash Royale under Supercell ID → Friends → Add Friend.</p>
+                <div className="clash-opponent-id"><span>Opponent’s Player ID</span><strong>{opponent.playerId}</strong>
+                    <CopyButton key={opponent.playerId} value={opponent.playerId}>Copy opponent ID</CopyButton>
+                </div>
+            </> : opponent && <p>This older room has no saved Player ID. If you aren’t friends yet, use the in-game friend invite.</p>}
+                <p>{host ? 'Then open Social in Clash Royale and invite your opponent to a Triple Draft Friendly Battle.' : 'Then accept your opponent’s Triple Draft Friendly Battle in Clash Royale.'}</p>
                 <p className="external-tip">Play exactly one native Triple Draft battle before {time(match.battleUntil)}. The room link brings you back here; it does not launch the battle in Clash Royale.</p></>)}
     </section>;
 }
@@ -228,7 +238,7 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
             : !data.configured ? 'Setup required: add a Clash Royale Developer API key to the backend.'
                 : 'Setup required: confirm a native Triple Draft Friendly Battle in the official logs.');
     const inMatch = activeMatch(data.match);
-    const canPlay = freeDemo && !busy && !!profile && data.canQueue && !inMatch && !data.queue;
+    const canPlay = freeDemo && !busy && !!profile?.playerId && data.canQueue && !inMatch && !data.queue;
     return <>
         <section className={playCardClass} aria-label="Clash Royale matchmaking">
             {!roomId && <>
@@ -248,6 +258,7 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
                     <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('/queue', 'DELETE')}>Cancel</button>
                 </div>}
                 {!profile && <p className="clash-play-caption">Connect your Clash account to play.</p>}
+                {profile && !profile.playerId && <p className="clash-play-caption">Add your Supercell Player ID to play.</p>}
                 {setup && <p className="external-tip">{setup}</p>}
                 <details className="hiw-wrap clash-game-details">
                     <summary className="hiw-toggle">Game details <span aria-hidden="true">⌄</span></summary>
@@ -269,9 +280,11 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
                 <h2>{profile ? 'Your account' : 'Connect Clash Royale'}</h2>
                 {profile && <Player profile={profile} status="Linked" />}
                 {!profile && <p>Connect your player tag to queue for a friendly 1v1.</p>}
-                {(!profile || linking) && <LinkAccountForm call={call} disabled={linkDisabled} onLinked={async () => { setLinking(false); await refresh(); }} />}
-                {profile && !linking && <div className="external-actions">
-                    <button type="button" className="btn btn-ghost" disabled={linkDisabled} onClick={() => setLinking(true)}>Refresh profile</button>
+                {(!profile?.playerId || linking) && <LinkAccountForm key={profile?.tag || 'new'} currentProfile={profile} call={call}
+                    disabled={linkDisabled} onLinked={async () => { await refresh(); setLinking(false); }} />}
+                {profile?.playerId && !linking && <div className="external-actions">
+                    <small>Player ID: {profile.playerId}</small>
+                    <button type="button" className="btn btn-ghost" disabled={linkDisabled} onClick={() => setLinking(true)}>Edit Player ID</button>
                     <button type="button" className="btn btn-ghost" disabled={busy || !!data.queue || activeMatch(data.match)} onClick={() => act('/unlink', 'POST')}>Disconnect</button>
                 </div>}
                 {profile && linking && <button type="button" className="btn btn-ghost clash-link-cancel" onClick={() => setLinking(false)}>Cancel linking</button>}
