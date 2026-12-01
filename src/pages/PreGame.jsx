@@ -158,6 +158,8 @@ export default function PreGame() {
     const navigate = useNavigate();
     const location = useLocation();
     const [modeDrawerOpen, setModeDrawerOpen] = useState(false);
+    const [clashAccountSlot, setClashAccountSlot] = useState(null);
+    const [clashAdminSlot, setClashAdminSlot] = useState(null);
     const {
         openAgarModal,
         walletBalance: agarBalance,
@@ -1649,6 +1651,7 @@ export default function PreGame() {
                             </div>
                         </div>
                     ) : (
+                        <div className={clashLobby ? 'clash-left-stack' : 'lobby-mode-column'}>
                         <LobbyModeCard
                             mode={selectedMode}
                             playing={pregamePlayingCount}
@@ -1662,6 +1665,8 @@ export default function PreGame() {
                             onBrowse={openModeDrawer}
                             cardRef={modeCardRef}
                         />
+                        {clashLobby && <div ref={setClashAccountSlot} className="clash-account-slot" />}
+                        </div>
                     )}
 
                     {/* Center Column */}
@@ -1773,7 +1778,7 @@ export default function PreGame() {
                             {clashLobby ? (
                                     <Suspense fallback={<p role="status">Loading Triple Draft…</p>}>
                                         <ClashPlayContent roomId={clashLink?.roomId} onLeave={openModeDrawer}
-                                            renderEntryFee={renderEntryFee} />
+                                            renderEntryFee={renderEntryFee} accountSlot={clashAccountSlot} adminSlot={clashAdminSlot} />
                                     </Suspense>
                             ) : <div className="game-card main-card pregame-play-card">
                                 {/* Nickname field */}
@@ -2208,6 +2213,7 @@ export default function PreGame() {
                                     </div>
                                 </div>
                             </div>
+                            {clashLobby && <div ref={setClashAdminSlot} className="clash-admin-slot" />}
                         </div>
                     )}
                 </div>

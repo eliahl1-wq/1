@@ -81,7 +81,11 @@ try {
             assert.equal(page.url(), lobbyUrl);
             assert.ok(await pregame.evaluate(el => el.isConnected));
             assert.equal(await page.locator('nav.topbar').getByText('External Games', { exact: true }).count(), 0);
-            const modeCard = page.locator('.pre-game-grid > .lobby-mode-brief');
+            const modeCard = page.locator('.pre-game-grid > .clash-left-stack > .lobby-mode-brief');
+            const account = page.locator('.clash-left-stack .clash-account-slot');
+            assert.equal(await account.getByRole('heading', { name: 'Connect Clash Royale' }).count(), 1);
+            assert.equal(await page.getByText('Match history', { exact: true }).count(), 0);
+            assert.equal(await page.locator('.center-panel-stack > .clash-extra-card').count(), 0);
             assert.equal(await modeCard.locator('.clash-artwork').count(), 1);
             await page.waitForFunction(() => document.querySelector('.lobby-mode-brief .clash-artwork img')?.naturalWidth > 0);
             const demo = clash.getByRole('checkbox', { name: 'Free Demo' });
@@ -110,6 +114,9 @@ try {
             await page.getByRole('button', { name: 'Look up profile' }).click();
             await page.getByLabel('In-game API token').fill('fixtureonly');
             await page.getByRole('button', { name: 'Verify & connect' }).click();
+            await account.getByRole('heading', { name: 'Your account', exact: true }).waitFor();
+            await account.getByText('Fixture Player', { exact: true }).waitFor();
+            assert.equal(await account.getByRole('textbox').count(), 0);
             await page.waitForFunction(() => {
                 const button = document.querySelector('.clash-play-content .play-btn-ready');
                 return button && getComputedStyle(button).backgroundColor === 'rgb(173, 152, 255)';
@@ -130,6 +137,7 @@ try {
             assert.ok(await page.locator('.pre-game-grid').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
         } else {
             await play.waitFor();
+            assert.equal(await page.locator('.right-panel-stack .clash-admin-slot summary').filter({ hasText: 'Test administration' }).count(), 1);
             assert.equal(await page.getByLabel('Opponent’s Clash Royale player tag').count(), 0);
             await page.getByText('Test administration', { exact: true }).click();
             await page.getByLabel('Arenifi username').fill('Opponent');

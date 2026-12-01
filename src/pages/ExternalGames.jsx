@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import PregamePlayButton from '../components/PregamePlayButton';
 import PregameStakePicker from '../components/PregameStakePicker';
@@ -151,7 +152,7 @@ function TesterAccess({ call }) {
     </section>;
 }
 
-export default function ClashPlayContent({ roomId, onLeave, renderEntryFee }) {
+export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, accountSlot, adminSlot }) {
     const { token } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
@@ -249,7 +250,7 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee }) {
                     <span role="status">Searching · {minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}</span>
                     <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('/queue', 'DELETE')}>Cancel</button>
                 </div>}
-                {!profile && <p className="clash-play-caption">Connect your Clash account below to play.</p>}
+                {!profile && <p className="clash-play-caption">Connect your Clash account to play.</p>}
                 {setup && <p className="external-tip">{setup}</p>}
                 <details className="hiw-wrap clash-game-details">
                     <summary className="hiw-toggle">Game details <span aria-hidden="true">⌄</span></summary>
@@ -266,9 +267,9 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee }) {
                 <ul className="external-history"><MatchResult match={data.match} self={data.self} /></ul>
                 <Link className="btn btn-ghost" to={lobbyPath}>Back to matchmaking</Link></section>}
         </section>
-        {!roomId && <>
+        {accountSlot && createPortal(
             <section className={extraCardClass} aria-label="Clash Royale account">
-                <h2>Clash Royale account</h2>
+                <h2>{profile ? 'Your account' : 'Connect Clash Royale'}</h2>
                 {profile && <Player profile={profile} status={verifyExpired ? 'Reverify' : 'Verified'} />}
                 {!profile && <p>Connect your player tag to queue for a friendly 1v1.</p>}
                 {(!profile || linking) && <LinkAccountForm call={call} disabled={linkDisabled} onLinked={async () => { setLinking(false); await refresh(); }} />}
@@ -277,16 +278,11 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee }) {
                     <button type="button" className="btn btn-ghost" disabled={busy || !!data.queue || activeMatch(data.match)} onClick={() => act('/unlink', 'POST')}>Disconnect</button>
                 </div>}
                 {profile && linking && <button type="button" className="btn btn-ghost clash-link-cancel" onClick={() => setLinking(false)}>Cancel linking</button>}
-            </section>
+                <p className="clash-play-caption">Private test · Not endorsed by Supercell</p>
+            </section>, accountSlot)}
+        {adminSlot && data.admin && !roomId && createPortal(
             <details className={`${extraCardClass} external-review`}>
-                <summary>Match history</summary>
-                <p>{data.stats.wins} wins · {data.stats.losses} losses · {data.stats.draws} draws</p>
-                {data.history.length ? <ul className="external-history">{data.history.map(match => <MatchResult key={match.id} match={match} self={data.self} />)}</ul> : <p>No matches yet.</p>}
-            </details>
-            {data.admin && <details className={`${extraCardClass} external-review`}>
                 <summary>Test administration</summary><TesterAccess call={call} /><AdminReview call={call} />
-            </details>}
-        </>}
-        <p className="clash-lobby-caption">Private test · No stakes or prizes · Not endorsed by Supercell</p>
+            </details>, adminSlot)}
     </>;
 }

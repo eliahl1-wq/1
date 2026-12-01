@@ -1,4 +1,12 @@
 .clash-play-content{min-width:0;display:grid;gap:12px}
+.clash-left-stack{display:grid;gap:20px;width:100%;min-width:0}
+.lobby-mode-column{width:100%;min-width:0}
+.clash-account-slot,.clash-admin-slot{min-width:0;width:100%}
+.clash-account-slot .game-card.main-card,.clash-admin-slot .game-card.main-card{max-width:none;padding:16px}
+.clash-account-slot h2{margin-bottom:12px}
+.clash-account-slot .external-player{border:0;background:transparent;padding:0;align-items:flex-start}
+.clash-account-slot .external-actions{gap:6px;margin-block:12px}
+.clash-account-slot .clash-play-caption{margin-top:12px;font-size:.67rem}
 .clash-play-content h2{margin:4px 0 0;color:var(--text-h);letter-spacing:-.025em;font-size:1.15rem;line-height:1.15}
 .clash-play-content p{margin:6px 0;color:var(--text-muted);font-size:.8rem;line-height:1.45}
 .clash-play-content small{color:var(--text-muted)}
