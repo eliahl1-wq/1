@@ -24,12 +24,19 @@ try {
         await page.goto(`${origin}/?utm_source=fixture`);
         const trigger = page.getByRole('button', { name: 'Choose gamemode', exact: true });
         await trigger.waitFor();
+        const peek = trigger.locator('.lobby-discovery-peek');
+        assert.equal(await peek.locator('.mode-discovery-art').count(), 3);
+        assert.ok(await peek.evaluate(el => el.clientHeight < el.firstElementChild.clientHeight));
+        if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) {
+            await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/lobby-peek-${mobile ? 'mobile' : 'desktop'}.png`, animations: 'disabled' });
+        }
         if (mobile) {
             await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
             await swipe(page, 180, 400, -85);
         } else { await page.locator('.lobby-mode-brief h2').hover(); await page.mouse.wheel(0, -140); }
         const drawer = page.getByRole('dialog', { name: 'Discover games.' });
         await drawer.waitFor();
+        assert.equal(await drawer.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
         assert.deepEqual(await drawer.locator('.discovery-shelf h2').allTextContents(), ['Slither', 'Agar', 'Surviv']);
         if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) {
             await drawer.locator('.discovery-search').waitFor();

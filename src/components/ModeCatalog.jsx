@@ -87,7 +87,7 @@ export default function ModeCatalog({ brAvailable, externalAccess, players, sele
     return <div className={`mode-discovery${inDrawer ? ' mode-discovery--drawer' : ''}`}>
         <header className="discovery-masthead">
             <div>
-                <p className="discovery-eyebrow">Arenifi <span /> Game library</p>
+                {!inDrawer && <p className="discovery-eyebrow">Arenifi <span /> Game library</p>}
                 <Heading id={titleId}>Discover <em>games.</em></Heading>
                 <p className="discovery-intro">Pick a mode and head straight to its lobby.</p>
             </div>
