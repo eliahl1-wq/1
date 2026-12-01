@@ -7,7 +7,7 @@ test('the library groups browser modes and does not advertise the private test t
     assert.deepEqual(shelves.map(shelf => shelf.id), ['slither', 'agar', 'surviv']);
     assert.deepEqual(shelves[0].modes.map(mode => mode.id), ['slither', 'competitive-slither']);
     assert.equal(getModeShelves({ brAvailable: true })[0].modes.at(-1).id, 'br-slither');
-    assert.deepEqual(getModeShelves({ externalAccess: true }).at(-1).modes.map(mode => mode.id), ['clash-royale']);
+    assert.deepEqual(getModeShelves({ externalAccess: true }).at(-1).modes.map(mode => mode.id), ['clash-royale', 'clash-royale-classic']);
 });
 
 test('search matches both game names and variants without leaking private modes', () => {
@@ -22,7 +22,9 @@ test('private room links keep the pregame path and can clear just the Clash cont
     const path = clashPregamePath({ pathname: '/', search: '?utm_source=example', roomId: 'room/value' });
     const url = new URL(path, 'https://example.test');
     assert.equal(url.pathname, '/');
-    assert.deepEqual(readClashPregame(url.search), { roomId: 'room/value' });
+    assert.deepEqual(readClashPregame(url.search), { mode: 'clash-royale', roomId: 'room/value' });
+    assert.equal(clashPregamePath({ mode: 'clash-royale-classic', roomId: 'second' }), '/pre-game?mode=clash-royale-classic&room=second');
+    assert.deepEqual(readClashPregame('?mode=clash-royale-classic&room=second'), { mode: 'clash-royale-classic', roomId: 'second' });
     assert.equal(clearClashPregame(url.search), '?utm_source=example');
     assert.equal(readClashPregame('?mode=agar&room=3'), null);
 });

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import PregamePlayButton from '../components/PregamePlayButton';
 import PregameStakePicker from '../components/PregameStakePicker';
-import { clashPregamePath } from '../constants/modeCatalog';
+import { CLASH_CLASSIC_MODE, CLASH_MODE, clashPregamePath, getClashCatalogEntry } from '../constants/modeCatalog';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../utils/apiBase';
 import '../styles/externalGames.css';
@@ -13,7 +13,9 @@ const seconds = (date, now) => Math.max(0, Math.ceil((new Date(date).getTime() -
 const minutes = duration => `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}`;
 const time = value => value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
 const activeMatch = match => ['ready', 'baseline', 'battle'].includes(match?.state);
-const roomPath = roomId => clashPregamePath({ roomId });
+const catalogMode = mode => mode === 'classic-1v1' ? CLASH_CLASSIC_MODE : CLASH_MODE;
+const modeTitle = mode => getClashCatalogEntry(catalogMode(mode)).subtitle;
+const roomPath = match => clashPregamePath({ roomId: match.id, mode: catalogMode(match.mode) });
 const clashStakes = [2, 5, 10];
 const playCardClass = 'game-card main-card pregame-play-card clash-play-content';
 const extraCardClass = 'game-card main-card clash-play-content clash-extra-card';
@@ -69,16 +71,17 @@ function LinkAccountForm({ call, onLinked, disabled, currentProfile }) {
 }
 
 function Room({ match, self, now, busy, act }) {
+    const format = modeTitle(match.mode);
     const host = match.hostId === self;
     const accepted = match.ready.includes(self);
     const verifies = match.state === 'battle' && now >= +new Date(match.battleUntil);
     const startsIn = match.opensAt ? seconds(match.opensAt, now) : 0;
     const opponent = match.players.find(player => player.id !== self);
     return <section className="clash-play-section external-room" aria-live="polite">
-        <header className="external-section-header"><div><span className="external-kicker">Triple Draft · 1v1 · Free Demo</span><h2>{verifies ? 'Verifying match result…' : labels[match.state]}</h2></div>
+        <header className="external-section-header"><div><span className="external-kicker">{format} · Free Demo</span><h2>{verifies ? 'Verifying match result…' : labels[match.state]}</h2></div>
             {['ready', 'battle'].includes(match.state) && <span className="external-clock">{verifies ? 'Checking logs' : minutes(seconds(match.deadline, now))}</span>}</header>
         <div className="external-versus">{match.players.map(player => <Player key={player.id} profile={player} status={match.state === 'ready' ? match.ready.includes(player.id) ? 'Ready' : 'Waiting' : player.id === match.hostId ? 'Host' : 'Challenger'} />)}</div>
-        <div className="external-actions"><CopyButton value={`${window.location.origin}${roomPath(match.id)}`}>Copy match room link</CopyButton><small>Only the two matched players can open this room.</small></div>
+        <div className="external-actions"><CopyButton value={`${window.location.origin}${roomPath(match)}`}>Copy match room link</CopyButton><small>Only the two matched players can open this room.</small></div>
         {match.state === 'ready' && <><p>{accepted ? 'Accepted. Waiting for your opponent.' : 'Both players must accept to open the match.'}</p>
             <div className="external-actions"><button className="btn btn-ghost" disabled={busy} onClick={() => act(`/matches/${match.id}/ready`, 'POST', { accept: false })}>Decline</button>
                 <button className="btn btn-primary" disabled={accepted || busy || !seconds(match.deadline, now)} onClick={() => act(`/matches/${match.id}/ready`, 'POST', { accept: true })}>Accept match</button></div></>}
@@ -91,8 +94,8 @@ function Room({ match, self, now, busy, act }) {
                     <CopyButton key={opponent.playerId} value={opponent.playerId}>Copy opponent ID</CopyButton>
                 </div>
             </> : opponent && <p>This older room has no saved Player ID. If you aren’t friends yet, use the in-game friend invite.</p>}
-                <p>{host ? 'Then open Social in Clash Royale and invite your opponent to a Triple Draft Friendly Battle.' : 'Then accept your opponent’s Triple Draft Friendly Battle in Clash Royale.'}</p>
-                <p className="external-tip">Play exactly one native Triple Draft battle before {time(match.battleUntil)}. The room link brings you back here; it does not launch the battle in Clash Royale.</p></>)}
+                <p>{host ? `Then invite your opponent to a ${format} Friendly Battle from Social in Clash Royale.` : `Then accept your opponent’s ${format} Friendly Battle in Clash Royale.`}</p>
+                <p className="external-tip">Play exactly one {format} battle before {time(match.battleUntil)}. The room link brings you back here; it does not launch the battle in Clash Royale.</p></>)}
     </section>;
 }
 
@@ -100,9 +103,43 @@ function MatchResult({ match, self }) {
     const opponent = match.players.find(player => player.id !== self);
     const score = match.result?.scores;
     return <li className="external-result">
-        <span><strong>{match.result ? match.result.winnerId == null ? 'Draw' : match.result.winnerId === self ? 'Victory' : 'Defeat' : labels[match.state]}</strong><small>vs {opponent?.name || 'Unknown'} · Triple Draft</small></span>
-        <span>{score ? `${score[self]}–${score[opponent?.id]}` : null}<small><Link to={roomPath(match.id)}>{new Date(match.createdAt).toLocaleDateString()} · Details</Link></small></span>
+        <span><strong>{match.result ? match.result.winnerId == null ? 'Draw' : match.result.winnerId === self ? 'Victory' : 'Defeat' : labels[match.state]}</strong><small>vs {opponent?.name || 'Unknown'} · {modeTitle(match.mode)}</small></span>
+        <span>{score ? `${score[self]}–${score[opponent?.id]}` : null}<small><Link to={roomPath(match)}>{new Date(match.createdAt).toLocaleDateString()} · Details</Link></small></span>
     </li>;
+}
+
+function ClassicSoloCheck({ call, linked }) {
+    const [baseline, setBaseline] = useState(null);
+    const [sample, setSample] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    async function read(start) {
+        setBusy(true); setError('');
+        try {
+            const rows = await call('/admin/own-battles');
+            if (start) {
+                setBaseline(new Set(rows.map(row => row.battleTime)));
+                setSample(null);
+            } else {
+                setSample(rows.filter(row => row.sizes?.[0] === 1 && row.sizes?.[1] === 1 && !baseline.has(row.battleTime)));
+            }
+        } catch (error) { setError(error.message); }
+        finally { setBusy(false); }
+    }
+    return <details className="clash-play-section external-review">
+        <summary>Solo test · Admin only</summary>
+        <p>Check that Arenifi can read a new 1v1 from your own battle log without using the Arenifi queue. This does not verify a Friendly Battle or award a result.</p>
+        {!linked && <p>Connect your Clash profile before starting the solo test.</p>}
+        {baseline && <p>Now play a 1v1 using the normal Battle button in Clash Royale. When it ends, come back and check the log.</p>}
+        <div className="external-actions">
+            <button type="button" className="btn btn-ghost" disabled={busy || !linked} onClick={() => read(true)}>{baseline ? 'Start over' : 'Start solo test'}</button>
+            {baseline && <button type="button" className="btn btn-primary" disabled={busy || !linked} onClick={() => read(false)}>Check battle log</button>}
+        </div>
+        {error && <p className="external-error" role="alert">{error}</p>}
+        {sample && (sample.length
+            ? <><p role="status">Found {sample.length} new 1v1 log {sample.length === 1 ? 'entry' : 'entries'}.</p><pre>{JSON.stringify(sample, null, 2)}</pre></>
+            : <p role="status">No new 1v1 in the log yet. Check again after your battle appears in Clash Royale.</p>)}
+    </details>;
 }
 
 function AdminReview({ call }) {
@@ -133,7 +170,7 @@ function AdminReview({ call }) {
     </details>;
 }
 
-function TesterAccess({ call }) {
+function TesterAccess({ call, mode }) {
     const [name, setName] = useState(''), [error, setError] = useState(''), [message, setMessage] = useState('');
     const [approved, setApproved] = useState(null), [busy, setBusy] = useState(false);
     async function update(values) {
@@ -157,15 +194,17 @@ function TesterAccess({ call }) {
         {error && <p className="external-error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
         {approved && <ul className="external-history">{approved.map(row => <li className="external-result" key={row._id}><strong>{row.username}</strong>
             <button className="btn btn-ghost" onClick={() => update({ userId: row._id, active: false })} disabled={busy}>Revoke</button></li>)}</ul>}
-        <CopyButton value={`${window.location.origin}${clashPregamePath()}`}>Copy tester lobby link</CopyButton>
+        <CopyButton value={`${window.location.origin}${clashPregamePath({ mode })}`}>Copy tester lobby link</CopyButton>
     </section>;
 }
 
-export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, accountSlot, adminSlot }) {
+export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, renderEntryFee, accountSlot, adminSlot }) {
     const { token } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
-    const lobbyPath = clashPregamePath({ pathname: location.pathname, search: location.search });
+    const classic = mode === CLASH_CLASSIC_MODE;
+    const format = getClashCatalogEntry(mode).subtitle;
+    const lobbyPath = clashPregamePath({ pathname: location.pathname, search: location.search, mode });
     const [data, setData] = useState(null), [closed, setClosed] = useState(false), [error, setError] = useState(''), [linking, setLinking] = useState(false);
     const [busy, setBusy] = useState(false), [now, setNow] = useState(Date.now());
     const [freeDemo, setFreeDemo] = useState(true);
@@ -183,15 +222,18 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
         const id = ++sequence.current;
         reading.current = id;
         try {
-            const next = await call(roomId ? `/state?room=${encodeURIComponent(roomId)}` : '/state');
+            const params = new URLSearchParams();
+            if (roomId) params.set('room', roomId);
+            if (classic) params.set('mode', 'classic-1v1');
+            const next = await call(params.size ? `/state?${params}` : '/state');
             if (sequence.current === id) {
                 const serverTime = +new Date(next.serverNow);
                 if (next.serverNow && Number.isFinite(serverTime)) clockOffset.current = serverTime - Date.now();
                 setNow(Date.now() + clockOffset.current);
                 tracking.current = !!next.queue || activeMatch(next.match);
                 setData(next); setError('');
-                if (!roomId && activeMatch(next.match)) navigate(clashPregamePath({
-                    pathname: location.pathname, search: location.search, roomId: next.match.id,
+                if (activeMatch(next.match) && (!roomId || catalogMode(next.match.mode) !== mode)) navigate(clashPregamePath({
+                    pathname: location.pathname, search: location.search, roomId: next.match.id, mode: catalogMode(next.match.mode),
                 }), { replace: true });
             }
         } catch (error) {
@@ -213,7 +255,7 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
         document.addEventListener('visibilitychange', poll);
         const timer = setInterval(() => { if (tracking.current) setNow(Date.now() + clockOffset.current); }, 1000);
         return () => { sequence.current++; clearInterval(polling); clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
-    }, [token, roomId]);
+    }, [token, roomId, mode]);
     async function act(path, method, body) {
         if (mutation.current) return;
         mutation.current = true;
@@ -236,13 +278,13 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
     const setup = !data.canQueue && (data.paused ? 'New matches are paused. Existing battles can still be verified.'
         : !data.admin ? 'Matchmaking is not available yet. Check back when the test is open.'
             : !data.configured ? 'Setup required: add a Clash Royale Developer API key to the backend.'
-                : 'Setup required: confirm a native Triple Draft Friendly Battle in the official logs.');
+                : `Setup required: confirm a ${format} Friendly Battle in the official logs.`);
     const inMatch = activeMatch(data.match);
     const canPlay = freeDemo && !busy && !!profile?.playerId && data.canQueue && !inMatch && !data.queue;
     return <>
         <section className={playCardClass} aria-label="Clash Royale matchmaking">
             {!roomId && <>
-                <header className="clash-play-header"><div><span className="label">Clash Royale</span><h2>Triple Draft</h2></div></header>
+                <header className="clash-play-header"><div><span className="label">Clash Royale</span><h2>{format}</h2></div></header>
                 <PregameStakePicker
                     demo={{ checked: freeDemo, disabled: busy || !!data.queue || inMatch, onChange: setFreeDemo }}
                     tiers={clashStakes.map(stake => <button key={stake} type="button" className="lobby-tier-btn"
@@ -250,22 +292,23 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
                     <p id="clash-stake-note" className="lobby-stake-note">Paid entry is not available. Free Demo only.</p>
                 </PregameStakePicker>
                 {!inMatch && !data.queue && <PregamePlayButton variant={canPlay ? 'ready' : 'disabled'}
-                    disabled={!canPlay} onClick={() => act('/queue', 'POST', { entry: 'free' })}>
+                    disabled={!canPlay} onClick={() => act('/queue', 'POST', classic ? { entry: 'free', mode: 'classic-1v1' } : { entry: 'free' })}>
                     {freeDemo ? 'Play Demo' : 'Select Free Demo'}
                 </PregamePlayButton>}
                 {data.queue && <div className="external-search"><span className="external-search-dot" aria-hidden="true" />
-                    <span role="status">Searching · {minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}</span>
+                    <span role="status">Searching {modeTitle(data.queue.mode)} · {minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}</span>
                     <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('/queue', 'DELETE')}>Cancel</button>
                 </div>}
                 {!profile && <p className="clash-play-caption">Connect your Clash account to play.</p>}
                 {profile && !profile.playerId && <p className="clash-play-caption">Add your Supercell Player ID to play.</p>}
                 {setup && <p className="external-tip">{setup}</p>}
+                {classic && data.admin && !data.queue && !inMatch && <ClassicSoloCheck call={call} linked={!!profile} />}
                 <details className="hiw-wrap clash-game-details">
                     <summary className="hiw-toggle">Game details <span aria-hidden="true">⌄</span></summary>
                     <div className="hiw-dropdown hiw-dropdown--open"><div className="hiw-content">
                         <div className="stat-row"><span>Format</span><span>Friendly 1v1</span></div>
                         <div className="stat-row"><span>Entry fee</span><span>Free</span></div>
-                        <p>Find an opponent here, then play Triple Draft in the official Clash Royale app.</p>
+                        <p>Find an opponent here, then play {format} in the official Clash Royale app.</p>
                     </div></div>
                 </details>
             </>}
@@ -292,7 +335,7 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
             </section>, accountSlot)}
         {adminSlot && data.admin && !roomId && createPortal(
             <details className={`${extraCardClass} external-review`}>
-                <summary>Test administration</summary><TesterAccess call={call} /><AdminReview call={call} />
+                <summary>Test administration</summary><TesterAccess call={call} mode={mode} /><AdminReview call={call} />
             </details>, adminSlot)}
     </>;
 }

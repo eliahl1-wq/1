@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import GamemodePreview from './GamemodePreview';
 import GamemodeBadge from './GamemodeBadge';
-import { CLASH_MODE, getGamemodePlayingCount, getModeShelves } from '../constants/modeCatalog';
+import { getGamemodePlayingCount, getModeShelves, isClashMode } from '../constants/modeCatalog';
 import '../styles/modeCatalog.css';
 
 export function ModeChevron({ up = false }) {
@@ -17,7 +17,7 @@ export function ClashArtwork() {
 }
 
 export function ModeArtwork({ mode }) {
-    return mode === CLASH_MODE
+    return isClashMode(mode)
         ? <ClashArtwork />
         : <GamemodePreview mode={mode} className="mode-discovery-art" fit />;
 }
@@ -55,7 +55,7 @@ function ModeShelf({ shelf, selectedMode, players, onSelect }) {
         <div ref={rail} className="discovery-rail" onScroll={updateArrows}>
             {shelf.modes.map(mode => {
                 const selected = mode.id === selectedMode;
-                const external = mode.id === CLASH_MODE;
+                const external = isClashMode(mode.id);
                 return <button key={mode.id} type="button" className={`discovery-tile discovery-tile--${mode.tab}${selected ? ' is-selected' : ''}`}
                     aria-pressed={selected} aria-label={mode.subtitle ? `${mode.title} ${mode.subtitle}` : mode.title}
                     onClick={() => onSelect(mode.id)}>

@@ -15,7 +15,7 @@ try {
     for (const kind of ['ordinary', 'denied', 'outsider', 'tester', 'admin']) {
         const page = await browser.newPage({ viewport: kind === 'tester' ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
         const errors = [], externalCalls = [];
-        let linked = false, phase = null;
+        let linked = false, phase = null, classicReads = 0, soloReads = 0;
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(() => localStorage.setItem('token', 'ui-fixture-token'));
         await page.route('**/*', route => {
@@ -38,7 +38,10 @@ try {
                 if (path.endsWith('/ready')) { phase = 'battle'; return route.fulfill({ json: {} }); }
                 if (path === '/admin/access') return route.fulfill({ json: req.method() === 'POST' ? { username: 'Opponent', active: true } : [{ _id: 'tester', username: 'Opponent' }] });
                 if (path === '/admin') return route.fulfill({ json: { matches: [], queued: [], links: [], audit: [], paused: false, provider: { status: 'ok' } } });
-                return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' ? { ...profile, playerId: ownPlayerId } : null, canQueue: true, matchmaking: kind === 'tester',
+                if (path === '/admin/own-battles') return route.fulfill({ json: soloReads++ ? [{ battleTime: '20261201T130000.000Z', type: 'ladder', modeId: 5, modeName: 'FixtureOnly', sizes: [1, 1] }] : [] });
+                const classic = url.searchParams.get('mode') === 'classic-1v1';
+                if (classic) classicReads++;
+                return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' ? { ...profile, playerId: ownPlayerId } : null, canQueue: !classic, matchmaking: kind === 'tester',
                     configured: true, history: [], stats, match: phase ? { id: roomId, state: phase, ready: [],
                         players: [{ id: 'fixture', ...profile, playerId: ownPlayerId }, { id: 'other', ...profile, tag: '#Q2L', name: 'Other Player', playerId: opponentPlayerId }], hostId: 'fixture',
                         deadline: new Date(Date.now() + 45_000).toISOString(), battleUntil: new Date(Date.now() + 45_000).toISOString() } : null } });
@@ -160,6 +163,16 @@ try {
             await page.getByText('Internal operations', { exact: true }).click();
             await page.getByRole('button', { name: 'Load review' }).click();
             await page.getByRole('button', { name: 'Pause matchmaking' }).waitFor();
+            await page.getByRole('button', { name: 'Gamemodes', exact: true }).click();
+            await page.getByRole('dialog').getByRole('button', { name: 'Clash Royale Classic 1v1', exact: true }).click();
+            await page.waitForURL(`${lobbyUrl}?mode=clash-royale-classic`);
+            await clash.getByRole('heading', { name: 'Classic 1v1', exact: true }).waitFor();
+            assert.ok(classicReads > 0);
+            assert.ok(await play.isDisabled());
+            await clash.getByText('Solo test · Admin only', { exact: true }).click();
+            await clash.getByRole('button', { name: 'Start solo test' }).click();
+            await clash.getByRole('button', { name: 'Check battle log' }).click();
+            await clash.getByText('Found 1 new 1v1 log entry.', { exact: true }).waitFor();
         }
         assert.deepEqual(errors, []);
         await page.close();

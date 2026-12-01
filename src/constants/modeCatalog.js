@@ -1,9 +1,11 @@
 import { getVisibleGamemodes } from './gamemodes.js';
 
 export const CLASH_MODE = 'clash-royale';
-export function clashPregamePath({ pathname = '/pre-game', search = '', roomId } = {}) {
+export const CLASH_CLASSIC_MODE = 'clash-royale-classic';
+export const isClashMode = mode => mode === CLASH_MODE || mode === CLASH_CLASSIC_MODE;
+export function clashPregamePath({ pathname = '/pre-game', search = '', roomId, mode = CLASH_MODE } = {}) {
     const params = new URLSearchParams(search);
-    params.set('mode', CLASH_MODE);
+    params.set('mode', mode);
     if (roomId) params.set('room', roomId);
     else params.delete('room');
     return `${pathname}?${params.toString()}`;
@@ -11,7 +13,8 @@ export function clashPregamePath({ pathname = '/pre-game', search = '', roomId }
 
 export function readClashPregame(search = '') {
     const params = new URLSearchParams(search);
-    return params.get('mode') === CLASH_MODE ? { roomId: params.get('room') } : null;
+    const mode = params.get('mode');
+    return isClashMode(mode) ? { mode, roomId: params.get('room') } : null;
 }
 
 export function clearClashPregame(search = '') {
@@ -27,6 +30,12 @@ export const clashCatalogEntry = {
     desc: 'Find a rival on Arenifi, then play a friendly 1v1 in the official app.',
     tags: 'draft cards supercell friendly battle private free play',
 };
+export const clashClassicCatalogEntry = {
+    id: CLASH_CLASSIC_MODE, tab: 'external', title: 'Clash Royale', subtitle: 'Classic 1v1',
+    desc: 'Play a standard Friendly Battle using your own deck.',
+    tags: 'classic standard friendly own deck private free play',
+};
+export const getClashCatalogEntry = mode => mode === CLASH_CLASSIC_MODE ? clashClassicCatalogEntry : clashCatalogEntry;
 
 const shelves = [
     ['slither', 'Slither', 'Snake arenas'],
@@ -46,7 +55,7 @@ export function getGamemodePlayingCount(counts, id) {
 
 export function getModeShelves({ brAvailable, externalAccess, query = '' } = {}) {
     let modes = getVisibleGamemodes(brAvailable);
-    if (externalAccess === true) modes.push(clashCatalogEntry);
+    if (externalAccess === true) modes.push(clashCatalogEntry, clashClassicCatalogEntry);
     const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     if (terms.length) {
         const matches = fields => {

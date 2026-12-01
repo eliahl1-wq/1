@@ -1,12 +1,12 @@
 import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import ModeCatalog, { ModeArtwork, ModeChevron } from './ModeCatalog';
 import { getGamemodeConfig } from '../constants/gamemodes';
-import { CLASH_MODE, clashCatalogEntry } from '../constants/modeCatalog';
+import { getClashCatalogEntry, isClashMode } from '../constants/modeCatalog';
 import useModeDrawerGesture from '../hooks/useModeDrawerGesture';
 
 export function LobbyModeCard({ mode, playing, entryFeeLabel, cardRef, onBrowse }) {
-    const isClash = mode === CLASH_MODE;
-    const config = isClash ? clashCatalogEntry : getGamemodeConfig(mode);
+    const isClash = isClashMode(mode);
+    const config = isClash ? getClashCatalogEntry(mode) : getGamemodeConfig(mode);
     return <section className={`lobby-mode-brief${config ? ' lobby-mode-brief--filled' : ''}${isClash ? ' lobby-mode-brief--clash' : ''}`} ref={cardRef} aria-label="Selected game">
         {config && <div className="lobby-mode-brief__art">{isClash
             ? <div className="clash-artwork clash-lobby-artwork"><img src="/clash-royale-lobby.png" alt="" draggable={false} /></div>
@@ -14,7 +14,7 @@ export function LobbyModeCard({ mode, playing, entryFeeLabel, cardRef, onBrowse 
         <div className="lobby-mode-brief__body">
             <span className="discovery-eyebrow">{config ? 'Selected game' : 'Game selection'}</span>
             <h2>{config?.title || 'Find your arena'}</h2>
-            <p>{isClash ? 'Triple Draft. Match here, then play in the official app.' : config?.desc || 'Browse the library to choose a game and see its entry options.'}</p>
+            <p>{isClash ? `${config.subtitle}. Match here, then play in the official app.` : config?.desc || 'Browse the library to choose a game and see its entry options.'}</p>
             {config && <dl className="lobby-mode-brief__details">
                 {isClash ? <div><dt>Format</dt><dd>Friendly 1v1</dd></div>
                     : <div><dt>Playing</dt><dd><i aria-hidden="true" />{playing}</dd></div>}
