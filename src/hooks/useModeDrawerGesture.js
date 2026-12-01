@@ -6,7 +6,7 @@ export default function useModeDrawerGesture({ scopeRef, enabled, controller }) 
     latest.current = { enabled, controller };
     useEffect(() => {
         let touch = null;
-        function consume(target, delta) {
+        function consume(target, delta, immediate = false) {
             const { enabled, controller } = latest.current;
             if (!enabled || !(target instanceof Element) || !scopeRef.current?.contains(target)
                 || target.closest('input,textarea,select,[contenteditable="true"],.rewards-widget-wrapper')) return false;
@@ -19,7 +19,7 @@ export default function useModeDrawerGesture({ scopeRef, enabled, controller }) 
                 const page = document.scrollingElement;
                 if (!target.closest('.lobby-discovery-trigger') && page.scrollHeight - page.clientHeight - page.scrollTop > 2) return false;
             }
-            controller.move(delta);
+            controller.move(delta, immediate);
             return true;
         }
         const wheel = event => {
@@ -37,7 +37,7 @@ export default function useModeDrawerGesture({ scopeRef, enabled, controller }) 
             const point = event.touches[0];
             const delta = touch.y - point.clientY;
             if (Math.abs(delta) <= Math.abs(touch.x - point.clientX)) return;
-            if (consume(touch.target, delta) && event.cancelable) event.preventDefault();
+            if (consume(touch.target, delta, true) && event.cancelable) event.preventDefault();
             touch.x = point.clientX;
             touch.y = point.clientY;
         };

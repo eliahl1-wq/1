@@ -1,4 +1,11 @@
 .mode-catalog-page { width: min(100%, 1450px); }
+/* Keep scrolling available without visible scrollbar handles. */
+html:has(.page-shell--pregame),body:has(.page-shell--pregame),
+.mode-catalog-page,.lobby-discovery-drawer__inside,.discovery-rail { scrollbar-width:none; }
+html:has(.page-shell--pregame)::-webkit-scrollbar,
+body:has(.page-shell--pregame)::-webkit-scrollbar,
+.mode-catalog-page::-webkit-scrollbar,.lobby-discovery-drawer__inside::-webkit-scrollbar,
+.discovery-rail::-webkit-scrollbar { display:none; }
 .mode-discovery { --library-ink:#faf9ff; --library-lilac:#bcaaff; --library-muted:#a5a1b3; min-width:0; color:var(--library-ink); }
 .discovery-masthead { position:relative; display:flex; align-items:end; justify-content:space-between; gap:24px; padding:34px clamp(20px,4vw,54px); overflow:hidden; isolation:isolate; border:1px solid #353044; border-radius:22px; background:radial-gradient(ellipse at 77% 20%,#31234a 0,transparent 60%),linear-gradient(110deg,#1b1726,#17151d 64%); }
 .discovery-masthead::before { content:""; pointer-events:none; position:absolute; inset:0; z-index:-1; opacity:.35; background:repeating-linear-gradient(128deg,transparent 0 55px,#9883e122 56px 57px,transparent 58px 85px); mask-image:linear-gradient(90deg,transparent 24%,#000); }

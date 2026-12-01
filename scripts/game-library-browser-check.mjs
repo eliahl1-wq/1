@@ -47,6 +47,7 @@ try {
         await page.waitForFunction(() => Number(document.querySelector('.lobby-discovery-drawer').dataset.progress) > 0);
         const partial = await sheet.getAttribute('data-progress');
         assert.ok(Number(partial) > 0 && Number(partial) < 1, 'one scroll must leave the sheet partially lifted');
+        if (!mobile) await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer').dataset.scrollSettled === 'true');
         const position = await firstCard.evaluate(el => el.getBoundingClientRect().top);
         await page.waitForTimeout(500);
         assert.equal(await firstCard.evaluate(el => el.getBoundingClientRect().top), position, 'the sheet must stop when scrolling stops');
@@ -78,6 +79,7 @@ try {
             await drawer.locator('.discovery-masthead h2').hover();
             await page.mouse.wheel(0, 180);
             await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer__inside').scrollTop > 0);
+            await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer').dataset.scrollSettled === 'true');
             await scroll.evaluate(el => { el.scrollTop = 200; });
             await page.mouse.wheel(0, -200);
             await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer__inside').scrollTop === 0);

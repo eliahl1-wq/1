@@ -44,6 +44,11 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
     const closeButton = useRef(null);
     const scrollport = useRef(null);
     const travel = useRef({ value: 0, max: 1, first: 0 });
+    const scrollMotion = useRef({ frame: 0, target: 0 });
+    const stopMotion = useCallback(() => {
+        cancelAnimationFrame(scrollMotion.current.frame);
+        scrollMotion.current.frame = 0;
+    }, []);
     const [active, setActive] = useState(false);
     const [query, setQuery] = useState('');
     const titleId = useId();
@@ -78,8 +83,8 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
     useLayoutEffect(() => {
         const el = dialog.current;
         el.show();
-        return () => el.close();
-    }, []);
+        return () => { stopMotion(); el.close(); };
+    }, [stopMotion]);
     useLayoutEffect(() => {
         const observer = new ResizeObserver(measurePeek);
         for (const el of [dialog.current, dockRef.current, ...dialog.current.querySelectorAll('.discovery-masthead,.discovery-shelves,.lobby-discovery-drawer__bar,.discovery-shelf__heading')]) {
@@ -89,20 +94,22 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
         return () => observer.disconnect();
     }, [dockRef, measurePeek]);
     const dismiss = useCallback((callback = onClose) => {
+        stopMotion();
         travel.current.value = 0;
         scrollport.current.scrollTop = 0;
         setQuery('');
         paint();
         onClose();
         if (callback !== onClose) callback();
-    }, [onClose, paint]);
+    }, [onClose, paint, stopMotion]);
     useLayoutEffect(() => {
         if (expanded) {
+            stopMotion();
             travel.current.value = travel.current.max;
             paint();
             closeButton.current?.focus({ preventScroll: true });
         }
-    }, [expanded, paint]);
+    }, [expanded, paint, stopMotion]);
     useLayoutEffect(() => {
         if (!active) return;
         const overflow = document.body.style.overflow;
@@ -123,21 +130,37 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
         return () => { document.body.style.overflow = overflow; document.removeEventListener('keydown', key); };
     }, [active, dismiss]);
     useModeDrawerGesture({ scopeRef, enabled: gestureEnabled, controller: {
-        active: () => travel.current.value > 0,
-        move: delta => {
+        active: () => travel.current.value > 0 || scrollMotion.current.frame > 0,
+        move: (delta, immediate) => {
             const position = travel.current;
             const port = scrollport.current;
-            if (delta > 0) {
-                const used = Math.min(delta, position.max - position.value);
-                position.value += used;
-                port.scrollTop += delta - used;
-            } else {
-                const used = Math.min(-delta, port.scrollTop);
-                port.scrollTop -= used;
-                position.value = Math.max(0, position.value + delta + used);
-            }
-            paint();
-            if (position.value === 0) { setQuery(''); onClose(); }
+            const motion = scrollMotion.current;
+            const current = position.value + port.scrollTop;
+            const target = Math.max(0, Math.min(position.max + port.scrollHeight - port.clientHeight,
+                (motion.frame ? motion.target : current) + delta));
+            stopMotion();
+            motion.target = target;
+            const apply = coordinate => {
+                position.value = Math.min(position.max, coordinate);
+                port.scrollTop = Math.max(0, coordinate - position.max);
+                paint();
+            };
+            const finish = () => {
+                motion.frame = 0;
+                dialog.current.dataset.scrollSettled = 'true';
+                apply(target);
+                if (!target) { setQuery(''); onClose(); }
+            };
+            if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
+            dialog.current.dataset.scrollSettled = 'false';
+            const start = performance.now();
+            const tick = now => {
+                const t = Math.min(1, (now - start) / 160);
+                if (t >= 1) { finish(); return; }
+                apply(current + (target - current) * (1 - (1 - t) ** 3));
+                motion.frame = requestAnimationFrame(tick);
+            };
+            motion.frame = requestAnimationFrame(tick);
         },
     } });
     return <>
