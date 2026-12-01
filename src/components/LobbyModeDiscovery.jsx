@@ -38,103 +38,126 @@ export function LobbyModeHandle({ onOpen, expanded, guide }) {
     </div>;
 }
 
-export function LobbyModeDrawer({ expanded, dockRef, onClose, onSelect, ...catalogProps }) {
+export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, onClose, onSelect, ...catalogProps }) {
     const dialog = useRef(null);
+    const backdrop = useRef(null);
     const closeButton = useRef(null);
-    const closeTimer = useRef(0);
     const scrollport = useRef(null);
-    const [closing, setClosing] = useState(false);
-    const [lifted, setLifted] = useState(false);
+    const travel = useRef({ value: 0, max: 1, first: 0 });
+    const [active, setActive] = useState(false);
     const [query, setQuery] = useState('');
     const titleId = useId();
+    const paint = useCallback(() => {
+        const el = dialog.current;
+        if (!el) return;
+        const { value, max, first } = travel.current;
+        const ratio = Math.min(1, value / max);
+        el.style.transform = `translate3d(0,${Math.max(0, max - value)}px,0)`;
+        el.style.clipPath = `inset(${Math.max(0, first - value)}px 0 0 0)`;
+        el.style.opacity = String(.58 + ratio * .42);
+        el.dataset.progress = String(ratio);
+        el.dataset.active = value > 0 ? 'true' : 'false';
+        el.inert = value <= 0;
+        el.setAttribute('aria-hidden', String(value <= 0));
+        backdrop.current.style.opacity = String(ratio);
+        backdrop.current.style.pointerEvents = value > 0 ? 'auto' : 'none';
+        setActive(value > 0);
+    }, []);
     const measurePeek = useCallback(() => {
         const el = dialog.current;
         const card = el?.querySelector('.discovery-tile');
         const dock = dockRef.current;
-        if (!card || !dock || !el.open) return;
-        // The entire sheet is translated; the difference between the two boxes stays fixed.
-        const offset = card.getBoundingClientRect().top - el.getBoundingClientRect().top + scrollport.current.scrollTop;
-        el.style.setProperty('--mode-first-card-top', `${Math.floor(offset)}px`);
-        el.style.setProperty('--mode-dock-height', `${dock.offsetHeight}px`);
+        if (!el?.open || !card || !dock || query) return;
+        const first = card.getBoundingClientRect().top - el.getBoundingClientRect().top + scrollport.current.scrollTop;
+        const old = travel.current;
+        const max = Math.max(1, el.offsetHeight - dock.offsetHeight - 22 - first);
+        travel.current = { first, max, value: old.value >= old.max ? max : Math.min(old.value, max) };
         el.dataset.peekReady = 'true';
-    }, [dockRef]);
-
+        paint();
+    }, [dockRef, query, paint]);
     useLayoutEffect(() => {
         const el = dialog.current;
         el.show();
+        return () => el.close();
+    }, []);
+    useLayoutEffect(() => {
         const observer = new ResizeObserver(measurePeek);
-        for (const element of [el, dockRef.current, el.querySelector('.discovery-masthead'), el.querySelector('.discovery-shelves')]) {
-            if (element) observer.observe(element);
+        for (const el of [dialog.current, dockRef.current, ...dialog.current.querySelectorAll('.discovery-masthead,.discovery-shelves,.lobby-discovery-drawer__bar,.discovery-shelf__heading')]) {
+            if (el) observer.observe(el);
         }
         measurePeek();
-        return () => {
-            observer.disconnect();
-            clearTimeout(closeTimer.current);
-            el.close();
-        };
+        return () => observer.disconnect();
     }, [dockRef, measurePeek]);
-
+    const dismiss = useCallback((callback = onClose) => {
+        travel.current.value = 0;
+        scrollport.current.scrollTop = 0;
+        setQuery('');
+        paint();
+        onClose();
+        if (callback !== onClose) callback();
+    }, [onClose, paint]);
     useLayoutEffect(() => {
-        if (!expanded) {
-            setLifted(false);
-            return;
+        if (expanded) {
+            travel.current.value = travel.current.max;
+            paint();
+            closeButton.current?.focus({ preventScroll: true });
         }
-        const el = dialog.current;
-        const opener = document.activeElement;
-        el.close();
-        el.showModal();
+    }, [expanded, paint]);
+    useLayoutEffect(() => {
+        if (!active) return;
         const overflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
-        closeButton.current?.focus({ preventScroll: true });
-        // Establish the clipped position in the modal layer before asking CSS to lift it.
-        el.getBoundingClientRect();
-        const frame = requestAnimationFrame(() => setLifted(true));
-        return () => {
-            cancelAnimationFrame(frame);
-            el.close();
-            if (el.isConnected) el.show();
-            document.body.style.overflow = overflow;
-            if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+        const key = event => {
+            if (event.key === 'Escape') { event.preventDefault(); dismiss(); }
+            if (event.key === 'Tab') {
+                const controls = [...dialog.current.querySelectorAll('button:not(:disabled),input,a[href],summary')]
+                    .filter(el => el.getClientRects().length);
+                const index = controls.indexOf(document.activeElement);
+                if (index < 0 || !event.shiftKey && index === controls.length - 1 || event.shiftKey && index === 0) {
+                    event.preventDefault();
+                    controls[event.shiftKey ? controls.length - 1 : 0]?.focus({ preventScroll: true });
+                }
+            }
         };
-    }, [expanded]);
-
-    useLayoutEffect(() => {
-        if (!query) measurePeek();
-    }, [query, measurePeek]);
-
-    const dismiss = (callback = onClose) => {
-        if (closeTimer.current) return;
-        setQuery('');
-        scrollport.current.scrollTop = 0;
-        scrollport.current.querySelector('.discovery-rail')?.scrollTo({ left: 0, behavior: 'instant' });
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { callback(); return; }
-        setClosing(true);
-        closeTimer.current = window.setTimeout(() => {
-            closeTimer.current = 0;
-            callback();
-            setClosing(false);
-        }, 260);
-    };
-    useModeDrawerGesture(dialog, { enabled: expanded && !closing, scrollportRef: scrollport, onGesture: () => dismiss() });
-    return <dialog ref={dialog} className={`lobby-discovery-drawer${expanded && lifted && !closing ? ' is-expanded' : ''}${closing ? ' is-closing' : ''}`}
-        inert={!expanded} aria-hidden={!expanded} aria-labelledby={titleId}
-        onCancel={e => { e.preventDefault(); dismiss(); }}
-        onClick={e => { if (e.target === e.currentTarget) dismiss(); }}>
-        <div className="lobby-discovery-drawer__bar">
-            <span className="lobby-discovery-drawer__label">Game library</span>
-            <button ref={closeButton} type="button" className="discovery-icon-button" aria-label="Close game library" onClick={() => dismiss()}>
-                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-            </button>
-        </div>
-        <div ref={scrollport} className="lobby-discovery-drawer__inside">
-            <ModeCatalog {...catalogProps} inDrawer titleId={titleId} searchQuery={query} onSearchChange={setQuery}
-                onSelect={mode => dismiss(() => onSelect(mode))} />
-        </div>
-        <footer className="lobby-discovery-drawer__footer">
-            <button type="button" className="lobby-discovery-trigger lobby-discovery-return" onClick={() => dismiss()}>
-                <span className="lobby-discovery-arrow" aria-hidden="true"><ModeChevron up /></span>
-                Back to lobby
-            </button>
-        </footer>
-    </dialog>;
+        document.addEventListener('keydown', key);
+        return () => { document.body.style.overflow = overflow; document.removeEventListener('keydown', key); };
+    }, [active, dismiss]);
+    useModeDrawerGesture({ scopeRef, enabled: gestureEnabled, controller: {
+        active: () => travel.current.value > 0,
+        move: delta => {
+            const position = travel.current;
+            const port = scrollport.current;
+            if (delta > 0) {
+                const used = Math.min(delta, position.max - position.value);
+                position.value += used;
+                port.scrollTop += delta - used;
+            } else {
+                const used = Math.min(-delta, port.scrollTop);
+                port.scrollTop -= used;
+                position.value = Math.max(0, position.value + delta + used);
+            }
+            paint();
+            if (position.value === 0) { setQuery(''); onClose(); }
+        },
+    } });
+    return <>
+        <div ref={backdrop} className="lobby-discovery-backdrop" aria-hidden="true" onClick={() => dismiss()} />
+        <dialog ref={dialog} className="lobby-discovery-drawer" aria-labelledby={titleId} aria-hidden="true">
+            <div className="lobby-discovery-drawer__bar">
+                <span className="lobby-discovery-drawer__label">Game library</span>
+                <button ref={closeButton} type="button" className="discovery-icon-button" aria-label="Close game library" onClick={() => dismiss()}>
+                    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                </button>
+            </div>
+            <div ref={scrollport} className="lobby-discovery-drawer__inside">
+                <ModeCatalog {...catalogProps} inDrawer titleId={titleId} searchQuery={query} onSearchChange={setQuery}
+                    onSelect={mode => dismiss(() => onSelect(mode))} />
+            </div>
+            <footer className="lobby-discovery-drawer__footer">
+                <button type="button" className="lobby-discovery-trigger lobby-discovery-return" onClick={() => dismiss()}>
+                    <span className="lobby-discovery-arrow" aria-hidden="true"><ModeChevron up /></span>Back to lobby
+                </button>
+            </footer>
+        </dialog>
+    </>;
 }

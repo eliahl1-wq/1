@@ -27,19 +27,15 @@ try {
         const sheet = page.locator('.lobby-discovery-drawer[data-peek-ready="true"]');
         await sheet.waitFor({ state: 'attached' });
         const firstCard = await sheet.locator('.discovery-tile').first().elementHandle();
-        assert.ok(await firstCard.evaluate(el => {
+        await page.waitForFunction(() => {
+            const el = document.querySelector('.lobby-discovery-drawer .discovery-tile');
             const dockTop = document.querySelector('.pregame-bottom-dock').getBoundingClientRect().top;
             const cardTop = el.getBoundingClientRect().top;
             return dockTop - cardTop > 15 && dockTop - cardTop <= 24;
-        }));
+        });
         if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) {
             await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/lobby-peek-${mobile ? 'mobile' : 'desktop'}.png`, animations: 'disabled' });
         }
-        await sheet.evaluate(el => {
-            el.addEventListener('transitionrun', event => {
-                if (event.target === el && event.propertyName === 'transform') el.dataset.testSlide = 'true';
-            });
-        });
         if (mobile) {
             await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
             await swipe(page, 180, 400, -85);
@@ -48,9 +44,19 @@ try {
             await page.mouse.move(450, 365);
             await page.mouse.wheel(0, 140);
         }
+        await page.waitForFunction(() => Number(document.querySelector('.lobby-discovery-drawer').dataset.progress) > 0);
+        const partial = await sheet.getAttribute('data-progress');
+        assert.ok(Number(partial) > 0 && Number(partial) < 1, 'one scroll must leave the sheet partially lifted');
+        const position = await firstCard.evaluate(el => el.getBoundingClientRect().top);
+        await page.waitForTimeout(500);
+        assert.equal(await firstCard.evaluate(el => el.getBoundingClientRect().top), position, 'the sheet must stop when scrolling stops');
+        if (mobile) {
+            for (let i = 0; i < 6; i++) await swipe(page, 180, 465, -170);
+        } else await page.mouse.wheel(0, 1200);
+        await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer').dataset.progress === '1');
+        await sheet.locator('.lobby-discovery-drawer__inside').evaluate(el => { el.scrollTop = 0; });
         const drawer = page.getByRole('dialog', { name: 'Discover games.' });
         await drawer.waitFor();
-        await sheet.and(page.locator('[data-test-slide="true"]')).waitFor({ timeout: 5000 });
         assert.ok(await firstCard.evaluate(el => el === document.querySelector('.lobby-discovery-drawer .discovery-tile')));
         assert.equal(await drawer.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
         assert.deepEqual(await drawer.locator('.discovery-shelf h2').allTextContents(), ['Slither', 'Agar', 'Surviv']);
@@ -67,14 +73,16 @@ try {
             await masthead.hover();
             const box = await masthead.boundingBox();
             await swipe(page, box.x + 12, box.y + 12, 85);
+            for (let i = 0; i < 6; i++) await swipe(page, 180, 260, 170);
         } else {
             await drawer.locator('.discovery-masthead h2').hover();
             await page.mouse.wheel(0, 180);
             await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer__inside').scrollTop > 0);
-            await page.mouse.wheel(0, -400);
+            await scroll.evaluate(el => { el.scrollTop = 200; });
+            await page.mouse.wheel(0, -200);
             await page.waitForFunction(() => document.querySelector('.lobby-discovery-drawer__inside').scrollTop === 0);
             assert.ok(await drawer.isVisible());
-            await page.mouse.wheel(0, -140);
+            await page.mouse.wheel(0, -2000);
         }
         await drawer.waitFor({ state: 'hidden' });
         await trigger.click();

@@ -1,85 +1,58 @@
 import { useEffect, useRef } from 'react';
 
-function canScroll(element, direction) {
-    if (!element) return false;
-    return direction > 0
-        ? element.scrollHeight - element.clientHeight - element.scrollTop > 2
-        : element.scrollTop > 2;
-}
-
-function canScrollFrom(target, scope, direction) {
-    for (let element = target; element; element = element.parentElement) {
-        if (canScroll(element, direction) && /^(auto|scroll|overlay)$/.test(getComputedStyle(element).overflowY)) return true;
-        if (element === scope) break;
-    }
-    return false;
-}
-
-// Only consume scrolling at the edge; scrolling within the library stays native.
-export default function useModeDrawerGesture(scopeRef, { enabled, scrollportRef, onGesture }) {
-    const action = useRef(onGesture);
-    action.current = onGesture;
-
+// Sheet travel and content scrolling share one continuous coordinate.
+export default function useModeDrawerGesture({ scopeRef, enabled, controller }) {
+    const latest = useRef({ enabled, controller });
+    latest.current = { enabled, controller };
     useEffect(() => {
-        const scope = scopeRef.current;
-        if (!enabled || !scope) return;
-        const scrollport = scrollportRef?.current;
-        const direction = scrollport ? -1 : 1;
-        const eligible = target => target instanceof Element
-            && !target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .rewards-widget-wrapper');
-        const atEdge = target => !canScroll(scrollport, direction)
-            && !canScrollFrom(target, scope, direction)
-            && (scrollport || target.closest('.lobby-discovery-trigger') || !canScroll(document.scrollingElement, direction));
-        let edgeDistance = 0;
-        let lastWheel = 0;
         let touch = null;
-        let activated = false;
-        const trigger = () => {
-            if (activated) return;
-            activated = true;
-            action.current();
-        };
-        const onWheel = event => {
-            const { target, deltaMode, deltaX, deltaY } = event;
-            if (activated || event.defaultPrevented || event.ctrlKey || event.shiftKey || !eligible(target)
-                || Math.abs(deltaY) <= Math.abs(deltaX) || Math.sign(deltaY) !== direction || !atEdge(target)) {
-                edgeDistance = 0;
-                return;
+        function consume(target, delta) {
+            const { enabled, controller } = latest.current;
+            if (!enabled || !(target instanceof Element) || !scopeRef.current?.contains(target)
+                || target.closest('input,textarea,select,[contenteditable="true"],.rewards-widget-wrapper')) return false;
+            if (!controller.active()) {
+                if (delta <= 0) return false;
+                for (let el = target; el && el !== scopeRef.current; el = el.parentElement) {
+                    if (/auto|scroll/.test(getComputedStyle(el).overflowY)
+                        && el.scrollHeight - el.clientHeight - el.scrollTop > 2) return false;
+                }
+                const page = document.scrollingElement;
+                if (!target.closest('.lobby-discovery-trigger') && page.scrollHeight - page.clientHeight - page.scrollTop > 2) return false;
             }
-            const pixels = deltaY * (deltaMode === 1 ? 16 : deltaMode === 2 ? (scrollport?.clientHeight || innerHeight) : 1);
-            const now = performance.now();
-            if (now - lastWheel > 180) edgeDistance = 0;
-            lastWheel = now;
-            edgeDistance += Math.abs(pixels);
-            if (edgeDistance < 48) return;
-            if (event.cancelable) event.preventDefault();
-            trigger();
+            controller.move(delta);
+            return true;
+        }
+        const wheel = event => {
+            if (event.ctrlKey || event.shiftKey || event.defaultPrevented || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+            const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1);
+            if (consume(event.target, delta) && event.cancelable) event.preventDefault();
         };
-        const onTouchStart = event => {
-            touch = null;
-            if (activated || event.touches.length !== 1 || !eligible(event.target) || !atEdge(event.target)) return;
-            const { identifier, clientX, clientY } = event.touches[0];
-            touch = { identifier, x: clientX, y: clientY };
+        const start = event => {
+            touch = event.touches.length === 1 ? {
+                x: event.touches[0].clientX, y: event.touches[0].clientY, target: event.target,
+            } : null;
         };
-        const onTouchEnd = event => {
-            if (!touch) return;
-            const point = Array.from(event.changedTouches).find(item => item.identifier === touch.identifier);
-            const dx = point ? point.clientX - touch.x : 0;
-            const dy = point ? point.clientY - touch.y : 0;
-            touch = null;
-            if (dy * -direction >= 56 && Math.abs(dy) > Math.abs(dx) * 1.25) trigger();
+        const move = event => {
+            if (!touch || event.touches.length !== 1) return;
+            const point = event.touches[0];
+            const delta = touch.y - point.clientY;
+            if (Math.abs(delta) <= Math.abs(touch.x - point.clientX)) return;
+            if (consume(touch.target, delta) && event.cancelable) event.preventDefault();
+            touch.x = point.clientX;
+            touch.y = point.clientY;
         };
-        const onTouchCancel = () => { touch = null; };
-
-        scope.addEventListener('wheel', onWheel, { passive: false });
-        scope.addEventListener('touchstart', onTouchStart, { passive: true });
-        scope.addEventListener('touchend', onTouchEnd, { passive: true });
-        scope.addEventListener('touchcancel', onTouchCancel);
+        const end = () => { touch = null; };
+        document.addEventListener('wheel', wheel, { passive: false });
+        document.addEventListener('touchstart', start, { passive: true });
+        document.addEventListener('touchmove', move, { passive: false });
+        document.addEventListener('touchend', end);
+        document.addEventListener('touchcancel', end);
         return () => {
-            scope.removeEventListener('wheel', onWheel);
-            scope.removeEventListener('touchstart', onTouchStart);
-            scope.removeEventListener('touchend', onTouchEnd);
-            scope.removeEventListener('touchcancel', onTouchCancel);
+            document.removeEventListener('wheel', wheel);
+            document.removeEventListener('touchstart', start);
+            document.removeEventListener('touchmove', move);
+            document.removeEventListener('touchend', end);
+            document.removeEventListener('touchcancel', end);
         };
-    }, [enabled, scopeRef, scrollportRef]);
+    }, [scopeRef]);
 }

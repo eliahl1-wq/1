@@ -35,7 +35,7 @@ function Player({ profile, status }) {
 }
 
 function LinkAccountForm({ call, onLinked, disabled }) {
-    const [tag, setTag] = useState(''), [profile, setProfile] = useState(null), [token, setToken] = useState('');
+    const [tag, setTag] = useState(''), [profile, setProfile] = useState(null);
     const [busy, setBusy] = useState(false), [error, setError] = useState('');
     async function submit(event) {
         event.preventDefault();
@@ -44,22 +44,21 @@ function LinkAccountForm({ call, onLinked, disabled }) {
         try {
             if (!profile) setProfile(await call('/profile', 'POST', { tag }));
             else {
-                await call('/link', 'POST', { tag: profile.tag, token });
-                setToken(''); setProfile(null); setTag('');
+                await call('/link', 'POST', { tag: profile.tag });
+                setProfile(null); setTag('');
                 await onLinked();
             }
-        } catch (err) { setError(err.message); setToken(''); }
+        } catch (err) { setError(err.message); }
         finally { setBusy(false); }
     }
     return <form className="clash-link-form" onSubmit={submit}>
             {!profile ? <label>Clash Royale player tag<input className="input" required value={tag} maxLength={16}
                 onChange={e => setTag(e.target.value)} placeholder="#PLAYER" autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={disabled || busy} /></label>
-                : <><Player profile={profile} /><p>In Clash Royale, go to Settings and copy your API token. Never enter your Supercell ID password or recovery code.</p>
-                    <label>In-game API token<input type="password" className="input" required value={token} maxLength={64} onChange={e => setToken(e.target.value)} autoComplete="off" disabled={disabled || busy} /></label></>}
+                : <><Player profile={profile} /><p>Confirm this player tag for the private Free Demo. Account ownership is not verified.</p></>}
             {error && <p className="external-error" role="alert">{error}</p>}
             <div className="external-actions">
-                {profile && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setProfile(null); setToken(''); setError(''); }}>Change tag</button>}
-                <button type="submit" className="btn btn-primary" disabled={disabled || busy || !(profile ? token.trim() : tag.trim())}>{busy ? 'Checking…' : profile ? 'Verify & connect' : 'Look up profile'}</button>
+                {profile && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setProfile(null); setError(''); }}>Change tag</button>}
+                <button type="submit" className="btn btn-primary" disabled={disabled || busy || (!profile && !tag.trim())}>{busy ? 'Checking…' : profile ? 'Connect account' : 'Look up profile'}</button>
             </div>
         </form>;
 }
@@ -167,7 +166,7 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
             headers: { Authorization: `Bearer ${token}`, ...(body != null ? { 'Content-Type': 'application/json' } : {}) },
             ...(body != null ? { body: JSON.stringify(body) } : {}) });
         const info = await response.json().catch(() => null);
-        if (!response.ok) throw Object.assign(new Error(`${info?.message || 'Private matchmaking is unavailable.'}${info?.code?.startsWith('PROVIDER_') || info?.code?.startsWith('VERIFY_TOKEN_') ? ` (${info.code})` : ''}`), { status: response.status });
+        if (!response.ok) throw Object.assign(new Error(`${info?.message || 'Private matchmaking is unavailable.'}${info?.code?.startsWith('PROVIDER_') ? ` (${info.code})` : ''}`), { status: response.status });
         return info;
     }
     async function refresh() {
@@ -223,15 +222,13 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
         {roomId && <Link className="btn btn-ghost" to={lobbyPath}>Back to matchmaking</Link>}
     </section>;
     const profile = data.profile;
-    const verifyExpired = profile && now - +new Date(profile.verifiedAt) > 30 * 86_400_000;
-    const linkDisabled = busy || !!data.queue || activeMatch(data.match) || !data.configured || !data.tokenVerification;
+    const linkDisabled = busy || !!data.queue || activeMatch(data.match) || !data.configured;
     const setup = !data.canQueue && (data.paused ? 'New matches are paused. Existing battles can still be verified.'
         : !data.admin ? 'Matchmaking is not available yet. Check back when the test is open.'
             : !data.configured ? 'Setup required: add a Clash Royale Developer API key to the backend.'
-                : !data.tokenVerification ? 'Setup required: enable authorized in-game API token verification.'
-                    : 'Setup required: confirm a native Triple Draft Friendly Battle in the official logs.');
+                : 'Setup required: confirm a native Triple Draft Friendly Battle in the official logs.');
     const inMatch = activeMatch(data.match);
-    const canPlay = freeDemo && !busy && !!profile && !verifyExpired && data.canQueue && !inMatch && !data.queue;
+    const canPlay = freeDemo && !busy && !!profile && data.canQueue && !inMatch && !data.queue;
     return <>
         <section className={playCardClass} aria-label="Clash Royale matchmaking">
             {!roomId && <>
@@ -270,11 +267,11 @@ export default function ClashPlayContent({ roomId, onLeave, renderEntryFee, acco
         {accountSlot && createPortal(
             <section className={extraCardClass} aria-label="Clash Royale account">
                 <h2>{profile ? 'Your account' : 'Connect Clash Royale'}</h2>
-                {profile && <Player profile={profile} status={verifyExpired ? 'Reverify' : 'Verified'} />}
+                {profile && <Player profile={profile} status="Linked" />}
                 {!profile && <p>Connect your player tag to queue for a friendly 1v1.</p>}
                 {(!profile || linking) && <LinkAccountForm call={call} disabled={linkDisabled} onLinked={async () => { setLinking(false); await refresh(); }} />}
                 {profile && !linking && <div className="external-actions">
-                    <button type="button" className="btn btn-ghost" disabled={linkDisabled} onClick={() => setLinking(true)}>Reverify</button>
+                    <button type="button" className="btn btn-ghost" disabled={linkDisabled} onClick={() => setLinking(true)}>Refresh profile</button>
                     <button type="button" className="btn btn-ghost" disabled={busy || !!data.queue || activeMatch(data.match)} onClick={() => act('/unlink', 'POST')}>Disconnect</button>
                 </div>}
                 {profile && linking && <button type="button" className="btn btn-ghost clash-link-cancel" onClick={() => setLinking(false)}>Cancel linking</button>}

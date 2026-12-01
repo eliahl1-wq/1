@@ -14,7 +14,6 @@ import TournamentPrizeNote from '../components/TournamentPrizeNote';
 import AppFooter from '../components/AppFooter';
 import GuestWelcomeBanner from '../components/GuestWelcomeBanner';
 import { LobbyModeCard, LobbyModeDrawer, LobbyModeHandle } from '../components/LobbyModeDiscovery';
-import useModeDrawerGesture from '../hooks/useModeDrawerGesture';
 import PregamePlayButton from '../components/PregamePlayButton';
 import PregameStakePicker from '../components/PregameStakePicker';
 import { CLASH_MODE, clearClashPregame, getGamemodePlayingCount, readClashPregame } from '../constants/modeCatalog';
@@ -1224,10 +1223,6 @@ export default function PreGame() {
     const panelOpen = isWalletExpanded || isWithdrawExpanded;
     const gestureScopeRef = useRef(null);
     const modeDockRef = useRef(null);
-    useModeDrawerGesture(gestureScopeRef, {
-        enabled: !modeDrawerOpen && !isMatchmaking && !panelOpen && !showBugReport && !showCustomizer,
-        onGesture: openModeDrawer,
-    });
 
     // ── Render ─────────────────────────────────────────
     return (
@@ -2219,7 +2214,9 @@ export default function PreGame() {
                 </div>
             )}
 
-            <LobbyModeDrawer expanded={modeDrawerOpen} dockRef={modeDockRef} onClose={() => setModeDrawerOpen(false)} onSelect={chooseLobbyMode}
+            <LobbyModeDrawer expanded={modeDrawerOpen} dockRef={modeDockRef} scopeRef={gestureScopeRef}
+                gestureEnabled={!isMatchmaking && !panelOpen && !showBugReport && !showCustomizer}
+                onClose={() => setModeDrawerOpen(false)} onSelect={chooseLobbyMode}
                 selectedMode={clashLobby ? CLASH_MODE : selectedMode} players={displayedPlayersByGamemode}
                 brAvailable={brAvailable} externalAccess={hasClashAccess || (!!tournamentId && user?.externalGamesAccess === true)} />
 

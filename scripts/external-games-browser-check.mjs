@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const origin = process.env.EXTERNAL_UI_ORIGIN || 'http://127.0.0.1:5179';
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : {}) });
-const profile = { tag: '#P0Y', name: 'Fixture Player', trophies: 1234, clan: 'Fixture Clan', verifiedAt: new Date().toISOString() };
+const profile = { tag: '#P0Y', name: 'Fixture Player', trophies: 1234, clan: 'Fixture Clan', linkedAt: new Date().toISOString() };
 const stats = { wins: 0, draws: 0, losses: 0, winRate: null };
 const roomId = '12345678-1234-4abc-8def-123456789abc';
 const legacyRoomUrl = `${origin}/external-games/room/${roomId}`;
@@ -27,7 +27,7 @@ try {
                 externalCalls.push(path);
                 if (kind === 'denied' || kind === 'outsider' && url.searchParams.has('room')) return route.fulfill({ status: 404, json: {} });
                 if (path === '/profile') return route.fulfill({ json: profile });
-                if (path === '/link') { linked = true; return route.fulfill({ json: profile }); }
+                if (path === '/link') { assert.deepEqual(req.postDataJSON(), { tag: profile.tag }); linked = true; return route.fulfill({ json: profile }); }
                 if (path === '/queue') {
                     if (req.method() === 'POST') assert.deepEqual(req.postDataJSON(), { entry: 'free' });
                     phase = req.method() === 'POST' ? 'ready' : null;
@@ -37,7 +37,7 @@ try {
                 if (path === '/admin/access') return route.fulfill({ json: req.method() === 'POST' ? { username: 'Opponent', active: true } : [{ _id: 'tester', username: 'Opponent' }] });
                 if (path === '/admin') return route.fulfill({ json: { matches: [], queued: [], links: [], audit: [], paused: false, provider: { status: 'ok' } } });
                 return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' ? profile : null, canQueue: true, matchmaking: kind === 'tester',
-                    configured: true, tokenVerification: true, history: [], stats, match: phase ? { id: roomId, state: phase, ready: [],
+                    configured: true, history: [], stats, match: phase ? { id: roomId, state: phase, ready: [],
                         players: [{ id: 'fixture', ...profile }, { id: 'other', ...profile, tag: '#Q2L', name: 'Other Player' }], hostId: 'fixture',
                         deadline: new Date(Date.now() + 45_000).toISOString(), battleUntil: new Date(Date.now() + 45_000).toISOString() } : null } });
             }
@@ -112,8 +112,10 @@ try {
             if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/clash-mobile.png` });
             await page.getByRole('textbox', { name: 'Clash Royale player tag' }).fill('#P0Y');
             await page.getByRole('button', { name: 'Look up profile' }).click();
-            await page.getByLabel('In-game API token').fill('fixtureonly');
-            await page.getByRole('button', { name: 'Verify & connect' }).click();
+            const connect = page.getByRole('button', { name: 'Connect account', exact: true });
+            await connect.waitFor();
+            assert.equal(await page.locator('input[type="password"]').count(), 0);
+            await connect.click();
             await account.getByRole('heading', { name: 'Your account', exact: true }).waitFor();
             await account.getByText('Fixture Player', { exact: true }).waitFor();
             assert.equal(await account.getByRole('textbox').count(), 0);

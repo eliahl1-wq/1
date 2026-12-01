@@ -92,7 +92,9 @@
 .lobby-discovery-drawer { opacity:.58; }
 .lobby-discovery-drawer.is-expanded { opacity:1; }
 .lobby-discovery-drawer[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
-.lobby-discovery-drawer.is-expanded,.lobby-discovery-drawer.is-closing { pointer-events:auto; transition:transform 440ms var(--drawer-ease),clip-path 440ms var(--drawer-ease),opacity 320ms ease; }
+.lobby-discovery-drawer[data-active="true"] { pointer-events:auto; z-index:1002; }
+.lobby-discovery-drawer { transition:none; }
+.lobby-discovery-backdrop { position:fixed; inset:0; z-index:1001; background:linear-gradient(180deg,#100d1773,#0e0c14a6); backdrop-filter:blur(16px) saturate(.85); opacity:0; pointer-events:none; }
 .lobby-discovery-drawer.is-expanded { transform:translate3d(0,0,0); clip-path:inset(0 0 0 0); }
 .lobby-discovery-drawer::backdrop { background:linear-gradient(180deg,#100d17b0,#0e0c14d1); animation:discover-shade 360ms ease-out both; }
 @supports (backdrop-filter:blur(12px)) or (-webkit-backdrop-filter:blur(12px)) {
