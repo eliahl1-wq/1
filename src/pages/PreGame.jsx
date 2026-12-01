@@ -14,6 +14,8 @@ import TournamentPrizeNote from '../components/TournamentPrizeNote';
 import AppFooter from '../components/AppFooter';
 import GuestWelcomeBanner from '../components/GuestWelcomeBanner';
 import { LobbyModeCard, LobbyModeDrawer, LobbyModeHandle } from '../components/LobbyModeDiscovery';
+import useModeDrawerGesture from '../hooks/useModeDrawerGesture';
+import PregamePlayButton from '../components/PregamePlayButton';
 import { CLASH_MODE, clearClashPregame, getGamemodePlayingCount, readClashPregame } from '../constants/modeCatalog';
 import RewardsWidget from '../components/RewardsWidget';
 import { markGamemodePlayed } from '../constants/gamemodes';
@@ -44,7 +46,7 @@ import useBalanceCurrency from '../hooks/useBalanceCurrency';
 const DISCORD_URL = import.meta.env.VITE_DISCORD_URL?.trim() || 'https://discord.gg/m5mWMu8aF';
 // Live cashout/death activity is available beside the main leaderboard.
 const SHOW_LIVE_LEADERBOARD_TAB = true;
-const ClashPregamePanels = lazy(() => import('./ExternalGames'));
+const ClashPlayContent = lazy(() => import('./ExternalGames'));
 
 /* ── Solana logo icon ── */
 const SolLogo = ({ size = 13, style }) => (
@@ -96,12 +98,6 @@ const WalletIcon = ({ size = 14, style }) => (
 );
 
 /* ── Currency toggle options ── */
-const PlayIcon = ({ size = 18 }) => (
-    <svg className="play-button-icon" width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
-        <path d="M6.75 4.9v10.2c0 .83.92 1.32 1.6.85l7.15-5.1a1.04 1.04 0 0 0 0-1.7l-7.15-5.1c-.68-.47-1.6.02-1.6.85Z" fill="currentColor" />
-    </svg>
-);
-
 const DepositIcon = ({ size = 14 }) => (
     <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M10 3.5v8M6.75 8.25 10 11.5l3.25-3.25M4 14.5h12" />
@@ -1167,13 +1163,10 @@ export default function PreGame() {
     };
 
     // ── Play button variant ─────────────────────────────
-    const playBtnClass = !isAuthenticated ? 'play-btn play-btn-login'
-        : (isAlreadyInGame && canRejoinThisMode) ? 'play-btn play-btn-rejoin'
-            : serverUpdating ? 'play-btn play-btn-disabled'
-            : (isAlreadyInGame && !canRejoinThisMode) ? 'play-btn play-btn-disabled'
-                : !selectedMode || selectedEntryFee === null ? 'play-btn play-btn-disabled'
-                    : canJoin ? 'play-btn play-btn-ready'
-                        : 'play-btn play-btn-disabled';
+    const playBtnVariant = !isAuthenticated ? 'login'
+        : (isAlreadyInGame && canRejoinThisMode) ? 'rejoin'
+            : serverUpdating || isAlreadyInGame || !selectedMode || selectedEntryFee === null || !canJoin
+                ? 'disabled' : 'ready';
 
     const modeCardTitle = isSurvivFamily ? 'Surviv' : isSlitherFamily ? 'Slither' : 'Agar';
     const modeSubtitle = isBattleRoyaleMode
@@ -1226,10 +1219,16 @@ export default function PreGame() {
         (!isAlreadyInGame && !!selectedMode && selectedEntryFee !== null)
     );
     const panelOpen = isWalletExpanded || isWithdrawExpanded;
+    const gestureScopeRef = useRef(null);
+    useModeDrawerGesture(gestureScopeRef, {
+        enabled: !modeDrawerOpen && !isMatchmaking && !panelOpen && !showBugReport && !showCustomizer,
+        open: false,
+        onGesture: openModeDrawer,
+    });
 
     // ── Render ─────────────────────────────────────────
     return (
-        <div className={`page-shell page-shell--pregame page-shell--has-mode-drawer${clashLobby ? ' page-shell--clash-lobby' : ''}`}>
+        <div ref={gestureScopeRef} className="page-shell page-shell--pregame page-shell--has-mode-drawer">
             <PregameGameBackground
                 mode={selectedMode}
                 slitherColor={selectedSkin}
@@ -1593,13 +1592,7 @@ export default function PreGame() {
                 onRegister={() => trackMixpanelEvent('lobby_registration_started', { source: 'welcome', platform: 'web' })}
             />}
 
-            {clashLobby ? (
-                <div className="pre-game-grid pre-game-grid--clash">
-                    <Suspense fallback={<div className="clash-lobby-loading" role="status">Loading Triple Draft…</div>}>
-                        <ClashPregamePanels roomId={clashLink?.roomId} onLeave={openModeDrawer} />
-                    </Suspense>
-                </div>
-            ) : tournamentId && tournamentLoading ? (
+            {tournamentId && tournamentLoading ? (
                 <div className="tournament-empty" style={{ margin: '15vh auto', maxWidth: 520, textAlign: 'center', color: 'var(--text-2)' }}>
                     <span className="spinner" style={{ marginRight: 8 }} />
                     Loading tournament lobby…
@@ -1658,7 +1651,7 @@ export default function PreGame() {
                         <LobbyModeCard
                             mode={selectedMode}
                             playing={pregamePlayingCount}
-                            entryFeeLabel={freePlay
+                            entryFeeLabel={clashLobby ? 'Free Demo' : freePlay
                                 ? 'FREE'
                                 : isAdminStartingBalanceOnly
                                     ? `${formatUsd(economy.startBalance)} admin entry`
@@ -1731,16 +1724,13 @@ export default function PreGame() {
 
                                 <div className="divider" style={{ marginBottom: '20px' }} />
 
-                                <button
-                                    className={canPlayTournament ? "play-btn play-btn-ready" : "play-btn play-btn-disabled"}
+                                <PregamePlayButton
+                                    variant={canPlayTournament ? 'ready' : 'disabled'}
                                     disabled={!canPlayTournament}
                                     onClick={playTournament}
                                 >
-                                    <PlayIcon />
-                                    <span className="play-btn-label">
-                                        {serverUpdating ? serverUnavailableLabel : `Play $${Number(tournament?.entryFeeUsd || 0).toFixed(0)}`}
-                                    </span>
-                                </button>
+                                    {serverUpdating ? serverUnavailableLabel : `Play $${Number(tournament?.entryFeeUsd || 0).toFixed(0)}`}
+                                </PregamePlayButton>
                             </div>
 
                             {/* Customize Skin Card */}
@@ -1780,6 +1770,11 @@ export default function PreGame() {
                     ) : (
                         <div className="center-panel-stack" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
                             <div className="game-card main-card pregame-play-card">
+                                {clashLobby ? (
+                                    <Suspense fallback={<p role="status">Loading Triple Draft…</p>}>
+                                        <ClashPlayContent roomId={clashLink?.roomId} onLeave={openModeDrawer} />
+                                    </Suspense>
+                                ) : <>
                                 {/* Nickname field */}
                                 <div style={{ marginBottom: '18px' }}>
                                     {!hideNames && <>
@@ -1873,8 +1868,9 @@ export default function PreGame() {
                                     )}
                                 </div>
 
-                                <button
-                                    className={playBtnClass}
+                                <PregamePlayButton
+                                    variant={playBtnVariant}
+                                    showIcon={showPlayIcon}
                                     onClick={() => {
                                         if (freePlay && !isAlreadyInGame && (demoGamePath(selectedMode) || (isAuthenticated && selectedMode === 'br-surviv'))) {
                                             void handleFreeDemo();
@@ -1884,9 +1880,8 @@ export default function PreGame() {
                                     }}
                                     disabled={isMatchmaking || (serverUpdating && !(isAlreadyInGame && canRejoinThisMode)) || (isAlreadyInGame && !canRejoinThisMode) || (isAuthenticated && !isAlreadyInGame && (!selectedMode || selectedEntryFee === null))}
                                 >
-                                    {showPlayIcon && <PlayIcon />}
-                                    <span className="play-btn-label">{playBtnLabel}</span>
-                                </button>
+                                    {playBtnLabel}
+                                </PregamePlayButton>
                                 {demoLaunchError && <p role="alert" className="lobby-demo-error">{demoLaunchError}</p>}
 
                                 {isAlreadyInGame && currentGameMode && (
@@ -1985,10 +1980,11 @@ export default function PreGame() {
                                         </div>
                                     </div>
                                 </div>
+                                </>}
                             </div>
 
                             {/* Customize Lobby Card */}
-                            {isAuthenticated && (isSlitherFamily || isAgarFamily || isSurvivFamily) && (
+                            {!clashLobby && isAuthenticated && (isSlitherFamily || isAgarFamily || isSurvivFamily) && (
                                 <div
                                     className="leaderboard-card customize-lobby-card"
                                     onClick={() => setShowCustomizer(true)}
@@ -2294,7 +2290,7 @@ export default function PreGame() {
                 </div>
 
                 <div className="pregame-bottom-dock__right">
-                    <RewardsWidget compact={clashLobby} />
+                    <RewardsWidget />
                 </div>
             </div>
 

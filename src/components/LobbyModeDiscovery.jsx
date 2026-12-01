@@ -1,18 +1,22 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import ModeCatalog, { ModeArtwork, ModeChevron } from './ModeCatalog';
 import { getGamemodeConfig } from '../constants/gamemodes';
+import { CLASH_MODE, clashCatalogEntry } from '../constants/modeCatalog';
+import useModeDrawerGesture from '../hooks/useModeDrawerGesture';
 
-export function LobbyModeCard({ mode, playing, entryLabel, cardRef, onBrowse }) {
-    const config = getGamemodeConfig(mode);
+export function LobbyModeCard({ mode, playing, entryFeeLabel, cardRef, onBrowse }) {
+    const isClash = mode === CLASH_MODE;
+    const config = isClash ? clashCatalogEntry : getGamemodeConfig(mode);
     return <section className={`lobby-mode-brief${config ? ' lobby-mode-brief--filled' : ''}`} ref={cardRef} aria-label="Selected game">
         {config && <div className="lobby-mode-brief__art"><ModeArtwork mode={mode} /></div>}
         <div className="lobby-mode-brief__body">
             <span className="discovery-eyebrow">{config ? 'Selected game' : 'Game selection'}</span>
             <h2>{config?.title || 'Find your arena'}</h2>
-            <p>{config?.desc || 'Browse the library to choose a game and see its entry options.'}</p>
+            <p>{isClash ? 'Triple Draft. Match here, then play in the official app.' : config?.desc || 'Browse the library to choose a game and see its entry options.'}</p>
             {config && <dl className="lobby-mode-brief__details">
-                <div><dt>Playing</dt><dd><i aria-hidden="true" />{playing}</dd></div>
-                <div><dt>Entry</dt><dd>{entryLabel}</dd></div>
+                {isClash ? <div><dt>Format</dt><dd>Friendly 1v1</dd></div>
+                    : <div><dt>Playing</dt><dd><i aria-hidden="true" />{playing}</dd></div>}
+                <div><dt>Entry</dt><dd>{entryFeeLabel}</dd></div>
             </dl>}
             <button type="button" className="lobby-mode-brief__browse" onClick={onBrowse}>
                 {config ? 'Change game' : 'Browse games'} <ModeChevron />
@@ -26,7 +30,6 @@ export function LobbyModeHandle({ onOpen, expanded, guide }) {
     return <div className="lobby-discovery-anchor">
         <button type="button" className={`lobby-discovery-trigger${guide ? ' is-guided' : ''}`}
             aria-haspopup="dialog" aria-expanded={expanded}
-            onWheel={e => { if (e.deltaY < -5) onOpen(); }}
             onPointerDown={e => {
                 if (e.pointerType === 'mouse' || !e.isPrimary) return;
                 pointer.current = { id: e.pointerId, start: e.clientY };
@@ -73,6 +76,7 @@ export function LobbyModeDrawer({ onClose, onSelect, ...catalogProps }) {
         setClosing(true);
         closeTimer.current = window.setTimeout(callback, 200);
     };
+    useModeDrawerGesture(dialog, { enabled: !closing, open: true, onGesture: () => dismiss() });
     return <dialog ref={dialog} className={`lobby-discovery-drawer${closing ? ' is-closing' : ''}`} aria-labelledby={titleId}
         onCancel={e => { e.preventDefault(); dismiss(); }}
         onClick={e => { if (e.target === e.currentTarget) dismiss(); }}>

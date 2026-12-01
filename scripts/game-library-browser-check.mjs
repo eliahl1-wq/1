@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const origin = process.env.EXTERNAL_UI_ORIGIN || 'http://127.0.0.1:5179';
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : {}) });
+async function swipe(page, x, y, dy) {
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touch.detach();
+}
 try {
     for (const mobile of [false, true]) {
         const page = await browser.newPage({ viewport: mobile ? { width: 360, height: 760 } : { width: 1440, height: 900 }, hasTouch: mobile });
@@ -18,15 +25,9 @@ try {
         const trigger = page.getByRole('button', { name: 'Choose gamemode', exact: true });
         await trigger.waitFor();
         if (mobile) {
-            const touch = await page.context().newCDPSession(page);
-            const box = await trigger.boundingBox();
-            const x = box.x + box.width / 2;
-            const y = box.y + box.height / 2;
-            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 58 }] });
-            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-            await touch.detach();
-        } else { await trigger.hover(); await page.mouse.wheel(0, -140); }
+            await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
+            await swipe(page, 180, 400, -85);
+        } else { await page.locator('.lobby-mode-brief h2').hover(); await page.mouse.wheel(0, -140); }
         const drawer = page.getByRole('dialog', { name: 'Discover games.' });
         await drawer.waitFor();
         assert.deepEqual(await drawer.locator('.discovery-shelf h2').allTextContents(), ['Slither', 'Agar', 'Surviv']);
@@ -34,6 +35,19 @@ try {
             await drawer.locator('.discovery-search').waitFor();
             await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/drawer-${mobile ? 'mobile' : 'desktop'}.png`, animations: 'disabled' });
         }
+        if (mobile) {
+            const masthead = drawer.locator('.discovery-masthead h2');
+            await masthead.hover();
+            const box = await masthead.boundingBox();
+            await swipe(page, box.x + 12, box.y + 12, 85);
+        } else {
+            const scroll = drawer.locator('.lobby-discovery-drawer__inside');
+            await scroll.evaluate(el => { el.scrollTop = el.scrollHeight; });
+            await drawer.locator('.discovery-shelf h2').last().hover();
+            await page.mouse.wheel(0, 140);
+        }
+        await drawer.waitFor({ state: 'hidden' });
+        await trigger.click();
         await drawer.getByRole('searchbox').fill('slither arena');
         await drawer.getByRole('button', { name: 'Slither Arena', exact: true }).click();
         await drawer.waitFor({ state: 'hidden' });
@@ -73,5 +87,5 @@ try {
         assert.deepEqual(errors, []);
         await page.close();
     }
-    console.log('Game library: desktop wheel, mobile swipe and tap, search, shelves, counters, drawer keyboard close, mode selection, and direct URL passed.');
+    console.log('Game library: wheel and swipe away from the handle, tap, search, shelves, counters, keyboard close, mode selection and direct URL passed.');
 } finally { await browser.close(); }

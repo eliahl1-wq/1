@@ -40,15 +40,17 @@ try {
             if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
             return url.origin === origin ? route.continue() : route.abort();
         });
+        const clash = page.locator('.pre-game-grid > .center-panel-stack > .pregame-play-card .clash-play-content');
+        const play = clash.getByRole('button', { name: 'Play', exact: true });
         await page.goto(['ordinary', 'outsider'].includes(kind) ? legacyRoomUrl : kind === 'tester' ? `${origin}/gamemodes` : `${origin}/external-games`);
         if (kind === 'ordinary') {
             await page.waitForURL(`${origin}/`);
             await page.locator('nav.topbar').waitFor();
-            assert.equal(await page.locator('.pre-game-grid--clash').count(), 0);
+            assert.equal(await clash.count(), 0);
             assert.equal(await page.getByRole('button', { name: 'External Games', exact: true }).count(), 0);
             await page.goto(roomUrl);
             await page.locator('nav.topbar').waitFor();
-            assert.equal(await page.locator('.pre-game-grid--clash').count(), 0);
+            assert.equal(await clash.count(), 0);
             assert.deepEqual(externalCalls, []);
         } else if (kind === 'denied') {
             await page.getByRole('alert').filter({ hasText: 'Clash Royale is not available for this account.' }).waitFor();
@@ -75,12 +77,32 @@ try {
             assert.equal(page.url(), lobbyUrl);
             assert.ok(await pregame.evaluate(el => el.isConnected));
             assert.equal(await page.locator('nav.topbar').getByText('External Games', { exact: true }).count(), 0);
+            const modeCard = page.locator('.pre-game-grid > .lobby-mode-brief');
+            assert.equal(await modeCard.locator('.clash-artwork').count(), 1);
+            assert.equal(await modeCard.locator('dd').last().textContent(), 'Free Demo');
+            assert.equal(await page.locator('.pre-game-grid > .right-panel-stack .leaderboard-card').count(), 1);
+            assert.equal(await page.getByText('Customize Appearance', { exact: true }).count(), 0);
+            const rewards = page.getByRole('button', { name: 'Rewards', exact: true });
+            if (await rewards.getAttribute('aria-expanded') === 'true') await rewards.click();
+            await rewards.click();
+            await page.getByRole('button', { name: 'View details', exact: true }).waitFor();
+            assert.equal(page.url(), lobbyUrl);
+            assert.equal(await rewards.getAttribute('aria-expanded'), 'true');
+            assert.ok(await page.locator('.rewards-widget-panel').evaluate(panel => {
+                const { left, right } = panel.getBoundingClientRect();
+                return left >= 0 && right <= innerWidth;
+            }));
+            await rewards.click();
             if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/clash-mobile.png` });
             await page.getByRole('textbox', { name: 'Clash Royale player tag' }).fill('#P0Y');
             await page.getByRole('button', { name: 'Look up profile' }).click();
             await page.getByLabel('In-game API token').fill('fixtureonly');
             await page.getByRole('button', { name: 'Verify & connect' }).click();
-            await page.getByRole('button', { name: 'Find demo match' }).click();
+            await page.waitForFunction(() => {
+                const button = document.querySelector('.clash-play-content .play-btn-ready');
+                return button && getComputedStyle(button).backgroundColor === 'rgb(173, 152, 255)';
+            });
+            await play.click();
             await page.waitForURL(roomUrl);
             await page.getByRole('button', { name: 'Accept match' }).click();
             await page.getByRole('heading', { name: 'Battle window', exact: true }).waitFor();
@@ -93,10 +115,11 @@ try {
             await page.getByRole('link', { name: 'Back to matchmaking' }).click();
             await page.waitForURL(`${lobbyUrl}?mode=clash-royale`);
             assert.equal(await page.getByText('Internal operations', { exact: true }).count(), 0);
-            assert.ok(await page.locator('.pre-game-grid--clash').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            assert.ok(await page.locator('.pre-game-grid').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
         } else {
-            await page.getByRole('button', { name: 'Find demo match' }).waitFor();
+            await play.waitFor();
             assert.equal(await page.getByLabel('Opponent’s Clash Royale player tag').count(), 0);
+            await page.getByText('Test administration', { exact: true }).click();
             await page.getByLabel('Arenifi username').fill('Opponent');
             await page.getByRole('button', { name: 'Approve tester' }).click();
             await page.getByText('Opponent: access granted.').waitFor();
