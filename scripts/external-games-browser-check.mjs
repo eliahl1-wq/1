@@ -15,6 +15,7 @@ try {
         const page = await browser.newPage({ viewport: kind === 'tester' ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
         const errors = [], externalCalls = [];
         let linked = false, phase = null, joined = false, otherJoined = false, classicReads = 0, soloReads = 0, shared = false, abortRequested = false, chat = [];
+        let startVotes = [], resultSeen = false;
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(() => localStorage.setItem('token', 'ui-fixture-token'));
         await page.route('**/*', route => {
@@ -35,7 +36,8 @@ try {
                     return route.fulfill({ json: {} });
                 }
                 if (path.endsWith('/join')) { joined = true; return route.fulfill({ json: { ok: true } }); }
-                if (path.endsWith('/ready')) { phase = 'battle'; return route.fulfill({ json: {} }); }
+                if (path.endsWith('/ready')) { phase = 'armed'; return route.fulfill({ json: {} }); }
+                if (path.endsWith('/start')) { startVotes = ['fixture']; return route.fulfill({ json: {} }); }
                 if (path.endsWith('/friend-invite')) {
                     assert.deepEqual(req.postDataJSON(), { url: ownInvite }); shared = true;
                     return route.fulfill({ json: { ok: true } });
@@ -55,6 +57,7 @@ try {
                 if (classic) classicReads++;
                 return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' ? profile : null, canQueue: !classic, matchmaking: kind === 'tester',
                     configured: true, history: [], stats, match: phase ? { id: roomId, state: phase, ready: [],
+                        startVotes, resultSeen,
                         joined: [...(joined ? ['fixture'] : []), ...(otherJoined ? ['other'] : [])],
                         players: [{ id: 'fixture', ...profile }, { id: 'other', ...profile, tag: '#Q2L', name: 'Other Player' }], hostId: 'fixture',
                         room: joined && url.searchParams.has('room') && phase !== 'completed' ? {
@@ -180,6 +183,9 @@ try {
             await page.getByRole('button', { name: 'Withdraw abort request' }).click();
             otherJoined = true;
             await page.getByRole('button', { name: 'Ready to play' }).click();
+            await page.getByRole('button', { name: 'Confirm start' }).click();
+            await page.getByText('Waiting for your opponent to confirm. Do not start in Clash yet.', { exact: true }).waitFor();
+            startVotes.push('other'); phase = 'battle';
             await page.getByRole('heading', { name: 'Battle window', exact: true }).waitFor();
             await page.reload();
             await page.getByRole('heading', { name: 'Battle window', exact: true }).waitFor();
@@ -187,6 +193,8 @@ try {
             await page.getByRole('log').getByText('Hey, ready soon!', { exact: true }).waitFor();
             await page.getByRole('button', { name: 'Copy match room link' }).click();
             await page.getByText(/^(Copied|Copy manually)$/).first().waitFor();
+            resultSeen = true;
+            await page.getByText('Match found in a battle log.', { exact: true }).waitFor();
             phase = 'completed';
             await page.getByRole('heading', { name: 'Match result' }).waitFor();
             await page.getByRole('link', { name: 'Back to matchmaking' }).click();
