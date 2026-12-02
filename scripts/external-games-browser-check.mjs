@@ -16,6 +16,7 @@ try {
         const errors = [], externalCalls = [];
         let linked = false, phase = null, joined = false, otherJoined = false, classicReads = 0, soloReads = 0, shared = false, abortRequested = false, chat = [];
         let startVotes = [], resultSeen = false;
+        let verifiedResult = null, resultEntry = 'free', resultReason, queuedAt = null;
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(() => localStorage.setItem('token', 'ui-fixture-token'));
         await page.route('**/*', route => {
@@ -32,7 +33,7 @@ try {
                 if (path === '/link') { assert.deepEqual(req.postDataJSON(), { tag: profile.tag }); linked = true; return route.fulfill({ json: profile }); }
                 if (path === '/queue') {
                     if (req.method() === 'POST') assert.deepEqual(req.postDataJSON(), { entry: 'free' });
-                    phase = req.method() === 'POST' ? 'ready' : null;
+                    queuedAt = req.method() === 'POST' ? new Date().toISOString() : null;
                     return route.fulfill({ json: {} });
                 }
                 if (path.endsWith('/join')) { joined = true; return route.fulfill({ json: { ok: true } }); }
@@ -56,11 +57,11 @@ try {
                 const classic = url.searchParams.get('mode') === 'classic-1v1';
                 if (classic) classicReads++;
                 return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' ? profile : null, canQueue: !classic, matchmaking: kind === 'tester',
-                    configured: true, history: [], stats, match: phase ? { id: roomId, state: phase, ready: [],
-                        startVotes, resultSeen,
+                    configured: true, history: [], stats, queue: queuedAt && { joinedAt: queuedAt }, match: phase ? { id: roomId, state: phase, ready: [],
+                        startVotes, resultSeen, result: verifiedResult, entry: resultEntry, reason: resultReason,
                         joined: [...(joined ? ['fixture'] : []), ...(otherJoined ? ['other'] : [])],
                         players: [{ id: 'fixture', ...profile }, { id: 'other', ...profile, tag: '#Q2L', name: 'Other Player' }], hostId: 'fixture',
-                        room: joined && url.searchParams.has('room') && phase !== 'completed' ? {
+                        room: joined && url.searchParams.has('room') && !['completed', 'disputed'].includes(phase) ? {
                             friendInvites: shared ? [{ by: 'fixture', url: ownInvite, expiresAt: new Date(Date.now() + 3_600_000) },
                                 { by: 'other', url: opponentInvite, expiresAt: new Date(Date.now() + 3_600_000) }] : [],
                             canAbort: phase === 'ready', abortVotes: abortRequested ? ['fixture'] : [], chat,
@@ -152,6 +153,13 @@ try {
                 return button && getComputedStyle(button).backgroundColor === 'rgb(173, 152, 255)';
             });
             await play.click();
+            const search = clash.locator('.clash-search-card');
+            await search.getByRole('status').filter({ hasText: 'Searching Triple Draft' }).waitFor();
+            await search.getByRole('button', { name: 'Cancel' }).click();
+            await play.click();
+            await search.waitFor();
+            queuedAt = null;
+            phase = 'ready';
             const accept = page.getByRole('button', { name: 'Accept match', exact: true });
             await accept.waitFor();
             assert.equal(page.url(), lobbyUrl);
@@ -159,6 +167,8 @@ try {
             await accept.click();
             await page.waitForURL(roomUrl);
             await page.getByRole('heading', { name: 'Match room', exact: true }).waitFor();
+            const step = page.locator('.clash-progress [aria-current="step"]');
+            assert.equal(await step.textContent(), 'Set up');
             assert.equal(await page.locator('.pre-game-grid, .leaderboard-card, .lobby-mode-brief').count(), 0);
             assert.ok(await page.getByRole('button', { name: 'Ready to play' }).isDisabled());
             const chatCard = page.getByRole('region', { name: 'Match chat' });
@@ -174,6 +184,7 @@ try {
             await page.getByRole('textbox', { name: 'Message your opponent' }).fill('Hey, ready soon!');
             await page.getByRole('button', { name: 'Send', exact: true }).click();
             await page.getByRole('log').getByText('Hey, ready soon!', { exact: true }).waitFor();
+            if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/clash-room-mobile.png`, fullPage: true });
             chat.push(...Array.from({ length: 14 }, (_, i) => ({ id: `other-${i}`, by: 'other', text: `Reply ${i + 1}` })));
             await page.getByRole('log').getByText('Reply 14', { exact: true }).waitFor();
             assert.equal(await chatCard.evaluate(el => el.offsetHeight), chatHeight);
@@ -184,9 +195,11 @@ try {
             otherJoined = true;
             await page.getByRole('button', { name: 'Ready to play' }).click();
             await page.getByRole('button', { name: 'Confirm start' }).click();
+            assert.equal(await step.textContent(), 'Confirm start');
             await page.getByText('Waiting for your opponent to confirm. Do not start in Clash yet.', { exact: true }).waitFor();
             startVotes.push('other'); phase = 'battle';
             await page.getByRole('heading', { name: 'Battle window', exact: true }).waitFor();
+            assert.equal(await step.textContent(), 'In Clash');
             await page.reload();
             await page.getByRole('heading', { name: 'Battle window', exact: true }).waitFor();
             assert.equal(await page.getByRole('button', { name: 'Abort game' }).count(), 0);
@@ -195,8 +208,51 @@ try {
             await page.getByText(/^(Copied|Copy manually)$/).first().waitFor();
             resultSeen = true;
             await page.getByText('Match found in a battle log.', { exact: true }).waitFor();
+            assert.equal(await step.textContent(), 'Result');
+            verifiedResult = { winnerId: 'fixture', scores: { fixture: 3, other: 1 } };
             phase = 'completed';
             await page.getByRole('heading', { name: 'Match result' }).waitFor();
+            const scene = page.locator('.clash-result-scene');
+            await scene.getByRole('heading', { name: 'Victory' }).waitFor();
+            await scene.getByLabel('Final score: you 3, opponent 1').waitFor();
+            assert.equal(await scene.locator('.clash-result-payout').count(), 0);
+            assert.ok(await scene.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) {
+                await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/clash-victory-mobile.png`, animations: 'disabled' });
+                await page.setViewportSize({ width: 1440, height: 900 });
+                await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/clash-victory-desktop.png`, animations: 'disabled' });
+                await page.setViewportSize({ width: 390, height: 844 });
+            }
+            verifiedResult = { winnerId: 'other', scores: { fixture: 0, other: 2 } };
+            await page.reload();
+            await scene.getByRole('heading', { name: 'Defeat' }).waitFor();
+            await scene.getByLabel('Final score: you 0, opponent 2').waitFor();
+            assert.equal(await scene.locator('.clash-result-payout').count(), 0);
+            if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/clash-defeat-mobile.png`, animations: 'disabled' });
+            verifiedResult = { winnerId: null, scores: { fixture: 1, other: 1 } };
+            await page.reload();
+            await scene.getByRole('heading', { name: 'Draw' }).waitFor();
+            assert.equal(await scene.locator('.clash-score-side.is-winner, .clash-result-payout').count(), 0);
+            phase = 'disputed';
+            resultReason = 'ambiguous_evidence';
+            verifiedResult = null;
+            await page.reload();
+            await scene.getByRole('heading', { name: 'Needs review' }).waitFor();
+            assert.equal(await scene.locator('.clash-result-scoreboard, .clash-result-payout').count(), 0);
+            phase = 'completed';
+            resultReason = undefined;
+            resultEntry = 'sol';
+            verifiedResult = { winnerId: 'fixture', scores: { fixture: 2, other: 0 },
+                settlement: { status: 'settled', recipientId: 'fixture', amountLamports: '123456789' },
+            };
+            await page.reload();
+            await scene.getByRole('region', { name: 'Settled payout: 0.123456789 SOL' }).waitFor();
+            await page.waitForFunction(() => document.querySelector('.clash-result-payout strong')?.textContent === '+0.123456789 SOL');
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await page.reload();
+            await scene.getByRole('region', { name: 'Settled payout: 0.123456789 SOL' }).waitFor();
+            assert.equal(await scene.locator('.clash-result-payout strong').textContent(), '+0.123456789 SOL');
+            assert.equal(await scene.evaluate(el => getComputedStyle(el).animationName), 'none');
             await page.getByRole('link', { name: 'Back to matchmaking' }).click();
             await page.waitForURL(`${lobbyUrl}?mode=clash-royale`);
             assert.equal(await page.getByText('Internal operations', { exact: true }).count(), 0);
@@ -226,5 +282,5 @@ try {
         assert.deepEqual(errors, []);
         await page.close();
     }
-    console.log('Clash pregame: library discovery, route and participant privacy, mobile linking/queue/ready/reload/result and admin approval passed.');
+    console.log('Clash UI: library, room privacy, queue, chat, mobile results, reduced motion, mock settled SOL payout and admin approval passed.');
 } finally { await browser.close(); }

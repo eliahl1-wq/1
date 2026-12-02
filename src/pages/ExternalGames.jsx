@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import PregamePlayButton from '../components/PregamePlayButton';
 import PregameStakePicker from '../components/PregameStakePicker';
+import { ClashIcon, ClashProgress, ClashResultScreen, ClashSearchCard } from '../components/ClashMatchExperience';
 import { CLASH_CLASSIC_MODE, CLASH_MODE, clashMatchPath, clashPregamePath, getClashCatalogEntry } from '../constants/modeCatalog';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../utils/apiBase';
@@ -30,11 +31,11 @@ function CopyButton({ value, children }) {
     }}>{children}</button><small aria-live="polite">{status}</small>{status === 'Copy manually' && <input readOnly className="input" aria-label="Copy manually" value={value} onFocus={e => e.target.select()} />}</span>;
 }
 
-function Player({ profile, status }) {
+function Player({ profile, status, caption }) {
     return <div className="external-player">
         <span className="external-avatar" aria-hidden="true">{profile.name.slice(0, 1).toUpperCase()}</span>
-        <div><strong>{profile.name}</strong><small>{profile.tag} · {profile.trophies.toLocaleString()} trophies</small>{profile.clan && <small>{profile.clan}</small>}</div>
-        {status && <span className="external-chip">{status}</span>}
+        <div>{caption && <small className="clash-player-caption">{caption}</small>}<strong>{profile.name}</strong><small>{profile.tag} · {profile.trophies.toLocaleString()} trophies</small>{profile.clan && <small>{profile.clan}</small>}</div>
+        {status && <span className="external-chip" data-positive={['Ready', 'Confirmed', 'Linked'].includes(status) || undefined}>{status}</span>}
     </div>;
 }
 
@@ -84,7 +85,7 @@ function FriendInvitePanel({ invites, self, now, busy, onShare }) {
         return left >= 3600 ? `${Math.floor(left / 3600)}h ${minutes(left % 3600)}` : minutes(left);
     };
     return <section className="clash-match-card clash-room-invites" aria-label="Clash friend invites">
-        <h3>Add each other in Clash</h3>
+        <h3 className="clash-card-title"><ClashIcon name="link" />Add each other in Clash</h3>
         <p>Already friends? Skip this step. Otherwise, one player opens Clash Royale → Social → Add Friends → Share Link, then pastes a fresh link here.</p>
         <form className="clash-room-form" onSubmit={async event => { event.preventDefault(); if (!busy && url.trim() && await onShare(url.trim())) setUrl(''); }}>
             <label htmlFor="clash-friend-url">Your Clash friend link</label>
@@ -110,16 +111,22 @@ function FriendInvitePanel({ invites, self, now, busy, onShare }) {
 function MatchChat({ messages, self, busy, onSend }) {
     const [text, setText] = useState('');
     const log = useRef(null);
-    const count = messages.at(-1)?.id;
+    const follow = useRef(true);
+    const newest = messages.at(-1);
+    const count = newest?.id;
+    const sentByMe = newest?.by === self;
     useEffect(() => {
-        if (log.current) log.current.scrollTop = log.current.scrollHeight;
-    }, [count]);
+        if (log.current && (follow.current || sentByMe)) log.current.scrollTop = log.current.scrollHeight;
+    }, [count, sentByMe]);
     return <section className="clash-match-card clash-room-chat" aria-label="Match chat">
-        <header className="external-section-header"><h3>Match chat</h3><span className="external-chip">Private</span></header>
-        <div className="clash-chat-log" role="log" aria-label="Messages" ref={log}>
-            {messages.length === 0 && <p>No messages yet.</p>}
+        <header className="external-section-header"><h3 className="clash-card-title"><ClashIcon name="chat" />Match chat</h3><span className="external-chip">Private</span></header>
+        <div className="clash-chat-log" role="log" aria-label="Messages" ref={log} onScroll={event => {
+            const node = event.currentTarget;
+            follow.current = node.scrollHeight - node.clientHeight - node.scrollTop < 36;
+        }}>
+            {messages.length === 0 && <div className="clash-chat-empty"><ClashIcon name="chat" size={24} /><p>No messages yet.</p><small>Use this space to coordinate your match.</small></div>}
             {messages.map(message => <div key={message.id} className={`clash-chat-message${message.by === self ? ' is-own' : ''}`}>
-                <small>{message.by === self ? 'You' : 'Opponent'}</small><span>{message.text}</span>
+                <small>{message.by === self ? 'You' : 'Opponent'}{message.at && <time dateTime={message.at}>{time(message.at)}</time>}</small><span>{message.text}</span>
             </div>)}
         </div>
         <form className="clash-room-form" onSubmit={async event => { event.preventDefault(); if (!busy && text.trim() && await onSend(text.trim())) setText(''); }}>
@@ -145,10 +152,12 @@ function Room({ match, self, now, busy, act }) {
     const roomAction = (action, body) => act(`/matches/${match.id}/${action}`, 'POST', body);
     const roomOpen = seconds(match.deadline, now) > 0;
     return <div className="clash-match-grid external-room mp-block mp-no-track">
-        <section className="clash-match-card clash-match-status" aria-label="Match status">
+        <section className="clash-match-card clash-match-status" aria-label="Match status" data-phase={verifies ? 'verifying' : match.state}>
         <header className="external-section-header"><div><span className="external-kicker">{format} · Free Demo</span><h2>{verifies ? 'Verifying match result…' : labels[match.state]}</h2></div>
-            {['ready', 'armed', 'battle'].includes(match.state) && <span className="external-clock">{verifies ? 'Checking logs' : minutes(seconds(match.deadline, now))}</span>}</header>
-        <div className="external-versus">{match.players.map(player => <Player key={player.id} profile={player} status={match.state === 'ready' ? match.ready.includes(player.id) ? 'Ready' : 'Waiting' : match.state === 'armed' ? match.startVotes?.includes(player.id) ? 'Confirmed' : 'Waiting' : player.id === match.hostId ? 'Host' : 'Challenger'} />)}</div>
+            {['ready', 'armed', 'battle'].includes(match.state) && <span className="external-clock"><ClashIcon name={verifies ? 'shield' : 'clock'} size={15} />{verifies ? 'Checking logs' : minutes(seconds(match.deadline, now))}</span>}</header>
+        <div className="external-versus">
+            {match.players.map(player => <Player key={player.id} profile={player} caption={player.id === self ? 'You' : 'Opponent'} status={match.state === 'ready' ? match.ready.includes(player.id) ? 'Ready' : 'Waiting' : match.state === 'armed' ? match.startVotes?.includes(player.id) ? 'Confirmed' : 'Waiting' : player.id === match.hostId ? 'Host' : 'Challenger'} />)}
+        </div>
         <div className="external-actions"><CopyButton value={`${window.location.origin}${roomPath(match)}`}>Copy match room link</CopyButton><small>Only the two matched players can open this room.</small></div>
         {match.state === 'ready' && <><p>{!bothJoined ? 'Waiting for your opponent to accept the match.' : accepted ? 'Ready. Waiting for your opponent.' : 'Once you can invite each other in Clash, mark yourself ready.'}</p>
             <button className="btn btn-primary" disabled={!bothJoined || accepted || busy || !roomOpen || !!abortVotes.length} onClick={() => roomAction('ready', { accept: true })}>Ready to play</button></>}
@@ -164,12 +173,12 @@ function Room({ match, self, now, busy, act }) {
         </div>
             : startsIn > 0 ? <p>Wait {startsIn} seconds before starting.</p>
             : <><p>{host ? `Invite your opponent to a ${format} Friendly Battle from Social in Clash Royale.` : `Accept your opponent’s ${format} Friendly Battle in Clash Royale.`}</p>
-                <p className="external-tip"><strong>Start in Clash now.</strong> Play exactly one {format} battle before {time(match.battleUntil)}. When you finish, wait here for the logs even if nothing appears immediately. Do not replay.</p></>)}
+                <div className="external-tip clash-start-signal"><ClashIcon name="sword" size={21} /><div><strong>Start in Clash now.</strong> Play exactly one {format} battle before {time(match.battleUntil)}. When you finish, wait here for the logs even if nothing appears immediately. Do not replay.</div></div></>)}
         </section>
         {match.state === 'ready' && room && roomOpen && <FriendInvitePanel invites={room.friendInvites} self={self} now={now} busy={busy} onShare={url => roomAction('friend-invite', { url })} />}
         {room && roomOpen && <MatchChat messages={room.chat} self={self} busy={busy} onSend={text => roomAction('chat', { text })} />}
         {room?.canAbort && roomOpen && <section className="clash-match-card clash-room-abort" aria-label="Abort options">
-            <h3>Match controls</h3>
+        <h3 className="clash-card-title"><ClashIcon name="flag" />Match controls</h3>
             <p role="status">{voted ? 'Abort requested. Waiting for your opponent.' : abortVotes.length ? 'Your opponent requested an abort. Both must agree.' : 'Both players must agree to abort before the battle window starts.'}</p>
             <button className={`btn ${voted ? 'btn-ghost' : 'clash-abort-button'}`} disabled={busy}
                 onClick={() => roomAction('abort', { requested: !voted })}>
@@ -191,8 +200,9 @@ function MatchResult({ match, self, showLink = true }) {
 function MatchEntrance({ match, self, now, busy, onJoin }) {
     const opponent = match.players.find(player => player.id !== self);
     return <section className="clash-match-entrance" aria-label="Match found">
-        <div className="external-section-header"><h2>Match found</h2><span className="external-clock">{minutes(seconds(match.deadline, now))}</span></div>
-        {opponent && <Player profile={opponent} />}
+        <div className="external-section-header"><span className="clash-found-icon"><ClashIcon name="sword" size={23} /></span><span className="external-clock"><ClashIcon name="clock" size={15} />{minutes(seconds(match.deadline, now))}</span></div>
+        <div><span className="external-kicker">{modeTitle(match.mode)} · Free Demo</span><h2>Match found</h2></div>
+        {opponent && <Player profile={opponent} caption="Opponent" />}
         <p>Accept to open the private match room. The battle starts only after both players mark ready there.</p>
         <PregamePlayButton variant="ready" disabled={busy || !seconds(match.deadline, now)} onClick={onJoin}>
             {busy ? 'Accepting…' : 'Accept match'}
@@ -373,28 +383,24 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
     if (roomId) {
         const match = data?.match;
         const back = clashPregamePath({ mode: catalogMode(match?.mode) });
-        return <main className="clash-match-shell clash-play-content">
+        const terminal = match && !activeMatch(match);
+        const reviewing = match?.state === 'battle' && (match.resultSeen || match.resultPending || now >= +new Date(match.battleUntil));
+        return <main className={`clash-match-shell clash-play-content${terminal ? ' clash-match-shell--result' : ''}`}>
             <header className="clash-match-header">
                 <Link className="clash-match-back" to={back} state={{ stayInClashLobby: true }}>← Back to lobby</Link>
                 <span className="external-kicker">Clash Royale{match ? ` · ${modeTitle(match.mode)}` : ''}</span>
-                <h1>Match room</h1>
+                <h1>{terminal ? 'Match result' : 'Match room'}</h1>
             </header>
+            {match && !terminal && hasJoined(match, data.self) && <ClashProgress state={match.state} reviewing={reviewing} />}
             {error && <p className="external-error" role="alert">{error}</p>}
             {!match && !error && <section className="clash-match-card">
                 <p role={closed ? 'alert' : 'status'}>{closed ? 'Clash Royale is not available for this account.' : 'Opening match room…'}</p>
             </section>}
-            {match && (activeMatch(match)
+            {match && (!terminal
                 ? (hasJoined(match, data.self)
                     ? <Room match={match} self={data.self} now={now} busy={busy} act={act} />
                     : <section className="clash-match-card"><MatchEntrance match={match} self={data.self} now={now} busy={busy} onJoin={() => enterMatch(match)} /></section>)
-                : <section className="clash-match-card clash-match-result"><h2>Match result</h2>
-                    {match.reason === 'mutual_abort' && <p>Both players agreed to abort. No result was recorded.</p>}
-                    {match.reason === 'ambiguous_evidence' && <p>Arenifi found more than one candidate battle, or the logs disagreed. No winner was selected.</p>}
-                    {match.reason === 'battle_already_claimed' && <p>This battle has already been counted in another room.</p>}
-                    {match.reason === 'start_not_confirmed' && <p>Both players did not confirm the start in time.</p>}
-                    <ul className="external-history"><MatchResult match={match} self={data.self} showLink={false} /></ul>
-                    <Link className="btn btn-ghost" to={back}>Back to matchmaking</Link>
-                </section>)}
+                : <ClashResultScreen match={match} self={data.self} format={modeTitle(match.mode)} back={back} />)}
         </main>;
     }
     if (closed) return <section className={playCardClass}>
@@ -415,7 +421,10 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
     return <>
         <section className={playCardClass} aria-label="Clash Royale matchmaking">
             {!inMatch && <>
-                <header className="clash-play-header"><div><span className="label">Clash Royale</span><h2>{format}</h2></div></header>
+                <header className="clash-play-header">
+                    <div className="clash-play-heading"><span className="clash-lobby-icon"><ClashIcon name="crown" size={23} /></span><div><span className="label">Clash Royale</span><h2>{format}</h2></div></div>
+                    <span className="external-chip">Friendly 1v1</span>
+                </header>
                 <PregameStakePicker
                     demo={{ checked: freeDemo, disabled: busy || !!data.queue || inMatch, onChange: setFreeDemo }}
                     tiers={clashStakes.map(stake => <button key={stake} type="button" className="lobby-tier-btn"
@@ -426,10 +435,8 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                     disabled={!canPlay} onClick={() => act('/queue', 'POST', classic ? { entry: 'free', mode: 'classic-1v1' } : { entry: 'free' })}>
                     {freeDemo ? 'Play Demo' : 'Select Free Demo'}
                 </PregamePlayButton>}
-                {data.queue && <div className="external-search"><span className="external-search-dot" aria-hidden="true" />
-                    <span role="status">Searching {modeTitle(data.queue.mode)} · {minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}</span>
-                    <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('/queue', 'DELETE')}>Cancel</button>
-                </div>}
+                {data.queue && <ClashSearchCard format={modeTitle(data.queue.mode)} elapsed={minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}
+                    busy={busy} onCancel={() => act('/queue', 'DELETE')} />}
                 {!profile && <p className="clash-play-caption">Connect your Clash account to play.</p>}
                 {setup && <p className="external-tip">{setup}</p>}
                 {classic && data.admin && !data.queue && !inMatch && <ClassicSoloCheck call={call} linked={!!profile} />}
@@ -448,8 +455,8 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 : <MatchEntrance match={data.match} self={data.self} now={now} busy={busy} onJoin={() => enterMatch(data.match)} />)}
         </section>
         {accountSlot && createPortal(
-            <section className={extraCardClass} aria-label="Clash Royale account">
-                <h2>{profile ? 'Your account' : 'Connect Clash Royale'}</h2>
+            <section className={`${extraCardClass} clash-account-card`} aria-label="Clash Royale account">
+                <div className="clash-account-heading"><span className="clash-lobby-icon"><ClashIcon name={profile ? 'shield' : 'link'} size={18} /></span><div><span className="external-kicker">Player profile</span><h2>{profile ? 'Your account' : 'Connect Clash Royale'}</h2></div></div>
                 {profile && <Player profile={profile} status="Linked" />}
                 {!profile && <p>Connect your player tag to queue for a friendly 1v1.</p>}
                 {!profile && <LinkAccountForm call={call} disabled={linkDisabled} onLinked={refresh} />}
