@@ -8,14 +8,13 @@ const ownInvite = 'https://link.clashroyale.com/invite/friend/en?tag=P0Y&token=f
 const opponentInvite = 'https://link.clashroyale.com/invite/friend/en?tag=Q2L&token=fixture2';
 const stats = { wins: 0, draws: 0, losses: 0, winRate: null };
 const roomId = '12345678-1234-4abc-8def-123456789abc';
-const legacyRoomUrl = `${origin}/external-games/room/${roomId}`;
+const roomUrl = `${origin}/external-games/room/${roomId}`;
 const lobbyUrl = `${origin}/pre-game`;
-const roomUrl = `${lobbyUrl}?mode=clash-royale&room=${roomId}`;
 try {
     for (const kind of ['ordinary', 'denied', 'outsider', 'tester', 'admin']) {
         const page = await browser.newPage({ viewport: kind === 'tester' ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
         const errors = [], externalCalls = [];
-        let linked = false, phase = null, classicReads = 0, soloReads = 0, shared = false, abortRequested = false, chat = [];
+        let linked = false, phase = null, joined = false, otherJoined = false, classicReads = 0, soloReads = 0, shared = false, abortRequested = false, chat = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(() => localStorage.setItem('token', 'ui-fixture-token'));
         await page.route('**/*', route => {
@@ -35,6 +34,7 @@ try {
                     phase = req.method() === 'POST' ? 'ready' : null;
                     return route.fulfill({ json: {} });
                 }
+                if (path.endsWith('/join')) { joined = true; return route.fulfill({ json: { ok: true } }); }
                 if (path.endsWith('/ready')) { phase = 'battle'; return route.fulfill({ json: {} }); }
                 if (path.endsWith('/friend-invite')) {
                     assert.deepEqual(req.postDataJSON(), { url: ownInvite }); shared = true;
@@ -55,8 +55,9 @@ try {
                 if (classic) classicReads++;
                 return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' ? profile : null, canQueue: !classic, matchmaking: kind === 'tester',
                     configured: true, history: [], stats, match: phase ? { id: roomId, state: phase, ready: [],
+                        joined: [...(joined ? ['fixture'] : []), ...(otherJoined ? ['other'] : [])],
                         players: [{ id: 'fixture', ...profile }, { id: 'other', ...profile, tag: '#Q2L', name: 'Other Player' }], hostId: 'fixture',
-                        room: phase !== 'completed' ? {
+                        room: joined && url.searchParams.has('room') && phase !== 'completed' ? {
                             friendInvites: shared ? [{ by: 'fixture', url: ownInvite, expiresAt: new Date(Date.now() + 3_600_000) },
                                 { by: 'other', url: opponentInvite, expiresAt: new Date(Date.now() + 3_600_000) }] : [],
                             canAbort: phase === 'ready', abortVotes: abortRequested ? ['fixture'] : [], chat,
@@ -68,7 +69,7 @@ try {
         });
         const clash = page.locator('.pre-game-grid > .center-panel-stack > .pregame-play-card.clash-play-content');
         const play = clash.getByRole('button', { name: 'Play Demo', exact: true });
-        await page.goto(['ordinary', 'outsider'].includes(kind) ? legacyRoomUrl : kind === 'tester' ? `${origin}/gamemodes` : `${origin}/external-games`);
+        await page.goto(['ordinary', 'outsider'].includes(kind) ? roomUrl : kind === 'tester' ? `${origin}/gamemodes` : `${origin}/external-games`);
         if (kind === 'ordinary') {
             await page.waitForURL(`${origin}/`);
             await page.locator('nav.topbar').waitFor();
@@ -148,7 +149,17 @@ try {
                 return button && getComputedStyle(button).backgroundColor === 'rgb(173, 152, 255)';
             });
             await play.click();
+            const accept = page.getByRole('button', { name: 'Accept match', exact: true });
+            await accept.waitFor();
+            assert.equal(page.url(), lobbyUrl);
+            assert.equal(await page.getByRole('region', { name: 'Match chat' }).count(), 0);
+            await accept.click();
             await page.waitForURL(roomUrl);
+            await page.getByRole('heading', { name: 'Match room', exact: true }).waitFor();
+            assert.equal(await page.locator('.pre-game-grid, .leaderboard-card, .lobby-mode-brief').count(), 0);
+            assert.ok(await page.getByRole('button', { name: 'Ready to play' }).isDisabled());
+            const chatCard = page.getByRole('region', { name: 'Match chat' });
+            const chatHeight = await chatCard.evaluate(el => el.offsetHeight);
             await page.getByRole('textbox', { name: 'Your Clash friend link' }).fill(ownInvite);
             await page.getByRole('button', { name: 'Share friend link' }).click();
             const addOpponent = page.getByRole('link', { name: 'Add opponent in Clash' });
@@ -160,9 +171,14 @@ try {
             await page.getByRole('textbox', { name: 'Message your opponent' }).fill('Hey, ready soon!');
             await page.getByRole('button', { name: 'Send', exact: true }).click();
             await page.getByRole('log').getByText('Hey, ready soon!', { exact: true }).waitFor();
+            chat.push(...Array.from({ length: 14 }, (_, i) => ({ id: `other-${i}`, by: 'other', text: `Reply ${i + 1}` })));
+            await page.getByRole('log').getByText('Reply 14', { exact: true }).waitFor();
+            assert.equal(await chatCard.evaluate(el => el.offsetHeight), chatHeight);
+            assert.ok(await page.getByRole('log').evaluate(el => el.scrollHeight > el.clientHeight));
             await page.getByRole('button', { name: 'Abort game' }).click();
             await page.getByText('Abort requested. Waiting for your opponent.', { exact: true }).waitFor();
             await page.getByRole('button', { name: 'Withdraw abort request' }).click();
+            otherJoined = true;
             await page.getByRole('button', { name: 'Ready to play' }).click();
             await page.getByRole('heading', { name: 'Battle window', exact: true }).waitFor();
             await page.reload();

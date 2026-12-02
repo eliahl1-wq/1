@@ -40,6 +40,54 @@
 .clash-chat-message.is-own{align-self:end;background:var(--accent-dim)}
 .clash-abort-button{border:1px solid var(--red);background:var(--red-dim);color:#ff929d}
 .clash-abort-button:hover:not(:disabled){background:#6b2935;color:#fff}
+.clash-match-shell {
+    display:block;
+    width:min(100%,1080px);
+    margin-inline:auto;
+    padding:clamp(20px,5vw,56px) clamp(14px,4vw,36px) 40px;
+    box-sizing:border-box;
+}
+.clash-match-header{display:grid;justify-items:start;gap:8px;margin-bottom:24px}
+.clash-match-back{margin-bottom:10px;color:var(--text-2);font-size:.82rem;text-decoration:none}
+.clash-match-back:hover{color:var(--accent)}
+.clash-match-header h1{margin:0;color:var(--text-h);font-family:var(--display);font-size:clamp(2rem,4vw,2.85rem);line-height:1.04;letter-spacing:-.045em}
+.clash-match-grid {
+    display:grid;
+    grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+    grid-template-areas:"status chat" "invite chat" "controls chat";
+    grid-auto-rows:min-content;
+    align-items:start;
+    gap:14px;
+}
+.clash-match-card {
+    min-width:0;
+    padding:clamp(14px,2.5vw,20px);
+    border:1px solid var(--border-2);
+    border-radius:var(--r-lg);
+    background:var(--bg-1);
+    box-shadow:0 10px 24px #0002;
+}
+.clash-match-status{grid-area:status}
+.clash-room-invites{grid-area:invite}
+.clash-room-abort{grid-area:controls}
+.clash-match-status h2,.clash-match-entrance h2{margin:0}
+.clash-match-status .external-versus{margin:12px 0}
+.clash-match-status .external-actions{margin-top:5px}
+.clash-match-status .external-clock,.clash-match-entrance .external-clock{padding:5px 9px;border-radius:var(--r-md);background:var(--accent-dim);font-variant-numeric:tabular-nums}
+.clash-match-entrance{display:grid;gap:12px}
+.clash-match-result{max-width:560px}
+.clash-match-result .btn{margin-top:10px}
+.clash-room-chat{grid-area:chat;display:flex;flex-direction:column;gap:10px;height:clamp(320px,55dvh,450px);box-sizing:border-box}
+.clash-room-chat h3{margin:0}
+.clash-room-chat .clash-chat-log{flex:1;min-height:0;max-height:none;padding:8px;border-radius:var(--r-md);background:var(--bg);scrollbar-width:thin}
+.clash-room-chat .clash-chat-message{flex-shrink:0;background:var(--bg-2)}
+.clash-room-chat .clash-chat-message.is-own{background:var(--accent-dim)}
+.clash-room-chat .clash-room-form{flex-shrink:0;margin:0}
+.clash-room-abort p{margin:0 0 8px}
+@media(max-width:720px){
+    .clash-match-grid{display:flex;flex-direction:column;align-items:stretch}
+    .clash-room-chat{height:320px}
+}
 @media(max-width:480px){.clash-room-form .input{font-size:16px}}
 .external-player{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .external-player>div{flex:1;min-width:0}

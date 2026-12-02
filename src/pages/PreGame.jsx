@@ -16,7 +16,7 @@ import GuestWelcomeBanner from '../components/GuestWelcomeBanner';
 import { LobbyModeCard, LobbyModeDrawer, LobbyModeHandle } from '../components/LobbyModeDiscovery';
 import PregamePlayButton from '../components/PregamePlayButton';
 import PregameStakePicker from '../components/PregameStakePicker';
-import { clashPregamePath, clearClashPregame, getGamemodePlayingCount, isClashMode, readClashPregame } from '../constants/modeCatalog';
+import { clashMatchPath, clashPregamePath, clearClashPregame, getGamemodePlayingCount, isClashMode, readClashPregame } from '../constants/modeCatalog';
 import RewardsWidget from '../components/RewardsWidget';
 import { markGamemodePlayed } from '../constants/gamemodes';
 import { ENTRY_TIERS, BR_ENTRY_TIERS, COMPETITIVE_ENTRY_TIERS, SURVIV_ENTRY_TIERS, DEFAULT_ENTRY_FEE, DEFAULT_BR_ENTRY_FEE, DEFAULT_COMPETITIVE_ENTRY_FEE, DEFAULT_SURVIV_ENTRY_FEE, tierEconomy, competitiveTierEconomy, survivTierEconomy, formatUsd } from '../constants/economy';
@@ -482,6 +482,9 @@ export default function PreGame() {
     useEffect(() => {
         if (!hasClashAccess) setSelectedMode(mode => isClashMode(mode) ? 'agar' : mode);
     }, [hasClashAccess]);
+    useEffect(() => {
+        if (hasClashAccess && clashLink?.roomId) navigate(clashMatchPath(clashLink.roomId), { replace: true });
+    }, [hasClashAccess, clashLink?.roomId, navigate]);
 
     useEffect(() => {
         if (currentGameMode) {
@@ -1774,7 +1777,7 @@ export default function PreGame() {
                         <div className="center-panel-stack" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
                             {clashLobby ? (
                                     <Suspense fallback={<p role="status">Loading Clash Royale…</p>}>
-                                        <ClashPlayContent mode={selectedMode} roomId={clashLink?.mode === selectedMode ? clashLink.roomId : null} onLeave={openModeDrawer}
+                                        <ClashPlayContent mode={selectedMode} onLeave={openModeDrawer}
                                             renderEntryFee={renderEntryFee} accountSlot={clashAccountSlot} adminSlot={clashAdminSlot} />
                                     </Suspense>
                             ) : <div className="game-card main-card pregame-play-card">

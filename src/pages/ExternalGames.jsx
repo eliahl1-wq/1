@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { createPortal } from 'react-dom';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import PregamePlayButton from '../components/PregamePlayButton';
 import PregameStakePicker from '../components/PregameStakePicker';
-import { CLASH_CLASSIC_MODE, CLASH_MODE, clashPregamePath, getClashCatalogEntry } from '../constants/modeCatalog';
+import { CLASH_CLASSIC_MODE, CLASH_MODE, clashMatchPath, clashPregamePath, getClashCatalogEntry } from '../constants/modeCatalog';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../utils/apiBase';
 import '../styles/externalGames.css';
@@ -16,7 +16,8 @@ const time = value => value ? new Date(value).toLocaleTimeString([], { hour: '2-
 const activeMatch = match => ['ready', 'baseline', 'battle'].includes(match?.state);
 const catalogMode = mode => mode === 'classic-1v1' ? CLASH_CLASSIC_MODE : CLASH_MODE;
 const modeTitle = mode => getClashCatalogEntry(catalogMode(mode)).subtitle;
-const roomPath = match => clashPregamePath({ roomId: match.id, mode: catalogMode(match.mode) });
+const roomPath = match => clashMatchPath(match.id);
+const hasJoined = (match, self) => !match.joined || match.joined.includes(self);
 const clashStakes = [2, 5, 10];
 const playCardClass = 'game-card main-card pregame-play-card clash-play-content';
 const extraCardClass = 'game-card main-card clash-play-content clash-extra-card';
@@ -82,7 +83,7 @@ function FriendInvitePanel({ invites, self, now, busy, onShare }) {
         const left = seconds(invite.expiresAt, now);
         return left >= 3600 ? `${Math.floor(left / 3600)}h ${minutes(left % 3600)}` : minutes(left);
     };
-    return <section className="clash-play-section clash-room-invites" aria-label="Clash friend invites">
+    return <section className="clash-match-card clash-room-invites" aria-label="Clash friend invites">
         <h3>Add each other in Clash</h3>
         <p>Already friends? Skip this step. Otherwise, one player opens Clash Royale → Social → Add Friends → Share Link, then pastes a fresh link here.</p>
         <form className="clash-room-form" onSubmit={async event => { event.preventDefault(); if (!busy && url.trim() && await onShare(url.trim())) setUrl(''); }}>
@@ -113,8 +114,8 @@ function MatchChat({ messages, self, busy, onSend }) {
     useEffect(() => {
         if (log.current) log.current.scrollTop = log.current.scrollHeight;
     }, [count]);
-    return <section className="clash-play-section clash-room-chat" aria-label="Match chat">
-        <h3>Match chat</h3>
+    return <section className="clash-match-card clash-room-chat" aria-label="Match chat">
+        <header className="external-section-header"><h3>Match chat</h3><span className="external-chip">Private</span></header>
         <div className="clash-chat-log" role="log" aria-label="Messages" ref={log}>
             {messages.length === 0 && <p>No messages yet.</p>}
             {messages.map(message => <div key={message.id} className={`clash-chat-message${message.by === self ? ' is-own' : ''}`}>
@@ -134,6 +135,7 @@ function Room({ match, self, now, busy, act }) {
     const format = modeTitle(match.mode);
     const host = match.hostId === self;
     const accepted = match.ready.includes(self);
+    const bothJoined = !match.joined || match.joined.length === 2;
     const verifies = match.state === 'battle' && now >= +new Date(match.battleUntil);
     const startsIn = match.opensAt ? seconds(match.opensAt, now) : 0;
     const room = match.room;
@@ -141,37 +143,61 @@ function Room({ match, self, now, busy, act }) {
     const voted = abortVotes.includes(self);
     const roomAction = (action, body) => act(`/matches/${match.id}/${action}`, 'POST', body);
     const roomOpen = seconds(match.deadline, now) > 0;
-    return <section className="clash-play-section external-room mp-block mp-no-track">
+    return <div className="clash-match-grid external-room mp-block mp-no-track">
+        <section className="clash-match-card clash-match-status" aria-label="Match status">
         <header className="external-section-header"><div><span className="external-kicker">{format} · Free Demo</span><h2>{verifies ? 'Verifying match result…' : labels[match.state]}</h2></div>
             {['ready', 'battle'].includes(match.state) && <span className="external-clock">{verifies ? 'Checking logs' : minutes(seconds(match.deadline, now))}</span>}</header>
         <div className="external-versus">{match.players.map(player => <Player key={player.id} profile={player} status={match.state === 'ready' ? match.ready.includes(player.id) ? 'Ready' : 'Waiting' : player.id === match.hostId ? 'Host' : 'Challenger'} />)}</div>
         <div className="external-actions"><CopyButton value={`${window.location.origin}${roomPath(match)}`}>Copy match room link</CopyButton><small>Only the two matched players can open this room.</small></div>
-        {match.state === 'ready' && room && roomOpen && <FriendInvitePanel invites={room.friendInvites} self={self} now={now} busy={busy} onShare={url => roomAction('friend-invite', { url })} />}
-        {match.state === 'ready' && <><p>{accepted ? 'Ready. Waiting for your opponent.' : 'Mark ready once you can invite or accept your opponent in Clash.'}</p>
-            <button className="btn btn-primary" disabled={accepted || busy || !roomOpen || !!abortVotes.length} onClick={() => roomAction('ready', { accept: true })}>Ready to play</button></>}
-        {room?.canAbort && roomOpen && <div className="clash-play-section clash-room-abort">
-            <button className={`btn ${voted ? 'btn-ghost' : 'clash-abort-button'}`} disabled={busy}
-                onClick={() => roomAction('abort', { requested: !voted })}>
-                {voted ? 'Withdraw abort request' : abortVotes.length ? 'Confirm abort' : 'Abort game'}
-            </button>
-            <p role="status">{voted ? 'Abort requested. Waiting for your opponent.' : abortVotes.length ? 'Your opponent requested an abort. Both must agree.' : 'Both players must agree to abort before the battle window starts.'}</p>
-        </div>}
+        {match.state === 'ready' && <><p>{!bothJoined ? 'Waiting for your opponent to accept the match.' : accepted ? 'Ready. Waiting for your opponent.' : 'Once you can invite each other in Clash, mark yourself ready.'}</p>
+            <button className="btn btn-primary" disabled={!bothJoined || accepted || busy || !roomOpen || !!abortVotes.length} onClick={() => roomAction('ready', { accept: true })}>Ready to play</button></>}
         {match.state === 'baseline' && <p>Reading both official battle logs. Do not start a battle yet.</p>}
         {match.state === 'battle' && (verifies ? <p>Arenifi is comparing official battle logs from both accounts. The result is independent of whether this page stays open.</p>
             : startsIn > 0 ? <p>Wait {startsIn} seconds before starting.</p>
             : <><p>{host ? `Invite your opponent to a ${format} Friendly Battle from Social in Clash Royale.` : `Accept your opponent’s ${format} Friendly Battle in Clash Royale.`}</p>
                 <p className="external-tip">Play exactly one {format} battle before {time(match.battleUntil)}. The room link brings you back here; it does not launch the battle in Clash Royale.</p></>)}
+        </section>
+        {match.state === 'ready' && room && roomOpen && <FriendInvitePanel invites={room.friendInvites} self={self} now={now} busy={busy} onShare={url => roomAction('friend-invite', { url })} />}
         {room && roomOpen && <MatchChat messages={room.chat} self={self} busy={busy} onSend={text => roomAction('chat', { text })} />}
-    </section>;
+        {room?.canAbort && roomOpen && <section className="clash-match-card clash-room-abort" aria-label="Abort options">
+            <h3>Match controls</h3>
+            <p role="status">{voted ? 'Abort requested. Waiting for your opponent.' : abortVotes.length ? 'Your opponent requested an abort. Both must agree.' : 'Both players must agree to abort before the battle window starts.'}</p>
+            <button className={`btn ${voted ? 'btn-ghost' : 'clash-abort-button'}`} disabled={busy}
+                onClick={() => roomAction('abort', { requested: !voted })}>
+                {voted ? 'Withdraw abort request' : abortVotes.length ? 'Confirm abort' : 'Abort game'}
+            </button>
+        </section>}
+    </div>;
 }
 
-function MatchResult({ match, self }) {
+function MatchResult({ match, self, showLink = true }) {
     const opponent = match.players.find(player => player.id !== self);
     const score = match.result?.scores;
     return <li className="external-result">
         <span><strong>{match.result ? match.result.winnerId == null ? 'Draw' : match.result.winnerId === self ? 'Victory' : 'Defeat' : labels[match.state]}</strong><small>vs {opponent?.name || 'Unknown'} · {modeTitle(match.mode)}</small></span>
-        <span>{score ? `${score[self]}–${score[opponent?.id]}` : null}<small><Link to={roomPath(match)}>{new Date(match.createdAt).toLocaleDateString()} · Details</Link></small></span>
+        <span>{score ? `${score[self]}–${score[opponent?.id]}` : null}{showLink && <small><Link to={roomPath(match)}>{new Date(match.createdAt).toLocaleDateString()} · Details</Link></small>}</span>
     </li>;
+}
+
+function MatchEntrance({ match, self, now, busy, onJoin }) {
+    const opponent = match.players.find(player => player.id !== self);
+    return <section className="clash-match-entrance" aria-label="Match found">
+        <div className="external-section-header"><h2>Match found</h2><span className="external-clock">{minutes(seconds(match.deadline, now))}</span></div>
+        {opponent && <Player profile={opponent} />}
+        <p>Accept to open the private match room. The battle starts only after both players mark ready there.</p>
+        <PregamePlayButton variant="ready" disabled={busy || !seconds(match.deadline, now)} onClick={onJoin}>
+            {busy ? 'Accepting…' : 'Accept match'}
+        </PregamePlayButton>
+    </section>;
+}
+
+export function ClashMatchPage() {
+    const { roomId } = useParams();
+    useEffect(() => {
+        document.title = 'Clash Match Room | Arenifi';
+        window.scrollTo(0, 0);
+    }, [roomId]);
+    return <ClashPlayContent key={roomId} roomId={roomId} />;
 }
 
 function ClassicSoloCheck({ call, linked }) {
@@ -270,7 +296,6 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
     const location = useLocation();
     const classic = mode === CLASH_CLASSIC_MODE;
     const format = getClashCatalogEntry(mode).subtitle;
-    const lobbyPath = clashPregamePath({ pathname: location.pathname, search: location.search, mode });
     const [data, setData] = useState(null), [closed, setClosed] = useState(false), [error, setError] = useState('');
     const [busy, setBusy] = useState(false), [now, setNow] = useState(Date.now());
     const [freeDemo, setFreeDemo] = useState(true);
@@ -298,9 +323,9 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 setNow(Date.now() + clockOffset.current);
                 tracking.current = !!next.queue || activeMatch(next.match);
                 setData(next); setError('');
-                if (activeMatch(next.match) && (!roomId || catalogMode(next.match.mode) !== mode)) navigate(clashPregamePath({
-                    pathname: location.pathname, search: location.search, roomId: next.match.id, mode: catalogMode(next.match.mode),
-                }), { replace: true });
+                if (!roomId && !location.state?.stayInClashLobby && activeMatch(next.match) && hasJoined(next.match, next.self)) {
+                    navigate(roomPath(next.match), { replace: true });
+                }
             }
         } catch (error) {
             if (sequence.current !== id) return;
@@ -331,13 +356,41 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
         catch (error) { setError(error.message); return false; }
         finally { mutation.current = false; setBusy(false); }
     }
+    async function enterMatch(match) {
+        if (await act(`/matches/${match.id}/join`, 'POST') && !roomId && location.state?.stayInClashLobby) {
+            navigate(roomPath(match));
+        }
+    }
+    if (roomId) {
+        const match = data?.match;
+        const back = clashPregamePath({ mode: catalogMode(match?.mode) });
+        return <main className="clash-match-shell clash-play-content">
+            <header className="clash-match-header">
+                <Link className="clash-match-back" to={back} state={{ stayInClashLobby: true }}>← Back to lobby</Link>
+                <span className="external-kicker">Clash Royale{match ? ` · ${modeTitle(match.mode)}` : ''}</span>
+                <h1>Match room</h1>
+            </header>
+            {error && <p className="external-error" role="alert">{error}</p>}
+            {!match && !error && <section className="clash-match-card">
+                <p role={closed ? 'alert' : 'status'}>{closed ? 'Clash Royale is not available for this account.' : 'Opening match room…'}</p>
+            </section>}
+            {match && (activeMatch(match)
+                ? (hasJoined(match, data.self)
+                    ? <Room match={match} self={data.self} now={now} busy={busy} act={act} />
+                    : <section className="clash-match-card"><MatchEntrance match={match} self={data.self} now={now} busy={busy} onJoin={() => enterMatch(match)} /></section>)
+                : <section className="clash-match-card clash-match-result"><h2>Match result</h2>
+                    {match.reason === 'mutual_abort' && <p>Both players agreed to abort. No result was recorded.</p>}
+                    <ul className="external-history"><MatchResult match={match} self={data.self} showLink={false} /></ul>
+                    <Link className="btn btn-ghost" to={back}>Back to matchmaking</Link>
+                </section>)}
+        </main>;
+    }
     if (closed) return <section className={playCardClass}>
         <p role="alert">Clash Royale is not available for this account.</p>
         <button type="button" className="btn btn-ghost" onClick={onLeave}>Browse games</button>
     </section>;
     if (!data) return <section className={playCardClass}>
         <p role={error ? 'alert' : 'status'}>{error || 'Checking access…'}</p>
-        {roomId && <Link className="btn btn-ghost" to={lobbyPath}>Back to matchmaking</Link>}
     </section>;
     const profile = data.profile;
     const linkDisabled = busy || !!data.queue || activeMatch(data.match) || !data.configured;
@@ -349,7 +402,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
     const canPlay = freeDemo && !busy && !!profile && data.canQueue && !inMatch && !data.queue;
     return <>
         <section className={playCardClass} aria-label="Clash Royale matchmaking">
-            {!roomId && <>
+            {!inMatch && <>
                 <header className="clash-play-header"><div><span className="label">Clash Royale</span><h2>{format}</h2></div></header>
                 <PregameStakePicker
                     demo={{ checked: freeDemo, disabled: busy || !!data.queue || inMatch, onChange: setFreeDemo }}
@@ -378,11 +431,9 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 </details>
             </>}
             {error && <p role="alert" className="external-error">{error}</p>}
-            {inMatch && <Room match={data.match} self={data.self} now={now} busy={busy} act={act} />}
-            {roomId && data.match && !inMatch && <section><h2>Match result</h2>
-                {data.match.reason === 'mutual_abort' && <p>Both players agreed to abort. No result was recorded.</p>}
-                <ul className="external-history"><MatchResult match={data.match} self={data.self} /></ul>
-                <Link className="btn btn-ghost" to={lobbyPath}>Back to matchmaking</Link></section>}
+            {inMatch && (hasJoined(data.match, data.self)
+                ? <Link className="btn btn-primary" to={roomPath(data.match)}>Open match room</Link>
+                : <MatchEntrance match={data.match} self={data.self} now={now} busy={busy} onJoin={() => enterMatch(data.match)} />)}
         </section>
         {accountSlot && createPortal(
             <section className={extraCardClass} aria-label="Clash Royale account">
@@ -395,7 +446,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 </div>}
                 <p className="clash-play-caption">Private test · Not endorsed by Supercell</p>
             </section>, accountSlot)}
-        {adminSlot && data.admin && !roomId && createPortal(
+        {adminSlot && data.admin && createPortal(
             <details className={`${extraCardClass} external-review`}>
                 <summary>Test administration</summary><TesterAccess call={call} mode={mode} /><AdminReview call={call} />
             </details>, adminSlot)}

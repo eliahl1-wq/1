@@ -3,6 +3,7 @@ import { getVisibleGamemodes } from './gamemodes.js';
 export const CLASH_MODE = 'clash-royale';
 export const CLASH_CLASSIC_MODE = 'clash-royale-classic';
 export const isClashMode = mode => mode === CLASH_MODE || mode === CLASH_CLASSIC_MODE;
+export const clashMatchPath = roomId => `/external-games/room/${encodeURIComponent(roomId)}`;
 export function clashPregamePath({ pathname = '/pre-game', search = '', roomId, mode = CLASH_MODE } = {}) {
     const params = new URLSearchParams(search);
     params.set('mode', mode);
