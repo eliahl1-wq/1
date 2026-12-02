@@ -2223,7 +2223,8 @@ export default function PreGame() {
                 gestureEnabled={!isMatchmaking && !panelOpen && !showBugReport && !showCustomizer}
                 onClose={() => setModeDrawerOpen(false)} onSelect={chooseLobbyMode}
                 selectedMode={selectedMode} players={displayedPlayersByGamemode}
-                brAvailable={brAvailable} externalAccess={hasClashAccess || (!!tournamentId && user?.externalGamesAccess === true)} />
+                brAvailable={brAvailable} externalAccess={hasClashAccess || (!!tournamentId && user?.externalGamesAccess === true)}
+                externalPublicDemo={user?.externalGamesPublicDemo} />
 
             {/* Bottom navigation bar */}
             <div ref={modeDockRef} className="pregame-bottom-dock">

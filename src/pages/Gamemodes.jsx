@@ -45,7 +45,7 @@ export default function Gamemodes() {
         <AppTopbar />
         <main className="page-content mode-catalog-page">
             <ModeCatalog brAvailable={isBattleRoyaleAvailable(!!user?.isAdmin)} externalAccess={user?.externalGamesAccess}
-                players={players} selectedMode={selectedMode} onSelect={select} />
+                externalPublicDemo={user?.externalGamesPublicDemo} players={players} selectedMode={selectedMode} onSelect={select} />
         </main>
         <AppFooter />
     </div>;

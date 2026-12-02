@@ -22,7 +22,7 @@ export function ModeArtwork({ mode }) {
         : <GamemodePreview mode={mode} className="mode-discovery-art" fit />;
 }
 
-function ModeShelf({ shelf, selectedMode, players, onSelect }) {
+function ModeShelf({ shelf, selectedMode, players, onSelect, externalPublicDemo }) {
     const rail = useRef(null);
     const titleId = useId();
     const [scroll, setScroll] = useState({ left: false, right: false });
@@ -61,7 +61,7 @@ function ModeShelf({ shelf, selectedMode, players, onSelect }) {
                     onClick={() => onSelect(mode.id)}>
                     <div className="discovery-tile__art"><ModeArtwork mode={mode.id} /></div>
                     <div className="discovery-tile__top">
-                        <span className="discovery-tile__status">{external ? 'Private test' : <><i aria-hidden="true" />{getGamemodePlayingCount(players, mode.id)} playing</>}</span>
+                        <span className="discovery-tile__status">{external ? (externalPublicDemo ? 'Free Demo' : 'Private test') : <><i aria-hidden="true" />{getGamemodePlayingCount(players, mode.id)} playing</>}</span>
                         {selected ? <span className="discovery-tile__selected">Selected</span> : mode.badge && <GamemodeBadge type={mode.badge} />}
                     </div>
                     <div className="discovery-tile__caption">
@@ -74,7 +74,7 @@ function ModeShelf({ shelf, selectedMode, players, onSelect }) {
     </section>;
 }
 
-export default function ModeCatalog({ brAvailable, externalAccess, players, selectedMode, onSelect, titleId, inDrawer = false,
+export default function ModeCatalog({ brAvailable, externalAccess, externalPublicDemo, players, selectedMode, onSelect, titleId, inDrawer = false,
     searchQuery, onSearchChange }) {
     const [localQuery, setLocalQuery] = useState('');
     const query = searchQuery ?? localQuery;
@@ -94,7 +94,7 @@ export default function ModeCatalog({ brAvailable, externalAccess, players, sele
             </label>
         </header>
         <div className="discovery-shelves">
-            {rows.map(shelf => <ModeShelf key={shelf.id} shelf={shelf} selectedMode={selectedMode} players={players} onSelect={onSelect} />)}
+            {rows.map(shelf => <ModeShelf key={shelf.id} shelf={shelf} selectedMode={selectedMode} players={players} onSelect={onSelect} externalPublicDemo={externalPublicDemo} />)}
             {!rows.length && <div className="discovery-empty" role="status"><strong>No games found</strong><p>Try a game name like Slither or a mode like Battle Royale.</p><button type="button" className="btn btn-ghost" onClick={() => setQuery('')}>Clear search</button></div>}
         </div>
     </div>;
