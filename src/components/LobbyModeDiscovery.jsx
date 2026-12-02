@@ -1,4 +1,4 @@
-import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import ModeCatalog, { ModeArtwork, ModeChevron } from './ModeCatalog';
 import { getGamemodeConfig } from '../constants/gamemodes';
 import { getClashCatalogEntry, isClashMode } from '../constants/modeCatalog';
@@ -52,8 +52,6 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
         scrollMotion.current.frame = 0;
     }, []);
     const [active, setActive] = useState(false);
-    const [query, setQuery] = useState('');
-    const titleId = useId();
     const paint = useCallback(() => {
         const el = dialog.current;
         if (!el) return;
@@ -74,14 +72,14 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
         const el = dialog.current;
         const card = el?.querySelector('.discovery-tile');
         const dock = dockRef.current;
-        if (!el?.open || !card || !dock || query) return;
+        if (!el?.open || !card || !dock) return;
         const first = card.getBoundingClientRect().top - el.getBoundingClientRect().top + scrollport.current.scrollTop;
         const old = travel.current;
         const max = Math.max(1, el.offsetHeight - dock.offsetHeight - 22 - first);
         travel.current = { first, max, value: old.value >= old.max ? max : Math.min(old.value, max) };
         el.dataset.peekReady = 'true';
         paint();
-    }, [dockRef, query, paint]);
+    }, [dockRef, paint]);
     useLayoutEffect(() => {
         const el = dialog.current;
         el.show();
@@ -99,7 +97,6 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
         stopMotion();
         travel.current.value = 0;
         scrollport.current.scrollTop = 0;
-        setQuery('');
         paint();
         onClose();
         if (callback !== onClose) callback();
@@ -151,7 +148,7 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
                 motion.frame = 0;
                 dialog.current.dataset.scrollSettled = 'true';
                 apply(target);
-                if (!target) { setQuery(''); onClose(); }
+                if (!target) onClose();
             };
             if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
             dialog.current.dataset.scrollSettled = 'false';
@@ -167,15 +164,14 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
     } });
     return <>
         <div ref={backdrop} className="lobby-discovery-backdrop" aria-hidden="true" onClick={() => dismiss()} />
-        <dialog ref={dialog} className="lobby-discovery-drawer" aria-labelledby={titleId} aria-hidden="true">
+        <dialog ref={dialog} className="lobby-discovery-drawer" aria-label="Game library" aria-hidden="true">
             <div className="lobby-discovery-drawer__bar">
-                <span className="lobby-discovery-drawer__label">Game library</span>
                 <button ref={closeButton} type="button" className="discovery-icon-button" aria-label="Close game library" onClick={() => dismiss()}>
                     <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
                 </button>
             </div>
             <div ref={scrollport} className="lobby-discovery-drawer__inside">
-                <ModeCatalog {...catalogProps} inDrawer titleId={titleId} searchQuery={query} onSearchChange={setQuery}
+                <ModeCatalog {...catalogProps} inDrawer
                     onSelect={mode => dismiss(() => onSelect(mode))} />
             </div>
             <footer className="lobby-discovery-drawer__footer">

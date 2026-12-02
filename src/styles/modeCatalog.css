@@ -123,13 +123,10 @@ html:has(.lobby-discovery-drawer.is-expanded,.lobby-discovery-drawer.is-closing)
 .lobby-discovery-drawer__footer { display:flex; justify-content:center; padding:0 12px calc(2px + env(safe-area-inset-bottom,0px)); }
 .lobby-discovery-return .lobby-discovery-arrow { transform:rotate(180deg); animation:discover-arrow-turn 320ms ease both; }
 @keyframes discover-arrow-turn { from { transform:rotate(0deg); } to { transform:rotate(180deg); } }
-.lobby-discovery-drawer__bar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:calc(6px + env(safe-area-inset-top,0px)); color:#e7def4; font-size:.78rem; font-weight:700; }
+.lobby-discovery-drawer__bar { display:flex; align-items:center; justify-content:flex-end; padding-top:calc(6px + env(safe-area-inset-top,0px)); }
 .lobby-discovery-drawer__bar .discovery-icon-button { border:0; background:transparent; }
 .lobby-discovery-drawer__bar .discovery-icon-button:hover { background:#ffffff10; }
-.mode-discovery--drawer .discovery-masthead { padding:16px 0 20px; border:0; border-radius:0; background:none; }
-.mode-discovery--drawer .discovery-masthead::before { display:none; }
-.mode-discovery--drawer .discovery-shelves { padding-top:10px; }
-.mode-discovery--drawer .discovery-masthead h2 { font-size:clamp(1.9rem,4vw,2.85rem); margin-top:6px; }
+.mode-discovery--drawer .discovery-shelves { padding-top:0; }
 
 @media(min-width:850px) {
     .discovery-rail:not(:has(>.discovery-tile:nth-child(3))) { grid-auto-columns:calc((100% - 13px) / 2); }

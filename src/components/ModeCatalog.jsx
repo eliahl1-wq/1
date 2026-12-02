@@ -74,25 +74,21 @@ function ModeShelf({ shelf, selectedMode, players, onSelect, externalPublicDemo 
     </section>;
 }
 
-export default function ModeCatalog({ brAvailable, externalAccess, externalPublicDemo, players, selectedMode, onSelect, titleId, inDrawer = false,
-    searchQuery, onSearchChange }) {
-    const [localQuery, setLocalQuery] = useState('');
-    const query = searchQuery ?? localQuery;
-    const setQuery = onSearchChange ?? setLocalQuery;
+export default function ModeCatalog({ brAvailable, externalAccess, externalPublicDemo, players, selectedMode, onSelect, titleId, inDrawer = false }) {
+    const [query, setQuery] = useState('');
     const rows = getModeShelves({ brAvailable, externalAccess, query });
-    const Heading = inDrawer ? 'h2' : 'h1';
     return <div className={`mode-discovery${inDrawer ? ' mode-discovery--drawer' : ''}`}>
-        <header className="discovery-masthead">
+        {!inDrawer && <header className="discovery-masthead">
             <div>
-                {!inDrawer && <p className="discovery-eyebrow">Arenifi <span /> Game library</p>}
-                <Heading id={titleId}>Discover <em>games.</em></Heading>
+                <p className="discovery-eyebrow">Arenifi <span /> Game library</p>
+                <h1 id={titleId}>Discover <em>games.</em></h1>
                 <p className="discovery-intro">Pick a mode and head straight to its lobby.</p>
             </div>
             <label className="discovery-search">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>
                 <input type="search" aria-label="Search games" placeholder="Search games or modes" value={query} onChange={e => setQuery(e.target.value)} />
             </label>
-        </header>
+        </header>}
         <div className="discovery-shelves">
             {rows.map(shelf => <ModeShelf key={shelf.id} shelf={shelf} selectedMode={selectedMode} players={players} onSelect={onSelect} externalPublicDemo={externalPublicDemo} />)}
             {!rows.length && <div className="discovery-empty" role="status"><strong>No games found</strong><p>Try a game name like Slither or a mode like Battle Royale.</p><button type="button" className="btn btn-ghost" onClick={() => setQuery('')}>Clear search</button></div>}

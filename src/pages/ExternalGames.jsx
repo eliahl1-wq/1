@@ -307,7 +307,7 @@ function AdminReview({ call }) {
             <label><input type="checkbox" checked={paidOnly} onChange={e => setPaidOnly(e.target.checked)} /> Open SOL matches only</label>
             <button className="btn btn-ghost" disabled={busy}>Load review</button></form>
         {error && <p role="alert" className="external-error">{error}</p>}
-        {data && <><p>Provider: {data.provider.status} · {data.provider.at ? time(data.provider.at) : 'not checked'} · Matchmaking: {data.paused ? 'paused' : 'open subject to configuration'}. {data.realStakes ? 'Reviewed SOL pilot configured.' : 'Real stakes are disabled.'}</p>
+        {data && <><p>Provider: {data.provider.status} · {data.provider.at ? time(data.provider.at) : 'not checked'} · Matchmaking: {data.paused ? 'paused' : 'open subject to configuration'}. {data.realStakes ? 'SOL matches configured; results reviewed by an admin.' : data.realStakesRequested ? 'SOL requested, but the wallet or stake configuration is incomplete.' : 'Real stakes are disabled.'}</p>
             <div className="external-actions"><button className="btn btn-ghost" disabled={busy} onClick={() => run('sample')}>Inspect own battle modes</button><button className="btn btn-ghost" disabled={busy} onClick={() => run('toggle')}>{data.paused ? 'Resume matchmaking' : 'Pause matchmaking'}</button></div>
             {samples && <details open><summary>Own official battle metadata</summary><pre>{JSON.stringify(samples, null, 2)}</pre></details>}
             {Object.entries({ Matches: data.matches, 'Queue entries': data.queued, 'Account links': data.links, 'Administrative audit': data.audit }).map(([label, rows]) => <details key={label}><summary>{label} ({rows.length}, latest 40)</summary>
@@ -519,7 +519,8 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
             </section>, accountSlot)}
         {adminSlot && data.admin && createPortal(
             <details className={`${extraCardClass} external-review`}>
-                <summary>Test administration</summary><TesterAccess call={call} mode={mode} /><AdminReview call={call} />
+                <summary>{data.publicDemo ? 'Match administration' : 'Test administration'}</summary>
+                {!data.publicDemo && <TesterAccess call={call} mode={mode} />}<AdminReview call={call} />
             </details>, adminSlot)}
     </>;
 }
