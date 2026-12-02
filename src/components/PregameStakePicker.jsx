@@ -1,7 +1,7 @@
 import React from 'react';
 
-export function PregameStakeButton({ active = false, locked = false, needsSelection = false, children, ...props }) {
-    return <button type="button" className={`lobby-tier-btn${active ? ' lobby-tier-btn--active' : ''}${locked ? ' lobby-tier-btn--locked' : ''}${needsSelection ? ' lobby-tier-btn--needs-selection' : ''}`}
+export function PregameStakeButton({ active = false, locked = false, children, ...props }) {
+    return <button type="button" className={`lobby-tier-btn${active ? ' lobby-tier-btn--active' : ''}${locked ? ' lobby-tier-btn--locked' : ''}`}
         aria-pressed={active} {...props}>{children}</button>;
 }
 

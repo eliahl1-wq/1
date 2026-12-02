@@ -70,8 +70,22 @@ body:has(.page-shell--pregame)::-webkit-scrollbar,
 .lobby-mode-brief__details div { display:grid; gap:2px; }
 .lobby-mode-brief__details dt { color:#bab0c8; font-size:.66rem; }
 .lobby-mode-brief__details dd { display:flex; gap:5px; align-items:center; margin:0; font-weight:700; font-size:.79rem; }
-.lobby-mode-brief__browse { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:38px; padding:0 10px; border:1px solid #67558075; border-radius:8px; background:#262032; color:#e0d0f5; font-size:.77rem; font-weight:700; cursor:pointer; }
-.lobby-mode-brief__browse:hover { background:#362c47; }
+.lobby-mode-brief__browse {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    width:100%;
+    min-height:38px;
+    padding:0 14px;
+    border:1px solid var(--pregame-option-border);
+    border-radius:var(--r-full);
+    background:var(--pregame-option-bg);
+    color:var(--pregame-option-text);
+    font-size:.77rem;
+    font-weight:700;
+    cursor:pointer;
+}
+.lobby-mode-brief__browse:hover { background:var(--pregame-option-hover); }
 .lobby-mode-brief--clash .lobby-mode-brief__art { inset:0; mask-image:none; opacity:1; }
 .lobby-mode-brief--clash .clash-lobby-artwork img { inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 28%; filter:none; }
 .lobby-mode-brief--clash::after { background:linear-gradient(180deg,#10121a12 0%,#10121a94 38%,#10121aed 74%,#10121a 100%); }

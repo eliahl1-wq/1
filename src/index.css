@@ -49,6 +49,10 @@
   --accent-ink: #090a0d;
   --accent-dim: rgba(173, 152, 255, 0.10);
   --accent-border: rgba(173, 152, 255, 0.34);
+  --pregame-option-bg: #262032;
+  --pregame-option-hover: #362c47;
+  --pregame-option-border: #67558075;
+  --pregame-option-text: #e0d0f5;
 
   /* Solana green — profit/success */
   --green: #14F195;

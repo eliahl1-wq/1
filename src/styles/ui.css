@@ -574,48 +574,25 @@
 /* ─── Lobby Stake/Fee selection in play card ─── */
 .lobby-tier-row {
   display: flex;
-  gap: 4px;
+  gap: 8px;
   width: 100%;
-  box-sizing: border-box;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-xl);
-  background: rgba(0, 0, 0, 0.18);
 }
 
 .lobby-tier-btn {
-  position: relative;
   display: grid;
   place-items: center;
   flex: 1 1 0;
   min-width: 0;
   min-height: 36px;
-  padding: 5px 3px 8px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--border);
-  background: var(--bg-2);
-  color: var(--text-muted);
-  font: 680 0.75rem/1.15 var(--ui);
+  padding: 6px 3px;
+  border: 1px solid var(--pregame-option-border);
+  border-radius: var(--r-full);
+  background-color: var(--pregame-option-bg);
+  color: var(--pregame-option-text);
+  font: 710 0.85rem/1.2 var(--ui);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: background-color 180ms ease, border-color 180ms ease,
-    color 180ms ease, box-shadow 180ms ease, transform 140ms var(--ease-standard);
-}
-
-.lobby-tier-btn::after {
-  position: absolute;
-  bottom: 3px;
-  left: 50%;
-  width: min(22px, 42%);
-  height: 2px;
-  border-radius: var(--r-full);
-  background: var(--accent);
-  box-shadow: 0 0 9px var(--accent-border);
-  content: '';
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(-50%) scaleX(0.25);
-  transition: opacity 160ms ease, transform 240ms var(--ease-standard);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .lobby-tier-btn__amount {
@@ -632,41 +609,31 @@
 }
 
 .lobby-tier-btn:hover:not(:disabled) {
-  border-color: var(--border-2);
-  background-color: var(--bg-3);
-  color: var(--text-h);
+  background-color: var(--pregame-option-hover);
 }
 
 .lobby-tier-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  background-color: var(--pregame-option-bg);
 }
 
 .lobby-tier-btn:focus-visible {
-  z-index: 1;
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.lobby-tier-btn--needs-selection:not(:disabled) {
-  border-color: var(--accent-border);
+  outline-offset: 2px;
 }
 
 .lobby-tier-btn--active {
-  background-color: color-mix(in srgb, var(--accent) 15%, var(--bg-2));
-  border-color: color-mix(in srgb, var(--accent) 58%, var(--bg-2));
-  color: var(--text-bright);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.075), inset 0 -7px 12px var(--accent-dim);
-}
-
-.lobby-tier-btn--active::after {
-  opacity: 1;
-  transform: translateX(-50%) scaleX(1);
+  background-color: var(--accent);
+  border-color: rgba(255,255,255,.14);
+  color: var(--accent-ink);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
 }
 
 .lobby-tier-btn--active:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--accent) 22%, var(--bg-2));
-  border-color: var(--accent);
-  color: var(--text-bright);
+  background-color: var(--accent-hover);
+}
+
+.lobby-tier-btn--active:active:not(:disabled) {
+  background-color: var(--accent-pressed);
 }
 
 .lobby-tier-btn--locked,
@@ -676,13 +643,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lobby-tier-btn,
-  .lobby-tier-btn::after {
+  .lobby-tier-btn {
     transition: none;
-  }
-
-  .lobby-tier-btn:active:not(:disabled) {
-    transform: none;
   }
 }
 
@@ -5419,25 +5381,27 @@ input[type='checkbox']:focus-visible { box-shadow: var(--focus-ring); }
   justify-content:center;
   gap:7px;
   padding:0 18px;
-  border-radius:var(--r-md);
+  border-radius:var(--r-full);
   font-family:var(--ui);
   font-size:.94rem;
   font-weight:780;
   line-height:1;
   letter-spacing:.015em;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 2px 7px rgba(0,0,0,.15);
 }
 .play-btn-label{display:inline-flex;min-width:0;align-items:center;justify-content:center;line-height:1}
 .play-button-icon{display:block;width:15px;height:15px;margin:0;flex:0 0 15px;filter:none;transition:transform var(--duration-fast) var(--ease-standard)}
 .play-btn:hover:not(:disabled) .play-button-icon{transform:translateX(1px)}
 .play-btn-ready,.play-btn-login,.play-btn-rejoin{
-  background:linear-gradient(180deg,rgba(255,255,255,.13),transparent 82%) var(--accent);
-  border-color:rgba(255,255,255,.19);
+  background:var(--accent);
+  border-color:rgba(255,255,255,.14);
   color:var(--accent-ink);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 3px 9px rgba(0,0,0,.2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2);
 }
 .play-btn-ready:hover:not(:disabled),.play-btn-login:hover:not(:disabled),.play-btn-rejoin:hover:not(:disabled){
   background-color:var(--accent-hover);
+  border-color:rgba(255,255,255,.2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
+  transform:none;
   filter:none;
 }
 .play-btn:focus-visible{outline:2px solid var(--accent-hover);outline-offset:3px}

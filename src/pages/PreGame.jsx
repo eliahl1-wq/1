@@ -1830,7 +1830,6 @@ export default function PreGame() {
                                     tiers={tierOptions.map(tier => {
                                             const locked = isAlreadyInGame && activeEntryFee != null && tier !== activeEntryFee;
                                             const active = entryFeeForSession === tier;
-                                            const needsSelection = isAuthenticated && !!selectedMode && selectedEntryFee === null && !isAlreadyInGame;
                                             const isNormal5 = tier === 5 && !isBattleRoyaleMode && !isCompetitiveSlitherMode && !isSurvivMode;
                                             const hasFreeTicket = hasUnlockedFreeTicket(user);
                                             const isFreeTicketButton = isNormal5 && hasFreeTicket;
@@ -1840,7 +1839,6 @@ export default function PreGame() {
                                                     key={tier}
                                                     active={active && !freePlay}
                                                     locked={locked}
-                                                    needsSelection={needsSelection}
                                                     disabled={!selectedMode || locked || isMatchmaking || !!user?.freePlay}
                                                     onClick={() => {
                                                         if (isAlreadyInGame) return;

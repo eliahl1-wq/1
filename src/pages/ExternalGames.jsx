@@ -477,7 +477,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 <PregameStakePicker
                     demo={{ checked: freeDemo, disabled: busy || !!data.queue || inMatch, onChange: enabled => { setFreeDemo(enabled); setStake(null); } }}
                     tiers={paidTiers.length ? paidTiers.map(tier => <PregameStakeButton key={tier.stakeUsd}
-                        active={!freeDemo && stake === tier.stakeUsd} needsSelection={!freeDemo && stake === null && !!profile && !data.queue} disabled={busy || !!data.queue || !tier.stakeLamports}
+                        active={!freeDemo && stake === tier.stakeUsd} disabled={busy || !!data.queue || !tier.stakeLamports}
                         onClick={() => { setStake(tier.stakeUsd); setFreeDemo(false); }}>{tier.stakeLamports
                             ? renderEntryFee(tier.stakeUsd, { solAmount: tier.stakeLamports / 1_000_000_000 }) : `$${tier.stakeUsd}`}</PregameStakeButton>)
                         : clashStakes.map(amount => <PregameStakeButton key={amount}
