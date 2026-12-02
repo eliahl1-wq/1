@@ -18,9 +18,8 @@ const SCENE_ZOOM = { slither: 2, surviv: 2.35, agar: 1.42 };
 
 
 function familyForMode(mode) {
-    if (String(mode || '').includes('slither')) return 'slither';
-    if (mode === 'surviv') return 'surviv';
-    return 'agar';
+    const family = (mode || 'agar').replace(/^(competitive|br)-/, '');
+    return Object.hasOwn(SCENE_ZOOM, family) ? family : null;
 }
 
 function selectedOrPalette(selected, index, random, randomTokens) {
@@ -575,7 +574,7 @@ export default function PregameGameBackground({ mode, slitherColor, agarColor, s
     const family = familyForMode(mode);
 
     useEffect(() => {
-        if (paused) return undefined;
+        if (paused || !family) return undefined;
         const canvas = canvasRef.current;
         if (!canvas) return undefined;
         const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
@@ -663,7 +662,7 @@ export default function PregameGameBackground({ mode, slitherColor, agarColor, s
             slitherRenderer.destroy();
             survivRenderer.destroy();
         };
-    }, [mode, slitherColor, agarColor, survivColor, paused]);
+    }, [family, slitherColor, agarColor, survivColor, paused]);
 
     return (
         <div aria-hidden="true" style={{
@@ -683,7 +682,7 @@ export default function PregameGameBackground({ mode, slitherColor, agarColor, s
                 maskImage: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, transparent 75%)',
                 WebkitMaskImage: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, transparent 75%)',
             }} />
-            <canvas ref={canvasRef} style={{
+            {family && <canvas key={family} ref={canvasRef} style={{
                 position: 'absolute',
                 inset: 0,
                 display: 'block',
@@ -696,7 +695,7 @@ export default function PregameGameBackground({ mode, slitherColor, agarColor, s
                 transform: `scale(${SCENE_ZOOM[family] || 1})`,
                 transformOrigin: 'center',
                 willChange: 'transform',
-            }} />
+            }} />}
             <div style={{
                 position: 'absolute',
                 inset: 0,

@@ -1234,7 +1234,7 @@ export default function PreGame() {
                 slitherColor={selectedSkin}
                 agarColor={selectedSkinAgar}
                 survivColor={selectedSkinSurviv}
-                paused={showCustomizer || modeDrawerOpen || clashLobby}
+                paused={showCustomizer || modeDrawerOpen}
             />
 
             <AppTopbar>

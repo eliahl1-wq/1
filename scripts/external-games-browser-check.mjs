@@ -4,8 +4,8 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const origin = process.env.EXTERNAL_UI_ORIGIN || 'http://127.0.0.1:5179';
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : {}) });
 const profile = { tag: '#P0Y', name: 'Fixture Player', trophies: 1234, clan: 'Fixture Clan', linkedAt: new Date().toISOString() };
-const ownPlayerId = 'FixturePlayer';
-const opponentPlayerId = 'OtherFixture';
+const ownInvite = 'https://link.clashroyale.com/invite/friend/en?tag=P0Y&token=fixture1';
+const opponentInvite = 'https://link.clashroyale.com/invite/friend/en?tag=Q2L&token=fixture2';
 const stats = { wins: 0, draws: 0, losses: 0, winRate: null };
 const roomId = '12345678-1234-4abc-8def-123456789abc';
 const legacyRoomUrl = `${origin}/external-games/room/${roomId}`;
@@ -15,7 +15,7 @@ try {
     for (const kind of ['ordinary', 'denied', 'outsider', 'tester', 'admin']) {
         const page = await browser.newPage({ viewport: kind === 'tester' ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
         const errors = [], externalCalls = [];
-        let linked = false, phase = null, classicReads = 0, soloReads = 0;
+        let linked = false, phase = null, classicReads = 0, soloReads = 0, shared = false, abortRequested = false, chat = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(() => localStorage.setItem('token', 'ui-fixture-token'));
         await page.route('**/*', route => {
@@ -29,21 +29,38 @@ try {
                 externalCalls.push(path);
                 if (kind === 'denied' || kind === 'outsider' && url.searchParams.has('room')) return route.fulfill({ status: 404, json: {} });
                 if (path === '/profile') return route.fulfill({ json: profile });
-                if (path === '/link') { assert.deepEqual(req.postDataJSON(), { tag: profile.tag, playerId: ownPlayerId }); linked = true; return route.fulfill({ json: { ...profile, playerId: ownPlayerId } }); }
+                if (path === '/link') { assert.deepEqual(req.postDataJSON(), { tag: profile.tag }); linked = true; return route.fulfill({ json: profile }); }
                 if (path === '/queue') {
                     if (req.method() === 'POST') assert.deepEqual(req.postDataJSON(), { entry: 'free' });
                     phase = req.method() === 'POST' ? 'ready' : null;
                     return route.fulfill({ json: {} });
                 }
                 if (path.endsWith('/ready')) { phase = 'battle'; return route.fulfill({ json: {} }); }
+                if (path.endsWith('/friend-invite')) {
+                    assert.deepEqual(req.postDataJSON(), { url: ownInvite }); shared = true;
+                    return route.fulfill({ json: { ok: true } });
+                }
+                if (path.endsWith('/abort')) {
+                    abortRequested = req.postDataJSON().requested;
+                    return route.fulfill({ json: { ok: true } });
+                }
+                if (path.endsWith('/chat')) {
+                    chat.push({ id: String(chat.length), by: 'fixture', text: req.postDataJSON().text });
+                    return route.fulfill({ json: { ok: true } });
+                }
                 if (path === '/admin/access') return route.fulfill({ json: req.method() === 'POST' ? { username: 'Opponent', active: true } : [{ _id: 'tester', username: 'Opponent' }] });
                 if (path === '/admin') return route.fulfill({ json: { matches: [], queued: [], links: [], audit: [], paused: false, provider: { status: 'ok' } } });
                 if (path === '/admin/own-battles') return route.fulfill({ json: soloReads++ ? [{ battleTime: '20261201T130000.000Z', type: 'ladder', modeId: 5, modeName: 'FixtureOnly', sizes: [1, 1] }] : [] });
                 const classic = url.searchParams.get('mode') === 'classic-1v1';
                 if (classic) classicReads++;
-                return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' ? { ...profile, playerId: ownPlayerId } : null, canQueue: !classic, matchmaking: kind === 'tester',
+                return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' ? profile : null, canQueue: !classic, matchmaking: kind === 'tester',
                     configured: true, history: [], stats, match: phase ? { id: roomId, state: phase, ready: [],
-                        players: [{ id: 'fixture', ...profile, playerId: ownPlayerId }, { id: 'other', ...profile, tag: '#Q2L', name: 'Other Player', playerId: opponentPlayerId }], hostId: 'fixture',
+                        players: [{ id: 'fixture', ...profile }, { id: 'other', ...profile, tag: '#Q2L', name: 'Other Player' }], hostId: 'fixture',
+                        room: phase !== 'completed' ? {
+                            friendInvites: shared ? [{ by: 'fixture', url: ownInvite, expiresAt: new Date(Date.now() + 3_600_000) },
+                                { by: 'other', url: opponentInvite, expiresAt: new Date(Date.now() + 3_600_000) }] : [],
+                            canAbort: phase === 'ready', abortVotes: abortRequested ? ['fixture'] : [], chat,
+                        } : undefined,
                         deadline: new Date(Date.now() + 45_000).toISOString(), battleUntil: new Date(Date.now() + 45_000).toISOString() } : null } });
             }
             if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
@@ -121,29 +138,37 @@ try {
             const connect = page.getByRole('button', { name: 'Connect account', exact: true });
             await connect.waitFor();
             assert.equal(await page.locator('input[type="password"]').count(), 0);
-            assert.ok(await connect.isDisabled());
-            await account.getByRole('textbox', { name: 'Supercell Player ID', exact: true }).fill(ownPlayerId);
+            assert.equal(await account.getByRole('textbox', { name: 'Supercell Player ID', exact: true }).count(), 0);
             await connect.click();
             await account.getByRole('heading', { name: 'Your account', exact: true }).waitFor();
             await account.getByText('Fixture Player', { exact: true }).waitFor();
             assert.equal(await account.getByRole('textbox').count(), 0);
-            await account.getByRole('button', { name: 'Edit Player ID' }).click();
-            assert.equal(await account.getByRole('textbox', { name: 'Supercell Player ID', exact: true }).inputValue(), ownPlayerId);
-            await account.getByRole('button', { name: 'Save Player ID' }).click();
             await page.waitForFunction(() => {
                 const button = document.querySelector('.clash-play-content .play-btn-ready');
                 return button && getComputedStyle(button).backgroundColor === 'rgb(173, 152, 255)';
             });
             await play.click();
             await page.waitForURL(roomUrl);
-            await page.getByRole('button', { name: 'Accept match' }).click();
+            await page.getByRole('textbox', { name: 'Your Clash friend link' }).fill(ownInvite);
+            await page.getByRole('button', { name: 'Share friend link' }).click();
+            const addOpponent = page.getByRole('link', { name: 'Add opponent in Clash' });
+            await addOpponent.waitFor();
+            assert.equal(await addOpponent.getAttribute('href'), opponentInvite);
+            await page.waitForFunction(() => document.querySelector('.clash-invite-qr')?.naturalWidth > 0);
+            await page.getByRole('button', { name: 'Copy friend link' }).click();
+            await page.locator('.clash-invite-actions').getByText(/^(Copied|Copy manually)$/).first().waitFor();
+            await page.getByRole('textbox', { name: 'Message your opponent' }).fill('Hey, ready soon!');
+            await page.getByRole('button', { name: 'Send', exact: true }).click();
+            await page.getByRole('log').getByText('Hey, ready soon!', { exact: true }).waitFor();
+            await page.getByRole('button', { name: 'Abort game' }).click();
+            await page.getByText('Abort requested. Waiting for your opponent.', { exact: true }).waitFor();
+            await page.getByRole('button', { name: 'Withdraw abort request' }).click();
+            await page.getByRole('button', { name: 'Ready to play' }).click();
             await page.getByRole('heading', { name: 'Battle window', exact: true }).waitFor();
             await page.reload();
             await page.getByRole('heading', { name: 'Battle window', exact: true }).waitFor();
-            const opponent = page.locator('.clash-opponent-id');
-            await opponent.getByText(opponentPlayerId, { exact: true }).waitFor();
-            await opponent.getByRole('button', { name: 'Copy opponent ID' }).click();
-            await opponent.getByText(/^(Copied|Copy manually)$/).first().waitFor();
+            assert.equal(await page.getByRole('button', { name: 'Abort game' }).count(), 0);
+            await page.getByRole('log').getByText('Hey, ready soon!', { exact: true }).waitFor();
             await page.getByRole('button', { name: 'Copy match room link' }).click();
             await page.getByText(/^(Copied|Copy manually)$/).first().waitFor();
             phase = 'completed';

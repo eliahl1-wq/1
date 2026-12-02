@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import qrcode from 'qrcode-generator';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import PregamePlayButton from '../components/PregamePlayButton';
@@ -36,9 +37,8 @@ function Player({ profile, status }) {
     </div>;
 }
 
-function LinkAccountForm({ call, onLinked, disabled, currentProfile }) {
-    const [tag, setTag] = useState(currentProfile?.tag || ''), [profile, setProfile] = useState(currentProfile || null);
-    const [playerId, setPlayerId] = useState(currentProfile?.playerId || '');
+function LinkAccountForm({ call, onLinked, disabled }) {
+    const [tag, setTag] = useState(''), [profile, setProfile] = useState(null);
     const [busy, setBusy] = useState(false), [error, setError] = useState('');
     async function submit(event) {
         event.preventDefault();
@@ -47,7 +47,7 @@ function LinkAccountForm({ call, onLinked, disabled, currentProfile }) {
         try {
             if (!profile) setProfile(await call('/profile', 'POST', { tag }));
             else {
-                await call('/link', 'POST', { tag: profile.tag, playerId: playerId.trim() });
+                await call('/link', 'POST', { tag: profile.tag });
                 await onLinked();
             }
         } catch (err) { setError(err.message); }
@@ -56,18 +56,78 @@ function LinkAccountForm({ call, onLinked, disabled, currentProfile }) {
     return <form className="clash-link-form" onSubmit={submit}>
             {!profile ? <label>Clash Royale player tag<input className="input" required value={tag} maxLength={16}
                 onChange={e => setTag(e.target.value)} placeholder="#PLAYER" autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={disabled || busy} /></label>
-                : <>{!currentProfile && <Player profile={profile} />}
-                    <label>Supercell Player ID<input className="input" required maxLength={64} value={playerId} placeholder="e.g. BraveBarbarian"
-                        autoComplete="off" autoCorrect="off" spellCheck={false} onChange={event => setPlayerId(event.target.value)} disabled={disabled || busy} /></label>
-                    <p>Use the ID shown next to your Clash profile icon, not your #tag. Only your matched opponent sees it during a match.</p></>}
+                : <><Player profile={profile} /><p>Confirm this player tag for the private Free Demo.</p></>}
             {error && <p className="external-error" role="alert">{error}</p>}
             <div className="external-actions">
-                {profile && !currentProfile && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setProfile(null); setPlayerId(''); setError(''); }}>Change tag</button>}
-                <button type="submit" className="btn btn-primary" disabled={disabled || busy || !(profile ? playerId.trim() : tag.trim())}>
-                    {busy ? 'Saving…' : currentProfile ? 'Save Player ID' : profile ? 'Connect account' : 'Look up profile'}
+                {profile && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setProfile(null); setError(''); }}>Change tag</button>}
+                <button type="submit" className="btn btn-primary" disabled={disabled || busy || (!profile && !tag.trim())}>
+                    {busy ? 'Checking…' : profile ? 'Connect account' : 'Look up profile'}
                 </button>
             </div>
         </form>;
+}
+
+function FriendInvitePanel({ invites, self, now, busy, onShare }) {
+    const [url, setUrl] = useState('');
+    const own = invites.find(invite => invite.by === self);
+    const opponent = invites.find(invite => invite.by !== self);
+    const qr = useMemo(() => {
+        if (!opponent?.url) return null;
+        const code = qrcode(0, 'M');
+        code.addData(opponent.url);
+        code.make();
+        return code.createDataURL(5, 20);
+    }, [opponent?.url]);
+    const timeLeft = invite => {
+        const left = seconds(invite.expiresAt, now);
+        return left >= 3600 ? `${Math.floor(left / 3600)}h ${minutes(left % 3600)}` : minutes(left);
+    };
+    return <section className="clash-play-section clash-room-invites" aria-label="Clash friend invites">
+        <h3>Add each other in Clash</h3>
+        <p>Already friends? Skip this step. Otherwise, one player opens Clash Royale → Social → Add Friends → Share Link, then pastes a fresh link here.</p>
+        <form className="clash-room-form" onSubmit={async event => { event.preventDefault(); if (!busy && url.trim() && await onShare(url.trim())) setUrl(''); }}>
+            <label htmlFor="clash-friend-url">Your Clash friend link</label>
+            <input id="clash-friend-url" type="url" inputMode="url" className="input" maxLength={512} required autoComplete="off"
+                placeholder="https://link.clashroyale.com/…" value={url} onChange={event => setUrl(event.target.value)} disabled={busy} />
+            <button type="submit" className="btn btn-ghost" disabled={busy || !url.trim()}>{own ? 'Replace friend link' : 'Share friend link'}</button>
+        </form>
+        {own && <p>Your link: {seconds(own.expiresAt, now) ? `about ${timeLeft(own)} left` : 'expired'}</p>}
+        {opponent && (seconds(opponent.expiresAt, now) ? (
+            <div className="clash-invite-actions">
+                {qr && <img className="clash-invite-qr" width={152} height={152} alt="Scan to add your opponent in Clash Royale" src={qr} />}
+                <div>
+                    <a className="btn btn-primary" href={opponent.url} target="_blank" rel="noopener noreferrer">Add opponent in Clash</a>
+                    <CopyButton key={opponent.url} value={opponent.url}>Copy friend link</CopyButton>
+                    <p>Estimated expiry: {timeLeft(opponent)}</p>
+                </div>
+            </div>
+        ) : <p>Opponent’s invite expired. Ask for a new one in chat.</p>)}
+        <p className="clash-play-caption">Link expiry is estimated from sharing. Links are only shared in this room.</p>
+    </section>;
+}
+
+function MatchChat({ messages, self, busy, onSend }) {
+    const [text, setText] = useState('');
+    const log = useRef(null);
+    const count = messages.at(-1)?.id;
+    useEffect(() => {
+        if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    }, [count]);
+    return <section className="clash-play-section clash-room-chat" aria-label="Match chat">
+        <h3>Match chat</h3>
+        <div className="clash-chat-log" role="log" aria-label="Messages" ref={log}>
+            {messages.length === 0 && <p>No messages yet.</p>}
+            {messages.map(message => <div key={message.id} className={`clash-chat-message${message.by === self ? ' is-own' : ''}`}>
+                <small>{message.by === self ? 'You' : 'Opponent'}</small><span>{message.text}</span>
+            </div>)}
+        </div>
+        <form className="clash-room-form" onSubmit={async event => { event.preventDefault(); if (!busy && text.trim() && await onSend(text.trim())) setText(''); }}>
+            <label htmlFor="clash-chat-text">Message your opponent</label>
+            <input id="clash-chat-text" className="input" autoComplete="off" maxLength={300} value={text}
+                onChange={event => setText(event.target.value)} placeholder="Write a message…" disabled={busy} />
+            <button className="btn btn-ghost" disabled={busy || !text.trim()}>Send</button>
+        </form>
+    </section>;
 }
 
 function Room({ match, self, now, busy, act }) {
@@ -76,26 +136,32 @@ function Room({ match, self, now, busy, act }) {
     const accepted = match.ready.includes(self);
     const verifies = match.state === 'battle' && now >= +new Date(match.battleUntil);
     const startsIn = match.opensAt ? seconds(match.opensAt, now) : 0;
-    const opponent = match.players.find(player => player.id !== self);
-    return <section className="clash-play-section external-room" aria-live="polite">
+    const room = match.room;
+    const abortVotes = room?.abortVotes || [];
+    const voted = abortVotes.includes(self);
+    const roomAction = (action, body) => act(`/matches/${match.id}/${action}`, 'POST', body);
+    const roomOpen = seconds(match.deadline, now) > 0;
+    return <section className="clash-play-section external-room mp-block mp-no-track">
         <header className="external-section-header"><div><span className="external-kicker">{format} · Free Demo</span><h2>{verifies ? 'Verifying match result…' : labels[match.state]}</h2></div>
             {['ready', 'battle'].includes(match.state) && <span className="external-clock">{verifies ? 'Checking logs' : minutes(seconds(match.deadline, now))}</span>}</header>
         <div className="external-versus">{match.players.map(player => <Player key={player.id} profile={player} status={match.state === 'ready' ? match.ready.includes(player.id) ? 'Ready' : 'Waiting' : player.id === match.hostId ? 'Host' : 'Challenger'} />)}</div>
         <div className="external-actions"><CopyButton value={`${window.location.origin}${roomPath(match)}`}>Copy match room link</CopyButton><small>Only the two matched players can open this room.</small></div>
-        {match.state === 'ready' && <><p>{accepted ? 'Accepted. Waiting for your opponent.' : 'Both players must accept to open the match.'}</p>
-            <div className="external-actions"><button className="btn btn-ghost" disabled={busy} onClick={() => act(`/matches/${match.id}/ready`, 'POST', { accept: false })}>Decline</button>
-                <button className="btn btn-primary" disabled={accepted || busy || !seconds(match.deadline, now)} onClick={() => act(`/matches/${match.id}/ready`, 'POST', { accept: true })}>Accept match</button></div></>}
+        {match.state === 'ready' && room && roomOpen && <FriendInvitePanel invites={room.friendInvites} self={self} now={now} busy={busy} onShare={url => roomAction('friend-invite', { url })} />}
+        {match.state === 'ready' && <><p>{accepted ? 'Ready. Waiting for your opponent.' : 'Mark ready once you can invite or accept your opponent in Clash.'}</p>
+            <button className="btn btn-primary" disabled={accepted || busy || !roomOpen || !!abortVotes.length} onClick={() => roomAction('ready', { accept: true })}>Ready to play</button></>}
+        {room?.canAbort && roomOpen && <div className="clash-play-section clash-room-abort">
+            <button className={`btn ${voted ? 'btn-ghost' : 'clash-abort-button'}`} disabled={busy}
+                onClick={() => roomAction('abort', { requested: !voted })}>
+                {voted ? 'Withdraw abort request' : abortVotes.length ? 'Confirm abort' : 'Abort game'}
+            </button>
+            <p role="status">{voted ? 'Abort requested. Waiting for your opponent.' : abortVotes.length ? 'Your opponent requested an abort. Both must agree.' : 'Both players must agree to abort before the battle window starts.'}</p>
+        </div>}
         {match.state === 'baseline' && <p>Reading both official battle logs. Do not start a battle yet.</p>}
         {match.state === 'battle' && (verifies ? <p>Arenifi is comparing official battle logs from both accounts. The result is independent of whether this page stays open.</p>
             : startsIn > 0 ? <p>Wait {startsIn} seconds before starting.</p>
-            : <>{opponent?.playerId ? <>
-                <p>Already friends? Skip adding each other. Otherwise, copy the Player ID below and enter it in Clash Royale under Supercell ID → Friends → Add Friend.</p>
-                <div className="clash-opponent-id"><span>Opponent’s Player ID</span><strong>{opponent.playerId}</strong>
-                    <CopyButton key={opponent.playerId} value={opponent.playerId}>Copy opponent ID</CopyButton>
-                </div>
-            </> : opponent && <p>This older room has no saved Player ID. If you aren’t friends yet, use the in-game friend invite.</p>}
-                <p>{host ? `Then invite your opponent to a ${format} Friendly Battle from Social in Clash Royale.` : `Then accept your opponent’s ${format} Friendly Battle in Clash Royale.`}</p>
+            : <><p>{host ? `Invite your opponent to a ${format} Friendly Battle from Social in Clash Royale.` : `Accept your opponent’s ${format} Friendly Battle in Clash Royale.`}</p>
                 <p className="external-tip">Play exactly one {format} battle before {time(match.battleUntil)}. The room link brings you back here; it does not launch the battle in Clash Royale.</p></>)}
+        {room && roomOpen && <MatchChat messages={room.chat} self={self} busy={busy} onSend={text => roomAction('chat', { text })} />}
     </section>;
 }
 
@@ -205,7 +271,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
     const classic = mode === CLASH_CLASSIC_MODE;
     const format = getClashCatalogEntry(mode).subtitle;
     const lobbyPath = clashPregamePath({ pathname: location.pathname, search: location.search, mode });
-    const [data, setData] = useState(null), [closed, setClosed] = useState(false), [error, setError] = useState(''), [linking, setLinking] = useState(false);
+    const [data, setData] = useState(null), [closed, setClosed] = useState(false), [error, setError] = useState('');
     const [busy, setBusy] = useState(false), [now, setNow] = useState(Date.now());
     const [freeDemo, setFreeDemo] = useState(true);
     const sequence = useRef(0), reading = useRef(null), mutation = useRef(false), clockOffset = useRef(0), tracking = useRef(false);
@@ -248,7 +314,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
     }
     useEffect(() => {
         inaccessibleRoom.current = false;
-        setData(null); setError(''); setLinking(false); setClosed(false);
+        setData(null); setError(''); setClosed(false);
         refresh();
         const poll = () => { if ((!document.hidden || tracking.current) && !reading.current && !mutation.current && !inaccessibleRoom.current) refresh(); };
         const polling = setInterval(poll, 2500);
@@ -257,12 +323,12 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
         return () => { sequence.current++; clearInterval(polling); clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
     }, [token, roomId, mode]);
     async function act(path, method, body) {
-        if (mutation.current) return;
+        if (mutation.current) return false;
         mutation.current = true;
         sequence.current++;
         setBusy(true); setError('');
-        try { await call(path, method, body); await refresh(); }
-        catch (error) { setError(error.message); }
+        try { await call(path, method, body); await refresh(); return true; }
+        catch (error) { setError(error.message); return false; }
         finally { mutation.current = false; setBusy(false); }
     }
     if (closed) return <section className={playCardClass}>
@@ -280,7 +346,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
             : !data.configured ? 'Setup required: add a Clash Royale Developer API key to the backend.'
                 : `Setup required: confirm a ${format} Friendly Battle in the official logs.`);
     const inMatch = activeMatch(data.match);
-    const canPlay = freeDemo && !busy && !!profile?.playerId && data.canQueue && !inMatch && !data.queue;
+    const canPlay = freeDemo && !busy && !!profile && data.canQueue && !inMatch && !data.queue;
     return <>
         <section className={playCardClass} aria-label="Clash Royale matchmaking">
             {!roomId && <>
@@ -300,7 +366,6 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                     <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('/queue', 'DELETE')}>Cancel</button>
                 </div>}
                 {!profile && <p className="clash-play-caption">Connect your Clash account to play.</p>}
-                {profile && !profile.playerId && <p className="clash-play-caption">Add your Supercell Player ID to play.</p>}
                 {setup && <p className="external-tip">{setup}</p>}
                 {classic && data.admin && !data.queue && !inMatch && <ClassicSoloCheck call={call} linked={!!profile} />}
                 <details className="hiw-wrap clash-game-details">
@@ -315,6 +380,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
             {error && <p role="alert" className="external-error">{error}</p>}
             {inMatch && <Room match={data.match} self={data.self} now={now} busy={busy} act={act} />}
             {roomId && data.match && !inMatch && <section><h2>Match result</h2>
+                {data.match.reason === 'mutual_abort' && <p>Both players agreed to abort. No result was recorded.</p>}
                 <ul className="external-history"><MatchResult match={data.match} self={data.self} /></ul>
                 <Link className="btn btn-ghost" to={lobbyPath}>Back to matchmaking</Link></section>}
         </section>
@@ -323,14 +389,10 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 <h2>{profile ? 'Your account' : 'Connect Clash Royale'}</h2>
                 {profile && <Player profile={profile} status="Linked" />}
                 {!profile && <p>Connect your player tag to queue for a friendly 1v1.</p>}
-                {(!profile?.playerId || linking) && <LinkAccountForm key={profile?.tag || 'new'} currentProfile={profile} call={call}
-                    disabled={linkDisabled} onLinked={async () => { await refresh(); setLinking(false); }} />}
-                {profile?.playerId && !linking && <div className="external-actions">
-                    <small>Player ID: {profile.playerId}</small>
-                    <button type="button" className="btn btn-ghost" disabled={linkDisabled} onClick={() => setLinking(true)}>Edit Player ID</button>
+                {!profile && <LinkAccountForm call={call} disabled={linkDisabled} onLinked={refresh} />}
+                {profile && <div className="external-actions">
                     <button type="button" className="btn btn-ghost" disabled={busy || !!data.queue || activeMatch(data.match)} onClick={() => act('/unlink', 'POST')}>Disconnect</button>
                 </div>}
-                {profile && linking && <button type="button" className="btn btn-ghost clash-link-cancel" onClick={() => setLinking(false)}>Cancel linking</button>}
                 <p className="clash-play-caption">Private test · Not endorsed by Supercell</p>
             </section>, accountSlot)}
         {adminSlot && data.admin && !roomId && createPortal(

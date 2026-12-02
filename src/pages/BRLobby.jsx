@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { io } from 'socket.io-client';
-import Background from '../components/Background';
+import PregameGameBackground from '../components/PregameGameBackground';
 import { normalizeBREntryFee, formatUsd } from '../constants/economy';
 import { getOrCreatePresenceId } from '../utils/sitePresence';
 import '../styles/ui.css';
@@ -155,7 +155,12 @@ export default function BRLobby() {
 
     return (
         <div className={`br-lobby-shell${variant === 'surviv' ? ' br-lobby-shell--surviv' : ''}`}>
-            <Background />
+            <PregameGameBackground
+                mode={brMode}
+                slitherColor={localStorage.getItem('selected_skin')}
+                agarColor={localStorage.getItem('selected_skin_agar')}
+                survivColor={localStorage.getItem('selected_skin_surviv')}
+            />
             <nav className="topbar" style={{ width: '100%', zIndex: 2 }}>
                 <div className="topbar-left">
                     <button type="button" className="logo" onClick={() => navigate('/pre-game')} aria-label="Arenifi home">
