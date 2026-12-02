@@ -5139,6 +5139,7 @@ input[type='checkbox']:focus-visible { box-shadow: var(--focus-ring); }
 .admin-wallet-card__title{margin:0;color:var(--text-h);font-size:.76rem;font-weight:760;letter-spacing:.06em;text-transform:uppercase}
 .admin-wallet-card__badge{padding:3px 7px;border:1px solid color-mix(in srgb,var(--admin-wallet-accent,var(--accent)) 38%,transparent);border-radius:var(--r-sm);color:var(--admin-wallet-accent,var(--accent));font-size:.62rem;font-weight:720;letter-spacing:.05em;text-transform:uppercase}
 .admin-wallet-card__address{margin:0 0 18px;color:var(--text-subtle);font-size:.72rem}
+.admin-wallet-card__address--full{overflow-wrap:anywhere;user-select:all;cursor:text}
 .admin-wallet-card__balance{margin:0;color:var(--text-h);font-size:clamp(1.65rem,3vw,2.05rem);font-weight:800;letter-spacing:-.045em}
 .admin-wallet-card__fiat{margin:4px 0 0;color:var(--text-muted);font-size:.9rem;font-weight:650}
 .admin-stat-card{padding:18px 20px;border-color:var(--border);border-radius:var(--r-md);background:rgba(255,255,255,.016)!important;box-shadow:none!important}

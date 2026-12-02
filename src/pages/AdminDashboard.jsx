@@ -353,18 +353,25 @@ function AdminPager({ page, totalPages, total, pageSize, onChange }) {
     );
 }
 
-function WalletCard({ title, label, address, sol, usd, themeColor }) {
+function WalletCard({ title, label, address, sol, usd, themeColor, fullAddress = false }) {
     return (
         <article className="admin-wallet-card" style={{ '--admin-wallet-accent': themeColor }}>
             <div className="admin-wallet-card__header">
                 <p className="admin-wallet-card__title">{title}</p>
                 {label && <span className="admin-wallet-card__badge">{label}</span>}
             </div>
-            {address && <p className="admin-wallet-card__address mono">{truncateAddr(address)}</p>}
+            {address && <p className={`admin-wallet-card__address mono${fullAddress ? ' admin-wallet-card__address--full' : ''}`}>{fullAddress ? address : truncateAddr(address)}</p>}
             <p className="admin-wallet-card__balance mono">{sol}</p>
             <p className="admin-wallet-card__fiat mono">{usd}</p>
         </article>
     );
+}
+
+function ClashWalletCard({ title, label, wallet, supported, themeColor }) {
+    return <WalletCard title={title} label={wallet ? label : supported ? 'Not configured' : 'Backend status unavailable'}
+        address={wallet?.address} fullAddress themeColor={themeColor}
+        sol={wallet?.balanceSol == null ? '—' : `${wallet.balanceSol.toLocaleString(undefined, { maximumFractionDigits: 9 })} SOL`}
+        usd={wallet?.balanceUsd == null ? '—' : formatUsd(wallet.balanceUsd)} />;
 }
 
 function StatCard({ label, value, sub }) {
@@ -2693,9 +2700,11 @@ export default function AdminDashboard() {
                         </details>
 
                         <details className="admin-overview-details">
-                            <summary><span><strong>On-chain wallets</strong><small>House, rewards, tournaments and owner funds</small></span><i>›</i></summary>
+                            <summary><span><strong>On-chain wallets</strong><small>House, rewards, tournaments, Clash and owner funds</small></span><i>›</i></summary>
                             <div className="admin-overview-wallet-grid">
                                 <WalletCard title="Main House" label="Automated" address={wallets?.mainHouse?.address} sol={wallets?.mainHouse ? formatSol(wallets.mainHouse.balanceSol) : '—'} usd={wallets?.mainHouse ? formatUsd(wallets.mainHouse.balanceUsd) : '—'} themeColor="#3b82f6" />
+                                <ClashWalletCard title="Clash Escrow" label="Holds match stakes" supported={!!wallets?.clashWallets} wallet={wallets?.clashWallets?.escrow} themeColor="#f59e0b" />
+                                <ClashWalletCard title="Clash Fee Payer" label="Network fees" supported={!!wallets?.clashWallets} wallet={wallets?.clashWallets?.feePayer} themeColor="#7c8aff" />
                                 <WalletCard title="Reward Wallet" label="Rewards & Affiliates" address={wallets?.rewardWallet?.address} sol={wallets?.rewardWallet ? formatSol(wallets.rewardWallet.balanceSol) : '—'} usd={wallets?.rewardWallet ? formatUsd(wallets.rewardWallet.balanceUsd) : '—'} themeColor="#a855f7" />
                                 <WalletCard title="Tournament Wallet" label="Entry Fees & Prizes" address={wallets?.tournamentWallet?.address} sol={wallets?.tournamentWallet ? formatSol(wallets.tournamentWallet.balanceSol) : '—'} usd={wallets?.tournamentWallet ? formatUsd(wallets.tournamentWallet.balanceUsd) : '—'} themeColor="#ec4899" />
                                 <WalletCard title="Owner Vault" label="Profits" address={wallets?.ownerVault?.address} sol={wallets?.ownerVault ? formatSol(wallets.ownerVault.balanceSol) : '—'} usd={wallets?.ownerVault ? formatUsd(wallets.ownerVault.balanceUsd) : '—'} themeColor="#22c55e" />
