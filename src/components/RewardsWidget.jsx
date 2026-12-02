@@ -422,7 +422,7 @@ export default function RewardsWidget() {
                     <div className="sol-price-pill" style={{ position: 'static', margin: 0, height: '28px', display: 'flex', alignItems: 'center', gap: '6px', boxSizing: 'border-box' }}>
                         <SolLogo size={14} />
                         <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--green)', fontWeight: 700 }}>
-                            ${(user?.solPrice || 64).toFixed(2)}
+                            {user?.liveSolPrice > 0 ? `$${user.liveSolPrice.toFixed(2)}` : '—'}
                         </span>
                     </div>
                 )}

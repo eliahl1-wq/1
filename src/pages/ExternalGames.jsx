@@ -39,9 +39,8 @@ function Player({ profile, status, caption }) {
     </div>;
 }
 
-function LinkAccountForm({ call, onLinked, disabled, verifyOwnership, initialProfile }) {
-    const [tag, setTag] = useState(''), [profile, setProfile] = useState(initialProfile || null);
-    const [ownershipToken, setOwnershipToken] = useState('');
+function LinkAccountForm({ call, onLinked, disabled }) {
+    const [tag, setTag] = useState(''), [profile, setProfile] = useState(null);
     const [busy, setBusy] = useState(false), [error, setError] = useState('');
     async function submit(event) {
         event.preventDefault();
@@ -50,8 +49,7 @@ function LinkAccountForm({ call, onLinked, disabled, verifyOwnership, initialPro
         try {
             if (!profile) setProfile(await call('/profile', 'POST', { tag }));
             else {
-                await call('/link', 'POST', { tag: profile.tag, ...(verifyOwnership && { token: ownershipToken.trim() }) });
-                setOwnershipToken('');
+                await call('/link', 'POST', { tag: profile.tag });
                 await onLinked();
             }
         } catch (err) { setError(err.message); }
@@ -60,16 +58,12 @@ function LinkAccountForm({ call, onLinked, disabled, verifyOwnership, initialPro
     return <form className="clash-link-form mp-block mp-no-track" onSubmit={submit}>
             {!profile ? <label>Clash Royale player tag<input className="input" required value={tag} maxLength={16}
                 onChange={e => setTag(e.target.value)} placeholder="#PLAYER" autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={disabled || busy} /></label>
-                : <>{!initialProfile && <Player profile={profile} />}{verifyOwnership ? <>
-                    <p>Copy your API token from Clash Royale → Settings. Never enter your Supercell ID password or recovery code.</p>
-                    <label>In-game API token<input className="input" type="password" autoComplete="off" required maxLength={64}
-                        value={ownershipToken} onChange={event => setOwnershipToken(event.target.value)} disabled={disabled || busy} /></label>
-                </> : <p>Confirm this player tag for the private Free Demo.</p>}</>}
+                : <><Player profile={profile} /><p>Confirm this player tag for Free Demo.</p></>}
             {error && <p className="external-error" role="alert">{error}</p>}
             <div className="external-actions">
-                {profile && !initialProfile && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setProfile(null); setOwnershipToken(''); setError(''); }}>Change tag</button>}
-                <button type="submit" className="btn btn-primary" disabled={disabled || busy || (!profile && !tag.trim()) || (profile && verifyOwnership && !ownershipToken.trim())}>
-                    {busy ? 'Checking…' : profile ? verifyOwnership ? 'Verify account' : 'Connect account' : 'Look up profile'}
+                {profile && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setProfile(null); setError(''); }}>Change tag</button>}
+                <button type="submit" className="btn btn-primary" disabled={disabled || busy || (!profile && !tag.trim())}>
+                    {busy ? 'Checking…' : profile ? 'Connect account' : 'Look up profile'}
                 </button>
             </div>
         </form>;
@@ -423,7 +417,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
             : !data.configured ? 'Setup required: add a Clash Royale Developer API key to the backend.'
                 : `Setup required: confirm a ${format} Friendly Battle in the official logs.`);
     const inMatch = activeMatch(data.match);
-    const canPlay = freeDemo && !busy && !!profile && !data.needsOwnershipProof && data.canQueue && !inMatch && !data.queue;
+    const canPlay = freeDemo && !busy && !!profile && data.canQueue && !inMatch && !data.queue;
     return <>
         <section className={playCardClass} aria-label="Clash Royale matchmaking">
             {!inMatch && <>
@@ -444,7 +438,6 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 {data.queue && <ClashSearchCard format={modeTitle(data.queue.mode)} elapsed={minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}
                     busy={busy} onCancel={() => act('/queue', 'DELETE')} />}
                 {!profile && <p className="clash-play-caption">Connect your Clash account to play.</p>}
-                {profile && data.needsOwnershipProof && <p className="clash-play-caption">Verify your Clash account to join the public queue.</p>}
                 {setup && <p className="external-tip">{setup}</p>}
                 {classic && data.admin && !data.queue && !inMatch && <ClassicSoloCheck call={call} linked={!!profile} />}
                 <details className="hiw-wrap clash-game-details">
@@ -464,10 +457,9 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
         {accountSlot && createPortal(
             <section className={`${extraCardClass} clash-account-card`} aria-label="Clash Royale account">
                 <div className="clash-account-heading"><span className="clash-lobby-icon"><ClashIcon name={profile ? 'shield' : 'link'} size={18} /></span><div><span className="external-kicker">Player profile</span><h2>{profile ? 'Your account' : 'Connect Clash Royale'}</h2></div></div>
-                {profile && <Player profile={profile} status={data.needsOwnershipProof ? 'Unverified' : 'Linked'} />}
+                {profile && <Player profile={profile} status="Linked" />}
                 {!profile && <p>Connect your player tag to queue for a friendly 1v1.</p>}
-                {(!profile || data.needsOwnershipProof) && <LinkAccountForm key={profile?.tag || 'new-link'} call={call} disabled={linkDisabled} onLinked={refresh}
-                    verifyOwnership={data.publicDemo} initialProfile={profile} />}
+                {!profile && <LinkAccountForm call={call} disabled={linkDisabled} onLinked={refresh} />}
                 {profile && <div className="external-actions">
                     <button type="button" className="btn btn-ghost" disabled={busy || !!data.queue || activeMatch(data.match)} onClick={() => act('/unlink', 'POST')}>Disconnect</button>
                 </div>}
