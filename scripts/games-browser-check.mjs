@@ -34,11 +34,22 @@ try {
         const page = await context.newPage();
         page.on('pageerror', error => errors.push(`${mode}: ${error.message}`));
         await page.goto(`${origin}/br-lobby`);
-        await page.getByText(new RegExp(`BATTLE ROYALE — ${mode.toUpperCase()}`)).waitFor();
+        await page.getByRole('region', { name: new RegExp(`Battle Royale · ${mode}`) }).waitFor();
         await fetch(`${api}/fixture/fill?variant=${mode}`, { method: 'POST' });
         await page.waitForURL(mode === 'agar' ? '**/game' : '**/slither-game', { timeout: 30000 });
         const canvas = page.locator('canvas.gameplay-cursor-surface');
         await canvas.waitFor();
+        if (process.env.MATCH_UI_ONLY === '1') {
+            await page.getByRole('heading', { name: 'Fight!', exact: true }).waitFor();
+            await waitFor(async () => (await fixture()).status === 'active');
+            await page.locator('.match-stage-backdrop--br-intro').waitFor({ state: 'detached' });
+            assert.ok((await fetch(`${api}/fixture/finish`, { method: 'POST' })).ok);
+            await page.getByRole('heading', { name: 'You Won!', exact: true }).waitFor();
+            await waitFor(async () => !(await fixture()).matchId);
+            results.push({ mode, sharedIntroAndVictory: true });
+            await context.close();
+            continue;
+        }
         await waitFor(async () => (await fixture()).status === 'active');
         await page.waitForTimeout(1200);
         const before = await fixture();

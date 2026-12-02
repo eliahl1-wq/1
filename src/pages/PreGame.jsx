@@ -15,6 +15,7 @@ import AppFooter from '../components/AppFooter';
 import GuestWelcomeBanner from '../components/GuestWelcomeBanner';
 import { LobbyModeCard, LobbyModeDrawer, LobbyModeHandle } from '../components/LobbyModeDiscovery';
 import PregamePlayButton from '../components/PregamePlayButton';
+import { MatchSignal } from '../components/MatchPresentation';
 import PregameStakePicker from '../components/PregameStakePicker';
 import { clashMatchPath, clashPregamePath, clearClashPregame, getGamemodePlayingCount, isClashMode, readClashPregame } from '../constants/modeCatalog';
 import RewardsWidget from '../components/RewardsWidget';
@@ -1205,7 +1206,7 @@ export default function PreGame() {
                 };
 
     const playBtnLabel = isMatchmaking
-        ? <><span className="spinner" /> {isBattleRoyaleMode ? 'Finding match…' : 'Joining…'}</>
+        ? <><MatchSignal icon={isBattleRoyaleMode ? 'radar' : 'link'} compact className="match-signal--button" motion="pulse" /> {isBattleRoyaleMode ? 'Finding match…' : 'Joining…'}</>
         : !isAuthenticated ? (freePlay ? 'Play Demo' : 'Sign in to play for SOL')
             : (isAlreadyInGame && canRejoinThisMode)
                 ? 'Rejoin'

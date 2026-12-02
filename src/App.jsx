@@ -24,6 +24,7 @@ const Shop = lazy(() => import('./pages/Shop'));
 const ClashMatchPage = lazy(() => import('./pages/ExternalGames').then(module => ({ default: module.ClashMatchPage })));
 import ReferralCapture from './components/ReferralCapture';
 import AppLoadingScreen from './components/AppLoadingScreen';
+import GameConnectionOverlay from './components/GameConnectionOverlay';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ServerReadinessProvider, ServerUpdateBanner } from './context/ServerReadinessContext';
 
@@ -84,10 +85,10 @@ function hasStoredActiveGameSession() {
   );
 }
 
-function ArenaRoute({ children }) {
+function ArenaRoute({ children, modeLabel }) {
   const { user, isAuthenticated, loading } = useAuth();
   const location = useLocation();
-  if (loading) return <AppLoadingScreen />;
+  if (loading) return <GameConnectionOverlay active preparing modeLabel={modeLabel} />;
   if (!isAuthenticated) {
     return getGuestDemoLaunch(location.pathname) ? children
       : <Navigate to={{ pathname: '/login', search: location.search }} replace />;
@@ -106,6 +107,12 @@ function ArenaRoute({ children }) {
     || (typeof window !== 'undefined' && localStorage.getItem('use_free_ticket') === 'true');
   if (user && !hasFreeTicket && !hasFreeTicketSession && (user.balanceUsd || (user.balanceSol * (user.solPrice || 57)) || 0) < MIN_ENTRY_FEE) return <Navigate to="/lobby" />;
   return children;
+}
+
+function ArenaPage({ modeLabel, children }) {
+    return <ArenaRoute modeLabel={modeLabel}><Suspense fallback={<GameConnectionOverlay active preparing modeLabel={modeLabel} />}>
+        {children}
+    </Suspense></ArenaRoute>;
 }
 
 function PublicRoute({ children }) {
@@ -153,8 +160,8 @@ function App() {
                 <Route path="/verify-email" element={<LazyPage><VerifyEmail /></LazyPage>} />
                 <Route path="/lobby" element={<PrivateRoute><LazyPage><Lobby /></LazyPage></PrivateRoute>} />
                 <Route path="/pre-game" element={<PreGame />} />
-                <Route path="/game" element={<ArenaRoute><Suspense fallback={<AppLoadingScreen />}><Game /></Suspense></ArenaRoute>} />
-                <Route path="/slither-game" element={<ArenaRoute><Suspense fallback={<AppLoadingScreen />}><SlitherGame /></Suspense></ArenaRoute>} />
+                <Route path="/game" element={<ArenaPage modeLabel="Agar"><Game /></ArenaPage>} />
+                <Route path="/slither-game" element={<ArenaPage modeLabel="Slither"><SlitherGame /></ArenaPage>} />
                 <Route
                   path="/studio/slither"
                   element={import.meta.env.DEV
@@ -168,7 +175,7 @@ function App() {
                     : <Navigate to="/" replace />}
                 />
 
-                <Route path="/surviv-game" element={<ArenaRoute><Suspense fallback={<AppLoadingScreen />}><SurvivGame /></Suspense></ArenaRoute>} />
+                <Route path="/surviv-game" element={<ArenaPage modeLabel="Surviv"><SurvivGame /></ArenaPage>} />
                 <Route path="/transactions" element={<PrivateRoute><LazyPage><Transactions /></LazyPage></PrivateRoute>} />
                 <Route path="/profile" element={<PrivateRoute><LazyPage><Profile /></LazyPage></PrivateRoute>} />
                 <Route path="/gamemodes" element={<LazyPage><Gamemodes /></LazyPage>} />

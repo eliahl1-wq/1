@@ -11,12 +11,15 @@ const roomId = '12345678-1234-4abc-8def-123456789abc';
 const roomUrl = `${origin}/external-games/room/${roomId}`;
 const lobbyUrl = `${origin}/pre-game`;
 try {
-    for (const kind of ['ordinary', 'denied', 'outsider', 'tester', 'admin']) {
-        const page = await browser.newPage({ viewport: kind === 'tester' ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
+    for (const kind of ['ordinary', 'denied', 'outsider', 'tester', 'admin', 'paid'].filter(kind => !process.env.EXTERNAL_UI_SCENARIO || kind === process.env.EXTERNAL_UI_SCENARIO)) {
+        const isPaid = kind === 'paid';
+        const page = await browser.newPage({ viewport: kind === 'tester' || isPaid ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
         const errors = [], externalCalls = [];
         let linked = false, phase = null, joined = false, otherJoined = false, classicReads = 0, soloReads = 0, shared = false, abortRequested = false, chat = [];
         let startVotes = [], resultSeen = false;
         let verifiedResult = null, resultEntry = 'free', resultReason, queuedAt = null;
+        const paid = { stakeLamports: 10_000_000, feeLamports: 1_600_000, payoutLamports: 18_400_000,
+            status: 'funding', funding: { fixture: 'unfunded', other: 'unfunded' } };
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(() => localStorage.setItem('token', 'ui-fixture-token'));
         await page.route('**/*', route => {
@@ -32,9 +35,15 @@ try {
                 if (path === '/profile') return route.fulfill({ json: profile });
                 if (path === '/link') { assert.deepEqual(req.postDataJSON(), { tag: profile.tag }); linked = true; return route.fulfill({ json: profile }); }
                 if (path === '/queue') {
-                    if (req.method() === 'POST') assert.deepEqual(req.postDataJSON(), { entry: 'free' });
+                    if (req.method() === 'POST') assert.deepEqual(req.postDataJSON(), isPaid ? { entry: 'sol', stakeLamports: paid.stakeLamports } : { entry: 'free' });
+                    if (isPaid) { phase = 'ready'; resultEntry = 'sol'; return route.fulfill({ json: {} }); }
                     queuedAt = req.method() === 'POST' ? new Date().toISOString() : null;
                     return route.fulfill({ json: {} });
+                }
+                if (isPaid && path.endsWith('/fund')) {
+                    assert.deepEqual(req.postDataJSON(), { stakeLamports: paid.stakeLamports });
+                    paid.funding.fixture = 'pending';
+                    return route.fulfill({ json: { ok: true } });
                 }
                 if (path.endsWith('/join')) { joined = true; return route.fulfill({ json: { ok: true } }); }
                 if (path.endsWith('/ready')) { phase = 'armed'; return route.fulfill({ json: {} }); }
@@ -56,9 +65,11 @@ try {
                 if (path === '/admin/own-battles') return route.fulfill({ json: soloReads++ ? [{ battleTime: '20261201T130000.000Z', type: 'ladder', modeId: 5, modeName: 'FixtureOnly', sizes: [1, 1] }] : [] });
                 const classic = url.searchParams.get('mode') === 'classic-1v1';
                 if (classic) classicReads++;
-                return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' ? profile : null, canQueue: !classic, matchmaking: kind === 'tester',
+                return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' || isPaid ? profile : null, canQueue: !classic, matchmaking: kind === 'tester' || isPaid,
+                    ...(isPaid && { realStakes: true, paidTiers: [paid] }),
                     configured: true, history: [], stats, queue: queuedAt && { joinedAt: queuedAt }, match: phase ? { id: roomId, state: phase, ready: [],
                         startVotes, resultSeen, result: verifiedResult, entry: resultEntry, reason: resultReason,
+                        ...(isPaid && { paid }),
                         joined: [...(joined ? ['fixture'] : []), ...(otherJoined ? ['other'] : [])],
                         players: [{ id: 'fixture', ...profile }, { id: 'other', ...profile, tag: '#Q2L', name: 'Other Player' }], hostId: 'fixture',
                         room: joined && url.searchParams.has('room') && !['completed', 'disputed'].includes(phase) ? {
@@ -66,7 +77,7 @@ try {
                                 { by: 'other', url: opponentInvite, expiresAt: new Date(Date.now() + 3_600_000) }] : [],
                             canAbort: phase === 'ready', abortVotes: abortRequested ? ['fixture'] : [], chat,
                         } : undefined,
-                        deadline: new Date(Date.now() + 45_000).toISOString(), battleUntil: new Date(Date.now() + 45_000).toISOString() } : null } });
+                        deadline: new Date(Date.now() + (isPaid ? 120_000 : 45_000)).toISOString(), battleUntil: new Date(Date.now() + 45_000).toISOString() } : null } });
             }
             if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
             return url.origin === origin ? route.continue() : route.abort();
@@ -257,6 +268,32 @@ try {
             await page.waitForURL(`${lobbyUrl}?mode=clash-royale`);
             assert.equal(await page.getByText('Internal operations', { exact: true }).count(), 0);
             assert.ok(await page.locator('.pre-game-grid').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        } else if (isPaid) {
+            await clash.getByRole('button', { name: '0.01 SOL', exact: true }).click();
+            await clash.getByText('0.0184 SOL').waitFor();
+            await clash.getByRole('button', { name: 'Queue for SOL match' }).click();
+            await page.getByRole('button', { name: 'Accept match' }).click();
+            await page.waitForURL(roomUrl);
+            const fund = page.getByRole('button', { name: 'Fund 0.01 SOL from balance' });
+            const ready = page.getByRole('button', { name: 'Ready to play' });
+            await fund.waitFor();
+            assert.ok(await fund.isDisabled());
+            assert.ok(await ready.isDisabled());
+            otherJoined = true;
+            await fund.click();
+            await page.getByText('You: Confirming').waitFor();
+            assert.ok(await ready.isDisabled());
+            paid.funding.fixture = paid.funding.other = 'confirmed';
+            await page.getByText('You: Funded').waitFor();
+            assert.ok(await ready.isEnabled());
+            phase = 'completed';
+            paid.status = 'awaiting_review';
+            verifiedResult = { winnerId: 'fixture', scores: { fixture: 2, other: 0 } };
+            await page.getByText('Result under review', { exact: true }).waitFor();
+            assert.equal(await page.locator('.clash-result-payout').count(), 0);
+            paid.status = 'settled';
+            verifiedResult.settlement = { status: 'settled', recipientId: 'fixture', amountLamports: paid.payoutLamports };
+            await page.getByRole('region', { name: 'Settled payout: 0.0184 SOL' }).waitFor();
         } else {
             await play.waitFor();
             assert.equal(await page.locator('.right-panel-stack .clash-admin-slot summary').filter({ hasText: 'Test administration' }).count(), 1);

@@ -1081,6 +1081,7 @@ export default function SlitherGame() {
 
             {!isBattleRoyale && (cashedAmount !== null || isDead) && showResultModal && (
                 <GameResultModal
+                    modeLabel={isCompetitiveMode ? 'Slither Arena' : 'Slither'}
                     demoRound={demoResultRef.current}
                     type={cashedAmount !== null ? 'cashout' : 'death'}
                     amount={cashedAmount ?? undefined}
@@ -1211,15 +1212,14 @@ export default function SlitherGame() {
 
 
 
-            {(!isConnected || !gameReady) && (
+            {(!isConnected || !gameReady) && !showResultModal && (
                 <GameConnectionOverlay
                     active
                     connected={isConnected}
                     ready={gameReady}
-                    joiningTitle={isBattleRoyale ? 'Joining Battle Royale…' : joinMessage}
-                    joiningMessage={isBattleRoyale
-                        ? 'Syncing the match. Cash-out is disabled in Battle Royale.'
-                        : 'Your entry is being verified. You will enter automatically when it is ready.'}
+                    reconnecting={isRejoining || !!myIdRef.current}
+                    modeLabel={isBattleRoyale ? 'Slither · Battle Royale' : isTournamentMode ? 'Slither · Tournament' : isCompetitiveMode ? 'Slither Arena' : guestDemo ? 'Slither · Free Demo' : 'Slither'}
+                    progressMessage={joinMessage}
                     onExit={handleLobby}
                 />
 
@@ -1285,7 +1285,7 @@ export default function SlitherGame() {
 
             {/* Leaderboard — matches Agar */}
 
-            <GameSocialOverlay socket={socketRef.current} disabled={IS_MOBILE} onEmote={handleGameEmote} onChat={handleGameChat} />
+            <GameSocialOverlay socket={socketRef.current} disabled={IS_MOBILE || !isConnected || !gameReady} onEmote={handleGameEmote} onChat={handleGameChat} />
 
             <div className="game-leaderboard" style={{
 

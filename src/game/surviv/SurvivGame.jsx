@@ -8,6 +8,7 @@ import { normalizeSurvivEntryFee } from '../../constants/economy';
 import SurvivBRHud from './SurvivBRHud.jsx';
 import { normalizeBREntryFee } from '../../constants/economy';
 import GameResultModal from '../../components/GameResultModal';
+import GameConnectionOverlay from '../../components/GameConnectionOverlay';
 import GameSpectateHud from '../../components/GameSpectateHud';
 import GameCashoutBar from '../../components/GameCashoutBar';
 import GamePlusCursor from '../../components/GamePlusCursor';
@@ -1532,20 +1533,11 @@ export default function SurvivGame() {
                 />
             )}
 
-            {(!isConnected || !gameReady) && !pendingAtMount && (
-                <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0a0a0c', color: 'white', zIndex: 1000 }}>
-                    <div style={{ textAlign: 'center', maxWidth: 420, padding: 24 }}>
-                        <h2 style={{ marginBottom: '10px' }}>
-                            {connectionError ? 'Connection interrupted' : (isRejoining ? 'Rejoining your match...' : joinMessage)}
-                        </h2>
-                        <p style={{ opacity: 0.62, lineHeight: 1.5 }}>
-                            {connectionError || (isRejoining
-                                ? (isBR ? 'Reconnecting to your existing match. Your survivor remains on the map.' : 'Your player is protected briefly while the connection recovers.')
-                                : `Entry: ${adminFreeSurvivEntry ? 'FREE ADMIN · PUBLIC MATCH' : formatBalanceAmount(entryFeeUsd, gameSolPrice, balanceCurrency)}. Waiting for the server to confirm your session.`)}
-                        </p>
-                        {connectionError && <button type="button" onClick={handleLobby} style={{ padding: '10px 18px', background: '#d3e4b8', color: '#152119', border: 0, borderRadius: 7, cursor: 'pointer' }}>Back to lobby</button>}
-                    </div>
-                </div>
+            {(!isConnected || !gameReady) && !pendingAtMount && !showResultModal && !brResult && (
+                <GameConnectionOverlay active connected={isConnected} ready={gameReady}
+                    reconnecting={isRejoining || !!myIdRef.current}
+                    modeLabel={isBR ? 'Surviv · Battle Royale' : guestDemo ? 'Surviv · Free Demo' : 'Surviv'}
+                    progressMessage={joinMessage} error={connectionError} onExit={handleLobby} />
             )}
 
             {gameReady && !isBR && cashedAmount === null && (
@@ -1866,6 +1858,7 @@ export default function SurvivGame() {
 
             {showResultModal && !isBR && (
                 <GameResultModal
+                    modeLabel="Surviv"
                     demoRound={demoResultRef.current}
                     type={cashedAmount != null ? 'cashout' : 'death'}
                     amount={cashedAmount}
@@ -1886,7 +1879,7 @@ export default function SurvivGame() {
 
             {isBR && gameReady && <SurvivBRHud stateRef={brStateRef} alive={aliveCount} kills={me?.kills || 0} outsideZone={!!me?.outsideZone} result={brResult} onLobby={handleLobby} onQueue={handlePlayAgain} />}
 
-            <GameSocialOverlay socket={socketRef.current} disabled={IS_MOBILE} onEmote={handleGameEmote} onChat={handleGameChat} />
+            <GameSocialOverlay socket={socketRef.current} disabled={IS_MOBILE || !isConnected || !gameReady} onEmote={handleGameEmote} onChat={handleGameChat} />
 
             {isFullMapOpen && (
                 <SurvivFullMap

@@ -9,6 +9,7 @@ import { getOrCreatePresenceId } from '../utils/sitePresence';
 import '../styles/ui.css';
 import { API_URL } from '../utils/apiBase';
 import BrandLogo from '../components/BrandLogo';
+import { MatchScene } from '../components/MatchPresentation';
 import '../game/surviv/survivBattleRoyale.css';
 import { isPublicFreeModeEnabled } from '../utils/freeMode';
 
@@ -34,7 +35,7 @@ export default function BRLobby() {
     const [countdown, setCountdown] = useState(null);
     const [error, setError] = useState('');
     const [joining, setJoining] = useState(false);
-    const [tick, setTick] = useState(0);
+    const [, setTick] = useState(0);
 
     const hideNames = localStorage.getItem('hide_player_names') === 'true';
     const matchNickname = hideNames ? ' ' : (location.state?.nickname || user?.username || 'Guest');
@@ -170,135 +171,28 @@ export default function BRLobby() {
             </nav>
 
             <div className="br-lobby-content">
-                <div className="br-lobby-card">
-                    <div style={{ fontSize: '0.65rem', fontWeight: 800, letterSpacing: '2px', color: 'var(--accent)', marginBottom: '12px' }}>
-                        BATTLE ROYALE — {variant.toUpperCase()} · {freePlay ? 'FREE (Test)' : formatUsd(entryFeeUsd)}
-                    </div>
-
-                    {countdown ? (
-                        <>
-                            <h1 style={{ margin: '0 0 8px', fontSize: '1.8rem', fontWeight: 900, color: '#fff' }}>
-                                Match Starting
-                            </h1>
-                            <p style={{ margin: '0 0 24px', color: 'var(--text-3)', fontSize: '0.85rem' }}>
-                                Get ready — zone closes in, no cash-out
-                            </p>
-                            <div style={{ fontSize: '3rem', fontWeight: 900, color: '#14F195', fontFamily: 'ui-monospace, monospace' }}>
-                                {matchCountdownSec ?? '—'}s
-                            </div>
-                            <p style={{ color: 'var(--text-2)', marginTop: '8px' }}>
-                                {countdown.playerCount} players · ${countdown.prizePool?.toFixed(2)} prize pool
-                            </p>
-                        </>
-                    ) : (
-                        <>
-                            <h1 style={{ margin: '0 0 8px', fontSize: '1.8rem', fontWeight: 900, color: '#fff' }}>
-                                Searching for Players
-                            </h1>
-                            <p style={{ margin: '0 0 24px', color: 'var(--text-3)', fontSize: '0.85rem', lineHeight: 1.5 }}>
-                                {freePlay ? 'Test mode — no real SOL charged · ' : ''}
-                                Need at least {minPlayers} players · up to {maxPlayers} per match
-                            </p>
-
-                            {freePlay && variant !== 'surviv' && (
-                                <div style={{
-                                    marginBottom: '16px', padding: '10px 14px',
-                                    background: 'rgba(255, 180, 0, 0.1)', border: '1px solid rgba(255, 180, 0, 0.3)',
-                                    borderRadius: '12px', color: '#FFD080', fontSize: '0.78rem', fontWeight: 600,
-                                }}>
-                                    TEST MODE — Free play, no real SOL used
-                                </div>
-                            )}
-
-                            {variant === 'surviv' && <>
-                                <div className="sbr-lobby-slots" aria-label={`${playersInQueue} of ${maxPlayers} players`}>
-                                    {Array.from({ length: maxPlayers }, (_, i) => <i key={i} className={i < playersInQueue ? 'is-filled' : ''} />)}
-                                </div>
-                                <div className="sbr-lobby-rules"><span>ONE LIFE</span><span>NO CASH-OUT</span><span>LAST SURVIVOR WINS</span></div>
-                                <p style={{ fontSize: 11, color: '#aebfad', lineHeight: 1.6 }}>Winner receives 92% of entries · 8% house fee.<br />Leaving before the match is created refunds your entry.</p>
-                            </>}
-                            {(joining || !queueStatus) && !error && (
-                                <div style={{ marginBottom: '20px', display: 'flex', justifyContent: 'center', gap: '6px' }}>
-                                    {[0, 1, 2].map(i => (
-                                        <div
-                                            key={i}
-                                            style={{
-                                                width: 8, height: 8, borderRadius: '50%',
-                                                background: 'var(--accent)',
-                                                opacity: 0.3 + ((tick + i) % 3) * 0.35,
-                                                animation: 'none',
-                                            }}
-                                        />
-                                    ))}
-                                </div>
-                            )}
-
-                            {queueStatus && (
-                                <>
-                                    <div style={{ fontSize: '2.5rem', fontWeight: 900, color: '#fff' }}>
-                                        {playersInQueue}
-                                        <span style={{ opacity: 0.3, fontSize: '1.2rem' }}> / {maxPlayers}</span>
-                                    </div>
-
-                                    <div style={{
-                                        margin: '16px 0 12px',
-                                        height: 6,
-                                        borderRadius: 999,
-                                        background: 'rgba(255,255,255,0.06)',
-                                        overflow: 'hidden',
-                                    }}>
-                                        <div style={{
-                                            height: '100%',
-                                            width: `${fillPct}%`,
-                                            background: playersInQueue >= minPlayers
-                                                ? 'linear-gradient(90deg, #0DBF76, #14F195)'
-                                                : 'var(--accent)',
-                                            borderRadius: 999,
-                                            transition: 'width 0.4s ease',
-                                        }} />
-                                    </div>
-
-                                    {graceSecondsLeft != null && graceSecondsLeft > 0 ? (
-                                        <p style={{ color: '#14F195', marginTop: '8px', fontWeight: 700, fontSize: '0.9rem' }}>
-                                            Match starting in {graceSecondsLeft}s — waiting for more players (max {maxPlayers})
-                                        </p>
-                                    ) : needMore > 0 ? (
-                                        <p style={{ color: 'var(--text-3)', marginTop: '8px' }}>
-                                            Waiting for {needMore} more player{needMore !== 1 ? 's' : ''} to start
-                                        </p>
-                                    ) : (
-                                        <p style={{ color: 'var(--text-2)', marginTop: '8px' }}>
-                                            Minimum reached — filling lobby…
-                                        </p>
-                                    )}
-                                </>
-                            )}
-                        </>
-                    )}
-
-                    {error && (
-                        <div style={{ marginTop: '16px', padding: '12px', background: 'rgba(255,59,48,0.1)', borderRadius: '12px', color: '#FF3B30', fontSize: '0.85rem' }}>
-                            {error}
-                        </div>
-                    )}
-
-                    <button
-                        onClick={leaveQueue}
-                        style={{
-                            marginTop: '28px',
-                            width: '100%',
-                            padding: '12px',
-                            borderRadius: '12px',
-                            border: '1px solid var(--border)',
-                            background: 'transparent',
-                            color: 'var(--text-2)',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                        }}
-                    >
-                        {countdown ? 'Leave Match' : 'Cancel Search'}
-                    </button>
-                </div>
+                <MatchScene className="match-scene--enter" eyebrow={`Battle Royale · ${variant} · ${freePlay ? 'Free test' : formatUsd(entryFeeUsd)}`}
+                    title={error ? 'Could not join the queue' : countdown ? 'Match Starting' : 'Searching for Players'}
+                    description={error ? undefined : countdown ? 'Get ready — the zone closes in, and there is no cashout.' : `${minPlayers} players to start · up to ${maxPlayers} per match`}
+                    tone={error ? 'error' : undefined} icon={error ? 'alert' : countdown ? 'clock' : 'radar'} motion={error ? 'settle' : 'pulse'}
+                    footer={<><small>{freePlay ? 'Test match · No real SOL charged' : 'Last player standing wins'}</small>
+                        <button className="btn btn-ghost" type="button" onClick={leaveQueue}>{countdown ? 'Leave Match' : 'Cancel Search'}</button></>}>
+                    {error ? <p className="match-queue-warning" role="alert">{error}</p> : countdown ? <div className="match-queue-stats">
+                        <div><small>Starts in</small><strong>{matchCountdownSec ?? '—'}s</strong></div>
+                        <div><small>Prize pool · {countdown.playerCount} players</small><strong>${countdown.prizePool?.toFixed(2)}</strong></div>
+                    </div> : queueStatus ? <>
+                        <div className="match-queue-stats"><div><small>Players in queue</small><strong>{playersInQueue} <span>/ {maxPlayers}</span></strong></div></div>
+                        {variant === 'surviv' ? <div className="sbr-lobby-slots" aria-hidden="true">
+                            {Array.from({ length: maxPlayers }, (_, i) => <i key={i} className={i < playersInQueue ? 'is-filled' : ''} />)}
+                        </div> : <div className="match-queue-meter" role="progressbar" aria-label="Players in queue" aria-valuemin={0} aria-valuemax={maxPlayers} aria-valuenow={playersInQueue}>
+                            <span style={{ width: `${fillPct}%` }} />
+                        </div>}
+                        <p className="match-scene__detail" role="status">{graceSecondsLeft > 0
+                            ? `Match starting in ${graceSecondsLeft}s — waiting for more players`
+                            : needMore > 0 ? `Waiting for ${needMore} more player${needMore !== 1 ? 's' : ''} to start` : 'Minimum reached — filling lobby…'}</p>
+                    </> : <p className="match-scene__detail" role="status">{joining ? 'Joining the matchmaking queue…' : 'Waiting for the server…'}</p>}
+                    {!error && variant === 'surviv' && <p className="match-scene__detail match-queue-rules">One life · No cashout · Last survivor wins</p>}
+                </MatchScene>
             </div>
         </div>
     );

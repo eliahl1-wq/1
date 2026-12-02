@@ -1352,6 +1352,7 @@ export default function Game() {
 
             {!isBattleRoyale && (cashedAmount !== null || isDead) && showResultModal && (
                 <GameResultModal
+                    modeLabel="Agar"
                     demoRound={demoResultRef.current}
                     type={cashedAmount !== null ? 'cashout' : 'death'}
                     amount={cashedAmount ?? undefined}
@@ -1484,10 +1485,9 @@ export default function Game() {
                     active
                     connected={isConnected}
                     ready={gameReady}
-                    joiningTitle={isBattleRoyale ? 'Joining Battle Royale…' : joinMessage}
-                    joiningMessage={isBattleRoyale
-                        ? 'Syncing the match. Cash-out is disabled in Battle Royale.'
-                        : 'Your entry is being verified. You will enter automatically when it is ready.'}
+                    reconnecting={isRejoining || !!myIdRef.current || /^Reconnecting/.test(joinMessage)}
+                    modeLabel={isBattleRoyale ? 'Agar · Battle Royale' : localStorage.getItem('current_game_mode') === 'tournament-agar' ? 'Agar · Tournament' : guestDemo ? 'Agar · Free Demo' : 'Agar'}
+                    progressMessage={joinMessage}
                     error={joinError}
                     onExit={handleLobby}
                 />
@@ -1559,7 +1559,7 @@ export default function Game() {
                 )}
             </div>
 
-            <GameSocialOverlay socket={socketRef.current} disabled={IS_MOBILE} onEmote={handleGameEmote} onChat={handleGameChat} />
+            <GameSocialOverlay socket={socketRef.current} disabled={IS_MOBILE || !isConnected || !gameReady} onEmote={handleGameEmote} onChat={handleGameChat} />
 
             {/* Mock Leaderboard */}
             <div className="game-leaderboard" style={{

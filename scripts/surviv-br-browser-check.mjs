@@ -28,7 +28,7 @@ try {
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${origin}/surviv-battle-royale`);
-    await page.getByText('Battle Royale · 10–25', { exact: true }).first().waitFor();
+    await page.getByRole('region', { name: 'Selected game' }).getByRole('heading', { name: 'Surviv Battle Royale', exact: true }).waitFor();
     if (process.env.CHECK_FREE_BR === '1') {
         const preview = page.locator('img[src="/surviv-battle-royale-gameplay.png"]').first();
         await preview.waitFor();
@@ -132,7 +132,7 @@ try {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.screenshot({ path: resolve(output, 'compact-in-game.png') });
     await act('finish');
-    await page.getByRole('heading', { name: 'LAST SURVIVOR' }).waitFor();
+    await page.getByRole('heading', { name: 'Last Survivor' }).waitFor();
     await page.getByText('Test match — no real money paid.', { exact: true }).waitFor();
     await page.waitForTimeout(400);
     await page.screenshot({ path: resolve(output, 'victory-compact.png') });
@@ -165,8 +165,8 @@ try {
     await touch.waitForTimeout(500);
     await touch.screenshot({ path: resolve(output, 'mobile-in-game.png') });
     await act('defeat');
-    await touch.getByRole('heading', { name: 'ELIMINATED', exact: true }).waitFor();
-    assert.equal((await touch.locator('.sbr-placement').innerText()).replace(/\s/g, ''), '#10');
+    await touch.getByRole('heading', { name: 'Eliminated', exact: true }).waitFor();
+    assert.equal(await touch.getByRole('dialog').getByText('#10', { exact: true }).count(), 1);
     await touch.waitForTimeout(400);
     await touch.screenshot({ path: resolve(output, 'mobile-eliminated.png') });
     await touch.getByRole('button', { name: 'Back to lobby', exact: true }).click();

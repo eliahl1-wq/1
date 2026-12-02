@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { formatGameSolAmount, formatWalletBalanceAmount, getStoredBalanceCurrency } from '../utils/displayCurrency.js';
 import { playCashoutCountTick } from '../audio/synthSounds.js';
+import { MatchSignal } from './MatchPresentation';
 
 function SolLogo({ size = 12 }) {
     return <img className="game-result-sol-logo" src="/solana-sol-logo.png" alt="Solana" style={{ width: size, height: size }} />;
@@ -12,21 +13,6 @@ function formatTimeSurvived(ms) {
     const secs = totalSec % 60;
     if (mins > 0) return `${mins}m ${secs}s`;
     return `${secs}s`;
-}
-
-function TrophyIcon() {
-    return (
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-                d="M8 21h8M12 17v4M7 4h10v3a5 5 0 0 1-10 0V4zM5 4H3v2a3 3 0 0 0 3 3M19 4h2v2a3 3 0 0 1-3 3"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            />
-            <path d="M7 7H17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-    );
 }
 
 function ClockIcon() {
@@ -109,6 +95,7 @@ function HomeIcon() {
 export default function GameResultModal({
     type,
     amount,
+    modeLabel = 'Arenifi arena',
     demoRound = false,
     retainedForClaim = false,
     timeSurvivedMs = 0,
@@ -124,6 +111,8 @@ export default function GameResultModal({
     showSpectate = false,
 }) {
     const isWin = type === 'cashout';
+    const titleId = useId();
+    const title = isWin ? (demoRound ? 'Demo complete' : retainedForClaim ? 'Cashout Saved!' : 'Cashout Successful!') : 'Game over';
     const showSol = !demoRound && getStoredBalanceCurrency() === 'SOL' && Number(solPrice) > 0;
     const [displayAmount, setDisplayAmount] = useState(0);
 
@@ -134,6 +123,10 @@ export default function GameResultModal({
         }
 
         const target = Math.max(0, Number(amount) || 0);
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            setDisplayAmount(target);
+            return undefined;
+        }
         const start = performance.now();
         const duration = 900;
         let frameId;
@@ -170,20 +163,20 @@ export default function GameResultModal({
 
     return (
         <div className="game-result-backdrop">
-            <div className={`game-result-modal${isWin ? ' game-result-modal--win' : ''}`}>
+            <section className={`game-result-modal match-outcome${isWin ? ' game-result-modal--win' : ''}`} data-tone={isWin ? 'win' : 'loss'}
+                role="dialog" aria-labelledby={titleId}>
                 <button type="button" className="game-result-close" onClick={onClose} aria-label="Close">
                     ×
                 </button>
 
+                <header className="game-result-heading">
+                    <MatchSignal icon={isWin ? 'crown' : 'flag'} motion={isWin ? 'celebrate' : 'settle'} />
+                    <div><span className="match-scene__eyebrow">{modeLabel} · {demoRound ? 'Free Demo' : isWin ? 'Cashout' : 'Eliminated'}</span>
+                        <h2 id={titleId} className="game-result-title">{title}</h2></div>
+                </header>
+
                 {isWin ? (
                     <>
-                        <div className="game-result-trophy" aria-hidden="true">
-                            <TrophyIcon />
-                        </div>
-                        <h2 className="game-result-title game-result-title--win">
-                            {demoRound ? 'Demo complete' : retainedForClaim ? 'Cashout Saved!' : 'Cashout Successful!'}
-                        </h2>
-
                         <p className="game-result-label">{demoRound ? 'Simulated cashout' : retainedForClaim ? 'Available in Rewards' : 'Amount Received'}</p>
                         <div className="game-result-amount">
                             {showSol ? <><SolLogo size={28} />{formattedAmountSol}</> : `$${displayAmount.toFixed(2)}`}
@@ -230,14 +223,10 @@ export default function GameResultModal({
                         </div>}
                     </>
                 ) : (
-                    <>
-                        <div className="game-result-badge game-result-badge--loss">Eliminated</div>
-                        <h2 className="game-result-title">Game over</h2>
-                        <p className="game-result-caption">{demoRound ? 'No real funds were used. Play another round anytime.' : 'Your stake was lost. Play again or return home.'}</p>
-                    </>
+                    <p className="game-result-caption">{demoRound ? 'No real funds were used. Play another round anytime.' : 'Your stake was lost. Play again or return home.'}</p>
                 )}
 
-                <div className={`game-result-actions${showSpectate ? '' : !isWin ? ' game-result-actions--death' : ''}`}>
+                <div className={`game-result-actions${showSpectate ? '' : ' game-result-actions--pair'}`}>
                     {showSpectate && (
                         <button type="button" className="game-result-btn game-result-btn--ghost" onClick={onSpectate}>
                             <EyeIcon />
@@ -258,7 +247,7 @@ export default function GameResultModal({
                         Home
                     </button>
                 </div>
-            </div>
+            </section>
         </div>
     );
 }

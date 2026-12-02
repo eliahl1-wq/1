@@ -1811,11 +1811,6 @@
   color: var(--text-h);
 }
 
-.app-loading-spinner {
-  width: 18px;
-  height: 18px;
-  border-width: 2px;
-}
 
 /* ─── Guest welcome banner ─── */
 .guest-banner {
@@ -3309,19 +3304,11 @@
   z-index: 1;
   margin-top: 120px;
   width: 100%;
-  max-width: 480px;
+  max-width: 568px;
   padding: 0 24px 32px;
   box-sizing: border-box;
 }
 
-.br-lobby-card {
-  background: var(--bg-1);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: 32px;
-  box-shadow: var(--shadow-xl);
-  text-align: center;
-}
 
 /* ─── Dropdown touch targets ─── */
 @media (max-width: 768px) {
@@ -3695,9 +3682,6 @@
     padding: 0 16px 24px;
   }
 
-  .br-lobby-card {
-    padding: 24px 20px;
-  }
 
   .wallet-adapter-modal-wrapper {
     max-width: calc(100vw - 24px) !important;

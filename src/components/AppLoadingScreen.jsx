@@ -1,5 +1,6 @@
 import React from 'react';
 import BrandLogo from './BrandLogo';
+import { MatchSignal } from './MatchPresentation';
 
 export default function AppLoadingScreen() {
     return (
@@ -7,7 +8,7 @@ export default function AppLoadingScreen() {
             <div className="app-loading-brand">
                 <BrandLogo className="brand-lockup--loading" labelled />
             </div>
-            <span className="spinner app-loading-spinner" />
+            <MatchSignal icon="layers" compact motion="pulse" />
         </div>
     );
 }

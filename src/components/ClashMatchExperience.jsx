@@ -1,44 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatClashPayout, getClashOutcome, getClashWinPayout } from '../utils/clashResult';
+import { MatchIcon as ClashIcon, MatchProgressRail, MatchSignal } from './MatchPresentation';
 import '../styles/clashMatchExperience.css';
 
-const paths = {
-    crown: 'M3 8l5 4 4-7 4 7 5-4-2 10H5L3 8Zm3 13h12',
-    sword: 'M20 4l-1 6-9 9-5-5 9-9 6-1ZM4 17l3 3m-4 1 4-4',
-    flag: 'M5 21V4m0 1c5-5 9 4 14 0v11c-5 4-9-5-14 0',
-    check: 'm5 12 4 4L19 6',
-    clock: 'M12 8v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
-    chat: 'M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-3A7.5 7.5 0 1 1 20 11.5Z',
-    link: 'M10 14l4-4m-6 7-1 1a3 3 0 0 1-4-4l4-4m9-3 1-1a3 3 0 0 1 4 4l-4 4',
-    shield: 'M12 22S5 19 5 13V5l7-3 7 3v8c0 6-7 9-7 9Zm-3-10 2 2 4-4',
-    coins: 'M3 8c0 2 4 3 9 3s9-1 9-3-4-3-9-3-9 1-9 3Zm0 0v4c0 2 4 3 9 3s9-1 9-3V8M3 12v4c0 2 4 3 9 3s9-1 9-3v-4',
-    radar: 'M12 12 18 6m3 6a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-5 0a4 4 0 1 1-4-4',
-};
-
-export function ClashIcon({ name, size = 18, className }) {
-    return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d={paths[name]} />
-    </svg>;
-}
+export { ClashIcon };
 
 const steps = [['Set up', 'link'], ['Confirm start', 'flag'], ['In Clash', 'sword'], ['Result', 'crown']];
 
 export function ClashProgress({ state, reviewing }) {
     const current = ({ ready: 0, baseline: 1, armed: 1, battle: reviewing ? 3 : 2 })[state] ?? 3;
-    return <ol className="clash-progress" aria-label="Match progress">
-        {steps.map(([label, icon], index) => <li key={label} data-step={index === current ? 'current' : index < current ? 'done' : 'next'}
-            aria-current={index === current ? 'step' : undefined}>
-            <span className="clash-step-icon"><ClashIcon size={16} name={index < current ? 'check' : icon} /></span>
-            <span>{label}</span>
-        </li>)}
-    </ol>;
+    return <MatchProgressRail className="clash-progress" steps={steps} current={current} />;
 }
 
 export function ClashSearchCard({ format, elapsed, busy, onCancel }) {
     return <div className="clash-search-card">
-        <span className="clash-search-radar"><ClashIcon name="radar" size={23} /></span>
+        <MatchSignal icon="radar" compact motion="pulse" />
         <div className="clash-search-copy">
             <strong role="status">Searching {format}</strong>
             <p>Keep this lobby open for the ready check.</p>
@@ -67,9 +44,18 @@ const reasons = {
     battle_already_claimed: 'This battle has already been counted in another room.',
     start_not_confirmed: 'Both players did not confirm the start in time.',
 };
-const sparks = [[-77, -49], [-47, -58], [-91, -15], [-67, 25], [-34, 24], [33, 29], [72, 22], [83, -24], [63, -61], [29, -59], [-14, -66]];
+const paidMessages = {
+    awaiting_review: ['Result under review', 'The battle logs agree. An independent Arenifi admin must approve the result before SOL moves.'],
+    processing: ['Settlement in progress', 'The decision is recorded. This screen updates once the transaction is final on Solana.'],
+    refund_pending: ['Refund pending', 'Any confirmed stake will be returned after funding has been reconciled.'],
+    refunded: ['Refund complete', 'Confirmed stakes were returned. No platform fee was taken.'],
+    no_funds: ['No SOL collected', 'No confirmed stake was received for this match.'],
+    funding_review: ['Funding needs review', 'A transfer is not fully reconciled. Do not send a second payment.'],
+    settlement_review: ['Settlement needs review', 'Arenifi is checking the transaction. Do not retry the payment.'],
+    settled: ['Settlement finalized', 'The winner’s payout was confirmed on Solana.'],
+};
 
-function AnimatedPayout({ amount }) {
+function AnimatedPayout({ amount, stake }) {
     const [shown, setShown] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? amount : 0);
     useEffect(() => {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -89,7 +75,8 @@ function AnimatedPayout({ amount }) {
     }, [amount]);
     return <section className="clash-result-payout" aria-label={`Settled payout: ${formatClashPayout(amount)} SOL`}>
         <span className="clash-payout-icon"><ClashIcon name="coins" size={22} /></span>
-        <div><small>Payout settled</small><strong aria-hidden="true">+{formatClashPayout(shown)} <span>SOL</span></strong></div>
+        <div><small>Payout settled</small><strong aria-hidden="true">+{formatClashPayout(shown)} <span>SOL</span></strong>
+            {Number.isSafeInteger(stake) && amount >= stake && <small>{formatClashPayout(amount - stake)} SOL profit after your stake</small>}</div>
     </section>;
 }
 
@@ -100,19 +87,17 @@ export function ClashResultScreen({ match, self, format, back }) {
     const scores = players.map(player => match.result?.scores?.[player?.id]);
     const hasScore = outcome !== 'neutral' && scores.every(score => Number.isInteger(score) && score >= 0);
     const payout = getClashWinPayout(match, self);
+    const paidStatus = paidMessages[match.paid?.status];
     const heading = useRef(null);
     useEffect(() => {
         window.scrollTo(0, 0);
         heading.current?.focus({ preventScroll: true });
     }, [match.id]);
 
-    return <section className={`clash-result-scene clash-result-scene--${outcome}`} aria-labelledby="clash-result-title" data-outcome={outcome}>
+    return <section className="clash-result-scene match-outcome" data-tone={outcome} aria-labelledby="clash-result-title" data-outcome={outcome}>
         <div className="clash-result-hero">
             <div className="clash-result-stripes" aria-hidden="true" />
-            <div className="clash-result-emblem" aria-hidden="true">
-                {outcome === 'win' && sparks.map(([x, y], i) => <i key={i} style={{ '--spark-x': `${x}px`, '--spark-y': `${y}px`, '--spark-delay': `${i * 22}ms` }} />)}
-                <span><ClashIcon name={icon} size={39} /></span>
-            </div>
+            <MatchSignal className="clash-result-emblem" icon={icon} motion={outcome === 'win' ? 'celebrate' : 'settle'} />
             <div className="clash-result-copy">
                 <span className="external-kicker">{outcome !== 'neutral' ? 'Official match verified' : 'Clash Royale · Match report'}</span>
                 <h2 id="clash-result-title" ref={heading} tabIndex={-1}>{headline}</h2>
@@ -125,7 +110,11 @@ export function ClashResultScreen({ match, self, format, back }) {
                 <strong className="clash-score-number">{scores[index]}<ClashIcon name="crown" size={16} /></strong>
             </div>)}
         </div>}
-        {payout !== null && <AnimatedPayout amount={payout} />}
+        {payout !== null && <AnimatedPayout amount={payout} stake={match.paid?.stakeLamports} />}
+        {paidStatus && payout === null && <div className="clash-paid-status" role="status" data-payment={match.paid.status}>
+            <ClashIcon name={['settled', 'refunded', 'no_funds'].includes(match.paid.status) ? 'check' : 'clock'} size={21} />
+            <div><strong>{paidStatus[0]}</strong><p>{paidStatus[1]}</p></div>
+        </div>}
         <footer className="clash-result-footer">
             <div><strong>{format}</strong><small>{match.entry === 'sol' ? 'SOL match' : 'Free Demo'}{outcome !== 'neutral' ? ' · Confirmed by both battle logs' : ''}</small></div>
             <Link className="btn btn-primary" to={back}>Back to matchmaking</Link>

@@ -5,9 +5,11 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import PregamePlayButton from '../components/PregamePlayButton';
 import PregameStakePicker from '../components/PregameStakePicker';
 import { ClashIcon, ClashProgress, ClashResultScreen, ClashSearchCard } from '../components/ClashMatchExperience';
+import { MatchScene, MatchSignal } from '../components/MatchPresentation';
 import { CLASH_CLASSIC_MODE, CLASH_MODE, clashMatchPath, clashPregamePath, getClashCatalogEntry } from '../constants/modeCatalog';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../utils/apiBase';
+import { formatClashPayout } from '../utils/clashResult';
 import '../styles/externalGames.css';
 
 const labels = { ready: 'Ready check', baseline: 'Preparing match', armed: 'Confirm start', battle: 'Battle window', completed: 'Verified', disputed: 'Needs review', cancelled: 'Cancelled', expired: 'Expired' };
@@ -22,6 +24,17 @@ const hasJoined = (match, self) => !match.joined || match.joined.includes(self);
 const clashStakes = [2, 5, 10];
 const playCardClass = 'game-card main-card pregame-play-card clash-play-content';
 const extraCardClass = 'game-card main-card clash-play-content clash-extra-card';
+const solAmount = lamports => `${formatClashPayout(lamports)} SOL`;
+
+function PaidQuote({ quote, title = 'SOL match' }) {
+    return <div className="clash-paid-quote">
+        <div className="clash-card-title"><ClashIcon name="coins" /><strong>{title}</strong></div>
+        <dl><div><dt>Your stake</dt><dd>{solAmount(quote.stakeLamports)}</dd></div>
+            <div><dt>Platform fee from pot</dt><dd>{solAmount(quote.feeLamports)}</dd></div>
+            <div><dt>Winner profit</dt><dd>{solAmount(quote.payoutLamports - quote.stakeLamports)}</dd></div>
+            <div className="clash-paid-net"><dt>Total payout, including stake</dt><dd>{solAmount(quote.payoutLamports)}</dd></div></dl>
+    </div>;
+}
 
 function CopyButton({ value, children }) {
     const [status, setStatus] = useState('');
@@ -151,16 +164,31 @@ function Room({ match, self, now, busy, act }) {
     const voted = abortVotes.includes(self);
     const roomAction = (action, body) => act(`/matches/${match.id}/${action}`, 'POST', body);
     const roomOpen = seconds(match.deadline, now) > 0;
+    const paid = match.paid;
+    const myFunding = paid?.funding[self];
+    const funded = !paid || match.players.every(player => paid.funding[player.id] === 'confirmed');
     return <div className="clash-match-grid external-room mp-block mp-no-track">
         <section className="clash-match-card clash-match-status" aria-label="Match status" data-phase={verifies ? 'verifying' : match.state}>
-        <header className="external-section-header"><div><span className="external-kicker">{format} · Free Demo</span><h2>{verifies ? 'Verifying match result…' : labels[match.state]}</h2></div>
+        <header className="external-section-header"><div><span className="external-kicker">{format} · {paid ? 'SOL match' : 'Free Demo'}</span><h2>{verifies ? 'Verifying match result…' : labels[match.state]}</h2></div>
             {['ready', 'armed', 'battle'].includes(match.state) && <span className="external-clock"><ClashIcon name={verifies ? 'shield' : 'clock'} size={15} />{verifies ? 'Checking logs' : minutes(seconds(match.deadline, now))}</span>}</header>
         <div className="external-versus">
             {match.players.map(player => <Player key={player.id} profile={player} caption={player.id === self ? 'You' : 'Opponent'} status={match.state === 'ready' ? match.ready.includes(player.id) ? 'Ready' : 'Waiting' : match.state === 'armed' ? match.startVotes?.includes(player.id) ? 'Confirmed' : 'Waiting' : player.id === match.hostId ? 'Host' : 'Challenger'} />)}
         </div>
         <div className="external-actions"><CopyButton value={`${window.location.origin}${roomPath(match)}`}>Copy match room link</CopyButton><small>Only the two matched players can open this room.</small></div>
+        {paid && <PaidQuote quote={paid} />}
+        {paid && match.state === 'ready' && <div className="clash-paid-funding" aria-label="Stake funding">
+            <div className="clash-paid-steps">{match.players.map(player => {
+                const state = paid.funding[player.id];
+                return <span key={player.id} data-funding={state}><ClashIcon name={state === 'confirmed' ? 'check' : 'clock'} size={15} />
+                    {player.id === self ? 'You' : 'Opponent'}: {({ confirmed: 'Funded', pending: 'Confirming', review: 'Needs review', failed: 'Failed' })[state] || 'Not funded'}
+                </span>;
+            })}</div>
+            {!funded && <p role="status">{!bothJoined ? 'Both players must accept before funding opens.' : 'The match can start only after both stakes are confirmed on Solana.'}</p>}
+            {myFunding === 'unfunded' && <button className="btn btn-primary" disabled={busy || !bothJoined || seconds(match.deadline, now) < 60 || !!abortVotes.length}
+                onClick={() => roomAction('fund', { stakeLamports: paid.stakeLamports })}>Fund {solAmount(paid.stakeLamports)} from balance</button>}
+        </div>}
         {match.state === 'ready' && <><p>{!bothJoined ? 'Waiting for your opponent to accept the match.' : accepted ? 'Ready. Waiting for your opponent.' : 'Once you can invite each other in Clash, mark yourself ready.'}</p>
-            <button className="btn btn-primary" disabled={!bothJoined || accepted || busy || !roomOpen || !!abortVotes.length} onClick={() => roomAction('ready', { accept: true })}>Ready to play</button></>}
+            <button className="btn btn-primary" disabled={!bothJoined || !funded || accepted || busy || !roomOpen || !!abortVotes.length} onClick={() => roomAction('ready', { accept: true })}>Ready to play</button></>}
         {match.state === 'baseline' && <p>Reading both official battle logs. Do not start a battle yet.</p>}
         {match.state === 'armed' && <>
             <p>{startConfirmed ? 'Waiting for your opponent to confirm. Do not start in Clash yet.' : 'Both players are ready. Confirm when you are about to play, then wait for the start signal.'}</p>
@@ -201,7 +229,7 @@ function MatchEntrance({ match, self, now, busy, onJoin }) {
     const opponent = match.players.find(player => player.id !== self);
     return <section className="clash-match-entrance" aria-label="Match found">
         <div className="external-section-header"><span className="clash-found-icon"><ClashIcon name="sword" size={23} /></span><span className="external-clock"><ClashIcon name="clock" size={15} />{minutes(seconds(match.deadline, now))}</span></div>
-        <div><span className="external-kicker">{modeTitle(match.mode)} · Free Demo</span><h2>Match found</h2></div>
+        <div><span className="external-kicker">{modeTitle(match.mode)} · {match.paid ? solAmount(match.paid.stakeLamports) : 'Free Demo'}</span><h2>Match found</h2></div>
         {opponent && <Player profile={opponent} caption="Opponent" />}
         <p>Accept to open the private match room. The battle starts only after both players mark ready there.</p>
         <PregamePlayButton variant="ready" disabled={busy || !seconds(match.deadline, now)} onClick={onJoin}>
@@ -255,28 +283,41 @@ function ClassicSoloCheck({ call, linked }) {
 
 function AdminReview({ call }) {
     const [filter, setFilter] = useState('');
+    const [paidOnly, setPaidOnly] = useState(false);
     const [userId, setUserId] = useState('');
     const [data, setData] = useState(null), [error, setError] = useState(''), [samples, setSamples] = useState(null), [busy, setBusy] = useState(false);
-    async function run(action = 'load') {
+    const [reviewNote, setReviewNote] = useState('');
+    async function run(action = 'load', matchId) {
         setError(''); setBusy(true);
         try {
             if (action === 'sample') setSamples(await call('/admin/own-battles'));
             else {
                 if (action === 'toggle') await call('/admin/pause', 'POST', { paused: !data.paused });
-                setData(await call(`/admin?${new URLSearchParams({ state: filter, userId: userId.trim() })}`));
+                if (action === 'payout' || action === 'refund') {
+                    await call(`/admin/matches/${matchId}/settlement`, 'POST', { decision: action, note: reviewNote });
+                    setReviewNote('');
+                }
+                setData(await call(`/admin?${new URLSearchParams({ state: filter, userId: userId.trim(), ...(paidOnly && { paid: 'open' }) })}`));
             }
         } catch (error) { setError(error.message); } finally { setBusy(false); }
     }
     return <details className="clash-play-section external-review"><summary>Internal operations</summary>
         <form className="external-tools" onSubmit={e => { e.preventDefault(); run(); }}><label>Match state<select className="input" value={filter} onChange={e => setFilter(e.target.value)}><option value="">All states</option>{Object.entries(labels).map(([key, value]) => <option key={key} value={key}>{value}</option>)}</select></label>
             <label>Arenifi account ID<input className="input" value={userId} onChange={e => setUserId(e.target.value)} pattern="[a-fA-F0-9]{24}" placeholder="Optional" /></label>
+            <label><input type="checkbox" checked={paidOnly} onChange={e => setPaidOnly(e.target.checked)} /> Open SOL matches only</label>
             <button className="btn btn-ghost" disabled={busy}>Load review</button></form>
         {error && <p role="alert" className="external-error">{error}</p>}
-        {data && <><p>Provider: {data.provider.status} · {data.provider.at ? time(data.provider.at) : 'not checked'} · Matchmaking: {data.paused ? 'paused' : 'open subject to configuration'}. Real stakes are disabled.</p>
+        {data && <><p>Provider: {data.provider.status} · {data.provider.at ? time(data.provider.at) : 'not checked'} · Matchmaking: {data.paused ? 'paused' : 'open subject to configuration'}. {data.realStakes ? 'Reviewed SOL pilot configured.' : 'Real stakes are disabled.'}</p>
             <div className="external-actions"><button className="btn btn-ghost" disabled={busy} onClick={() => run('sample')}>Inspect own battle modes</button><button className="btn btn-ghost" disabled={busy} onClick={() => run('toggle')}>{data.paused ? 'Resume matchmaking' : 'Pause matchmaking'}</button></div>
             {samples && <details open><summary>Own official battle metadata</summary><pre>{JSON.stringify(samples, null, 2)}</pre></details>}
             {Object.entries({ Matches: data.matches, 'Queue entries': data.queued, 'Account links': data.links, 'Administrative audit': data.audit }).map(([label, rows]) => <details key={label}><summary>{label} ({rows.length}, latest 40)</summary>
-                {rows.map((row, index) => <details key={row._id || index}><summary>{row.profile?.name || row.players?.map(p => p.name).join(' vs ') || row.event || row._id} {row.state && `· ${labels[row.state] || row.state}`}</summary><pre>{JSON.stringify(row, null, 2)}</pre></details>)}</details>)}
+                {rows.map((row, index) => <details key={row._id || index}><summary>{row.profile?.name || row.players?.map(p => p.name).join(' vs ') || row.event || row._id} {row.state && `· ${labels[row.state] || row.state}`}</summary>
+                    {label === 'Matches' && row.paid?.status === 'awaiting_review' && <div className="external-tools">
+                        <label>Review note<input className="input" value={reviewNote} onChange={event => setReviewNote(event.target.value)} maxLength={300} /></label>
+                        <button className="btn btn-ghost" disabled={busy || reviewNote.trim().length < 8} onClick={() => run('payout', row._id)}>Approve verified result</button>
+                        <button className="btn btn-ghost" disabled={busy || reviewNote.trim().length < 8} onClick={() => run('refund', row._id)}>Refund both players</button>
+                    </div>}
+                    <pre>{JSON.stringify(row, null, 2)}</pre></details>)}</details>)}
         </>}
     </details>;
 }
@@ -318,6 +359,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
     const [data, setData] = useState(null), [closed, setClosed] = useState(false), [error, setError] = useState('');
     const [busy, setBusy] = useState(false), [now, setNow] = useState(Date.now());
     const [freeDemo, setFreeDemo] = useState(true);
+    const [stake, setStake] = useState(null);
     const sequence = useRef(0), reading = useRef(null), mutation = useRef(false), clockOffset = useRef(0), tracking = useRef(false);
     const inaccessibleRoom = useRef(false);
     async function call(path, method = 'GET', body) {
@@ -393,9 +435,11 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
             </header>
             {match && !terminal && hasJoined(match, data.self) && <ClashProgress state={match.state} reviewing={reviewing} />}
             {error && <p className="external-error" role="alert">{error}</p>}
-            {!match && !error && <section className="clash-match-card">
-                <p role={closed ? 'alert' : 'status'}>{closed ? 'Clash Royale is not available for this account.' : 'Opening match room…'}</p>
-            </section>}
+            {!match && !error && (closed ? <section className="clash-match-card">
+                <p role="alert">Clash Royale is not available for this account.</p>
+            </section> : <MatchScene eyebrow="Clash Royale" title="Opening match room…" icon="link" motion="pulse">
+                <div role="status" className="match-scene__detail">Checking access to your private match.</div>
+            </MatchScene>)}
             {match && (!terminal
                 ? (hasJoined(match, data.self)
                     ? <Room match={match} self={data.self} now={now} busy={busy} act={act} />
@@ -408,7 +452,10 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
         <button type="button" className="btn btn-ghost" onClick={onLeave}>Browse games</button>
     </section>;
     if (!data) return <section className={playCardClass}>
-        <p role={error ? 'alert' : 'status'}>{error || 'Checking access…'}</p>
+        {error ? <p role="alert">{error}</p> : <div className="clash-play-heading" role="status">
+            <MatchSignal icon="link" compact motion="pulse" />
+            <p>Checking match access…</p>
+        </div>}
     </section>;
     const profile = data.profile;
     const linkDisabled = busy || !!data.queue || activeMatch(data.match) || !data.configured;
@@ -417,7 +464,8 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
             : !data.configured ? 'Setup required: add a Clash Royale Developer API key to the backend.'
                 : `Setup required: confirm a ${format} Friendly Battle in the official logs.`);
     const inMatch = activeMatch(data.match);
-    const canPlay = freeDemo && !busy && !!profile && data.canQueue && !inMatch && !data.queue;
+    const quote = data.paidTiers?.find(tier => tier.stakeLamports === stake);
+    const canPlay = (freeDemo || !!quote) && !busy && !!profile && data.canQueue && !inMatch && !data.queue;
     return <>
         <section className={playCardClass} aria-label="Clash Royale matchmaking">
             {!inMatch && <>
@@ -427,13 +475,17 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 </header>
                 <PregameStakePicker
                     demo={{ checked: freeDemo, disabled: busy || !!data.queue || inMatch, onChange: setFreeDemo }}
-                    tiers={clashStakes.map(stake => <button key={stake} type="button" className="lobby-tier-btn"
-                        disabled aria-describedby="clash-stake-note">{renderEntryFee(stake)}</button>)}>
-                    <p id="clash-stake-note" className="lobby-stake-note">Paid entry is not available. Free Demo only.</p>
+                    tiers={data.realStakes ? data.paidTiers.map(tier => <button key={tier.stakeLamports} type="button" className="lobby-tier-btn"
+                        aria-pressed={!freeDemo && stake === tier.stakeLamports} disabled={busy || !!data.queue}
+                        onClick={() => { setStake(tier.stakeLamports); setFreeDemo(false); }}>{solAmount(tier.stakeLamports)}</button>)
+                        : clashStakes.map(amount => <button key={amount} type="button" className="lobby-tier-btn"
+                            disabled aria-describedby="clash-stake-note">{renderEntryFee(amount)}</button>)}>
+                    <p id="clash-stake-note" className="lobby-stake-note">{data.realStakes ? 'Queueing does not debit your balance. Confirm your stake in the match room.' : 'Paid entry is not available. Free Demo only.'}</p>
                 </PregameStakePicker>
+                {!freeDemo && quote && <PaidQuote quote={quote} title="Potential payout" />}
                 {!inMatch && !data.queue && <PregamePlayButton variant={canPlay ? 'ready' : 'disabled'}
-                    disabled={!canPlay} onClick={() => act('/queue', 'POST', classic ? { entry: 'free', mode: 'classic-1v1' } : { entry: 'free' })}>
-                    {freeDemo ? 'Play Demo' : 'Select Free Demo'}
+                    disabled={!canPlay} onClick={() => act('/queue', 'POST', { entry: freeDemo ? 'free' : 'sol', ...(!freeDemo && { stakeLamports: stake }), ...(classic && { mode: 'classic-1v1' }) })}>
+                    {freeDemo ? 'Play Demo' : quote ? 'Queue for SOL match' : data.realStakes ? 'Select an entry' : 'Select Free Demo'}
                 </PregamePlayButton>}
                 {data.queue && <ClashSearchCard format={modeTitle(data.queue.mode)} elapsed={minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}
                     busy={busy} onCancel={() => act('/queue', 'DELETE')} />}
@@ -444,7 +496,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                     <summary className="hiw-toggle">Game details <span aria-hidden="true">⌄</span></summary>
                     <div className="hiw-dropdown hiw-dropdown--open"><div className="hiw-content">
                         <div className="stat-row"><span>Format</span><span>Friendly 1v1</span></div>
-                        <div className="stat-row"><span>Entry fee</span><span>Free</span></div>
+                        <div className="stat-row"><span>Entry fee</span><span>{!freeDemo && quote ? solAmount(quote.stakeLamports) : 'Free'}</span></div>
                         <p>Find an opponent here, then play {format} in the official Clash Royale app.</p>
                     </div></div>
                 </details>
