@@ -34,6 +34,21 @@ The implementation should migrate existing components toward this system. New
 features must not add another late override block when a shared token or
 primitive can be updated instead.
 
+## Where to make style changes
+
+- `src/index.css` owns the shared design tokens and base styles. Use the existing
+  surface, text, accent and radius tokens for new controls. The values in
+  `src/index.css` are authoritative.
+- `src/styles/ui.css` contains global layout and shared UI. When cleaning up a
+  component, consolidate its base, interaction and responsive rules so its
+  appearance can be updated in one place.
+- `src/styles/pregameControls.css` owns the shared entry buttons, Free Demo and
+  Play, including their mobile states. `src/styles/modeCatalog.css` owns the
+  game browser and Change game.
+- Keep feature-specific rules in the existing feature stylesheet. Before
+  removing a selector, check JSX, generated class names and styles used by game
+  modes, then check the affected screens at mobile and desktop widths.
+
 ## Principles
 
 1. Function first, polish second, decoration last.
@@ -51,18 +66,18 @@ primitive can be updated instead.
 
 | Role | Token | Value |
 | --- | --- | --- |
-| Canvas | `--bg` | `#08090b` |
-| Primary surface | `--bg-1` | `#0d0f12` |
-| Raised surface | `--bg-2` | `#111318` |
-| Interactive surface | `--bg-3` | `#16191f` |
+| Canvas | `--bg` | `#0a0a0d` |
+| Primary surface | `--bg-1` | `var(--surface)` / `#1c1c20` |
+| Raised surface | `--bg-2` | `#222227` |
+| Interactive surface | `--bg-3` | `#28282d` |
 | Divider | `--border` | `rgba(255,255,255,.065)` |
-| Strong divider | `--border-2` | `rgba(255,255,255,.105)` |
+| Strong divider | `--border-2` | `rgba(255,255,255,.115)` |
 | Primary text | `--text-h` | `rgba(255,255,255,.94)` |
 | Body text | `--text` | `rgba(255,255,255,.68)` |
 | Secondary text | `--text-2` | `rgba(255,255,255,.50)` |
-| Tertiary text | `--text-3` | `rgba(255,255,255,.34)` |
+| Tertiary text | `--text-3` | `rgba(255,255,255,.37)` |
 | Primary purple | `--accent` | `#ad98ff` |
-| Purple hover | `--accent-hover` | `#baa8ff` |
+| Purple hover | `--accent-hover` | `#beafff` |
 | On-primary text | `--accent-ink` | `#090a0d` |
 
 Green is reserved for success/profit/live, red for destructive/error, amber for
@@ -71,7 +86,7 @@ colors must not be used as decorative card themes.
 
 ### Typography
 
-- Interface and headings: Geist.
+- Control and interface text: Inter (`--ui`). Display headings: Geist (`--display`).
 - Numbers and transaction identifiers: Geist Mono.
 - Page title: 28–34px desktop, 24–28px mobile.
 - Section heading: 14–16px, weight 650–700.
@@ -85,7 +100,8 @@ colors must not be used as decorative card themes.
 - Spacing scale: 4, 8, 12, 16, 20, 24, 32 and 48px.
 - Control heights: 32px compact, 38px default, 44px touch.
 - Radius: 4px small, 6px control, 8px panel, 10px large overlay.
-- Pills are reserved for status badges, balances and true segmented controls.
+- Use `--r-full` for pregame entry, Play, Change game and Deposit, as well as
+  status badges and balances.
 - Page content width: 1120px maximum with 24–28px desktop gutters and 12–16px
   mobile gutters.
 
@@ -125,7 +141,9 @@ colors must not be used as decorative card themes.
 
 - Decision order is Game → Gamemode → Entry → Play.
 - Game discovery stays horizontal and compact; mobile uses horizontal scroll.
-- Selected state is unmistakable but restrained.
+- Entry options are separate pills. Unselected entries use neutral gray
+  (`--bg-3`), and the selected entry and Play share Deposit's filled accent
+  style. Change game uses the muted purple pregame option tokens.
 - The center play surface keeps stable dimensions while selections change.
 - Free tickets use the same entry-control geometry as paid amounts.
 

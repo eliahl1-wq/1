@@ -534,128 +534,6 @@
   box-shadow: 0 4px 14px rgba(124, 58, 255, 0.12);
 }
 
-.entry-tier-row {
-  display: flex;
-  gap: 6px;
-  width: 100%;
-}
-
-.entry-tier-btn {
-  flex: 1;
-  padding: 7px 4px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--text-h);
-  font-family: var(--ui);
-  font-size: 0.72rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.entry-tier-btn:hover:not(:disabled) {
-  border-color: rgba(249, 115, 22, 0.45);
-  background: rgba(249, 115, 22, 0.06);
-}
-
-.entry-tier-btn--active {
-  border-color: var(--orange);
-  background: rgba(249, 115, 22, 0.12);
-  color: var(--orange);
-}
-
-.entry-tier-btn--locked,
-.entry-tier-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-/* ─── Lobby Stake/Fee selection in play card ─── */
-.lobby-tier-row {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-}
-
-.lobby-tier-btn {
-  display: grid;
-  place-items: center;
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 36px;
-  padding: 6px 3px;
-  border: 1px solid var(--pregame-option-border);
-  border-radius: var(--r-full);
-  background-color: var(--pregame-option-bg);
-  color: var(--pregame-option-text);
-  font: 710 0.85rem/1.2 var(--ui);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-
-.lobby-tier-btn__amount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.lobby-tier-btn__amount img {
-  display: block;
-  flex: 0 0 auto;
-}
-
-.lobby-tier-btn:hover:not(:disabled) {
-  background-color: var(--pregame-option-hover);
-}
-
-.lobby-tier-btn:active:not(:disabled) {
-  background-color: var(--pregame-option-bg);
-}
-
-.lobby-tier-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.lobby-tier-btn--active {
-  background-color: var(--accent);
-  border-color: rgba(255,255,255,.14);
-  color: var(--accent-ink);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
-}
-
-.lobby-tier-btn--active:hover:not(:disabled) {
-  background-color: var(--accent-hover);
-}
-
-.lobby-tier-btn--active:active:not(:disabled) {
-  background-color: var(--accent-pressed);
-}
-
-.lobby-tier-btn--locked,
-.lobby-tier-btn:disabled {
-  opacity: 0.58;
-  cursor: not-allowed;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lobby-tier-btn {
-    transition: none;
-  }
-}
-
-.entry-tier-playing {
-  margin-top: 8px;
-  font-size: 0.62rem;
-  font-weight: 500;
-  color: var(--text-3);
-  text-align: center;
-}
-
 .mode-playing-count {
   margin-top: 14px;
   display: flex;
@@ -1076,45 +954,6 @@
   box-shadow: 0 0 0 3px rgba(153,69,255,0.06);
 }
 
-/* ─── Play button ─── */
-.play-btn {
-  width: 100%;
-  padding: 13px 18px;
-  border-radius: var(--r-md);
-  border: 1px solid transparent;
-  font-size: 0.88rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  font-family: var(--display);
-}
-.play-btn:active:not(:disabled) { transform: scale(0.975); }
-.play-btn:disabled { cursor: not-allowed; }
-
-.play-btn-login {
-  background: linear-gradient(135deg, #7C3AFF 0%, #4D8CFF 100%);
-  color: white;
-  box-shadow: 0 4px 15px rgba(124, 58, 255, 0.15);
-}
-.play-btn-login:hover:not(:disabled) {
-  transform: translateY(-1.5px);
-  box-shadow: 0 6px 20px rgba(124, 58, 255, 0.3);
-  filter: brightness(1.06);
-}
-
-.play-btn-rejoin {
-  background: linear-gradient(135deg, #6228F5 0%, #7C3AFF 100%);
-  color: white;
-  box-shadow: 0 4px 15px rgba(124, 58, 255, 0.15);
-}
-.play-btn-rejoin:hover:not(:disabled) {
-  transform: translateY(-1.5px);
-  box-shadow: 0 6px 20px rgba(124, 58, 255, 0.3);
-  filter: brightness(1.06);
-}
-
 .live-dot {
   width: 7px;
   height: 7px;
@@ -1127,14 +966,6 @@
 @keyframes livePulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.5; transform: scale(0.85); }
-}
-
-.play-btn-disabled {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.15);
-  cursor: not-allowed;
-  box-shadow: none;
 }
 
 /* ─── Live stats card ─── */
@@ -5127,15 +4958,12 @@ input[type='checkbox']:focus-visible { box-shadow: var(--focus-ring); }
 .mode-card-overlay{background:linear-gradient(180deg,rgba(10,11,16,.34),rgba(10,11,16,.9))}
 .mode-card-action{min-height:40px;padding:0 14px;background:#7657f6;font-family:var(--ui);font-size:.78rem;font-weight:720;transition:transform var(--duration-fast) var(--ease-standard),background-color var(--duration-fast) var(--ease-standard)}
 .mode-card-action:hover{background:#8064f7;box-shadow:none}
-.play-btn{min-height:44px;padding:0 18px;font-family:var(--ui);font-size:.82rem;font-weight:760;letter-spacing:.025em;transition:transform var(--duration-fast) var(--ease-standard),background-color var(--duration-fast) var(--ease-standard),border-color var(--duration-fast) var(--ease-standard),color var(--duration-fast) var(--ease-standard)}
-.play-btn-login,.play-btn-rejoin{background:#7657f6;color:#fff;box-shadow:none}
-.play-btn-login:hover:not(:disabled),.play-btn-rejoin:hover:not(:disabled){background:#8064f7;transform:translateY(-1px);box-shadow:none;filter:none}
 .stats-card,.leaderboard-card{padding:20px}
 .float-panel{border-color:var(--border-2);border-radius:var(--r-lg);box-shadow:var(--shadow-overlay)}
 .float-panel-close{border-radius:var(--r-sm)}
 .tournament-pulse-glow{animation:none!important;box-shadow:var(--shadow-surface)!important}
 @media (max-width:1120px){.pre-game-grid{width:min(100% - 24px,620px);gap:16px;margin-top:24px}.mode-card,.game-card.main-card,.right-panel-stack,.leaderboard-card{max-width:620px}}
-@media (max-width:480px){.pre-game-grid{width:calc(100% - 20px);margin-top:16px}.game-card,.stats-card,.leaderboard-card{padding:16px}.mode-card-overlay{padding:16px}.play-btn{min-height:46px}}
+@media (max-width:480px){.pre-game-grid{width:calc(100% - 20px);margin-top:16px}.game-card,.stats-card,.leaderboard-card{padding:16px}.mode-card-overlay{padding:16px}}
 
 /* --- Admin primitives --- */
 .admin-wallet-card{position:relative;overflow:hidden;padding:20px;border:1px solid var(--border-2);border-left:2px solid var(--admin-wallet-accent,var(--accent));border-radius:var(--r-lg);background:var(--bg-1);box-shadow:var(--shadow-surface)}
@@ -5360,53 +5188,11 @@ input[type='checkbox']:focus-visible { box-shadow: var(--focus-ring); }
 
 .game-card.main-card{padding:22px 24px 14px}
 .pregame-nickname-block{margin-bottom:14px}
-.lobby-stake-selection{position:relative;width:100%;margin:0 auto 10px;padding:0;box-sizing:border-box;border:0;background:transparent}
-.lobby-demo-checkbox{display:inline-flex;align-items:center;gap:7px;min-height:30px;margin-bottom:3px;color:var(--text-2);font-size:.79rem;font-weight:650;cursor:pointer}
-.lobby-demo-checkbox input{width:15px;height:15px;margin:0;accent-color:var(--accent);cursor:inherit}
-.lobby-demo-checkbox:has(input:checked){color:var(--text-h)}
-.lobby-demo-checkbox:has(input:disabled){opacity:.62;cursor:default}
-.lobby-demo-checkbox input:focus-visible,.guest-banner-register:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.lobby-demo-error{margin:8px 0 0;color:var(--text-h);font-size:.78rem;line-height:1.4}
-.lobby-stake-note{margin-top:7px;color:var(--accent);font-size:.7rem;font-weight:620;line-height:17px;text-align:center}
+.guest-banner-register:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.selection-step--active,.selection-step--active .mode-mini-card{animation:none!important}}
 .game-card.main-card .hiw-wrap{margin-top:8px}
 .game-card.main-card .hiw-toggle{min-height:27px;font-size:.68rem;line-height:1}
 .game-card.main-card .hiw-wrap--placeholder{visibility:hidden;pointer-events:none}
-.play-btn{
-  position:relative;
-  display:flex;
-  width:100%;
-  min-height:44px;
-  align-items:center;
-  justify-content:center;
-  gap:7px;
-  padding:0 18px;
-  border-radius:var(--r-full);
-  font-family:var(--ui);
-  font-size:.94rem;
-  font-weight:780;
-  line-height:1;
-  letter-spacing:.015em;
-}
-.play-btn-label{display:inline-flex;min-width:0;align-items:center;justify-content:center;line-height:1}
-.play-button-icon{display:block;width:15px;height:15px;margin:0;flex:0 0 15px;filter:none;transition:transform var(--duration-fast) var(--ease-standard)}
-.play-btn:hover:not(:disabled) .play-button-icon{transform:translateX(1px)}
-.play-btn-ready,.play-btn-login,.play-btn-rejoin{
-  background:var(--accent);
-  border-color:rgba(255,255,255,.14);
-  color:var(--accent-ink);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.2);
-}
-.play-btn-ready:hover:not(:disabled),.play-btn-login:hover:not(:disabled),.play-btn-rejoin:hover:not(:disabled){
-  background-color:var(--accent-hover);
-  border-color:rgba(255,255,255,.2);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
-  transform:none;
-  filter:none;
-}
-.play-btn:focus-visible{outline:2px solid var(--accent-hover);outline-offset:3px}
-.play-btn-disabled{font-size:.81rem;font-weight:690;letter-spacing:.008em;box-shadow:none}
-
 .mode-card-action{
   min-height:38px;
   padding:0 14px;
@@ -5462,7 +5248,7 @@ input[type='checkbox']:focus-visible { box-shadow: var(--focus-ring); }
 .nav-deposit-btn{height:32px;padding-inline:14px;border-radius:var(--r-full);background:var(--accent);border:1px solid rgba(255,255,255,.14);color:var(--accent-ink);font-size:.78rem;font-weight:710;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
 .nav-deposit-btn:hover{background:var(--accent-hover);border-color:rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.22);filter:none}
 .gm-nav-link--active{background:var(--accent-dim);box-shadow:inset 0 0 0 1px rgba(173,152,255,.08)}
-.btn:active,.mode-card-action:active,.play-btn:active:not(:disabled),.nav-deposit-btn:active{transform:scale(.985) translateY(0)!important}
+.btn:active,.mode-card-action:active,.nav-deposit-btn:active{transform:scale(.985) translateY(0)!important}
 
 /* --- Rank badges --- */
 .rank-badge{display:inline-flex;width:22px;height:22px;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:50%;background:rgba(255,255,255,.04);color:var(--text-2);font-family:var(--mono);font-size:.72rem;font-weight:700}
@@ -5478,11 +5264,8 @@ input[type='checkbox']:focus-visible { box-shadow: var(--focus-ring); }
   .pre-game-grid .stats-card,
   .pre-game-grid .leaderboard-card{width:100%}
   .game-card.main-card{padding:18px 18px 12px}
-  .lobby-demo-checkbox{min-height:44px;margin-bottom:2px}
   .game-card.main-card .hiw-wrap{margin-top:7px}
   .game-card.main-card .hiw-toggle{min-height:27px}
-  .play-btn{min-height:46px;font-size:.96rem}
-  .play-btn-disabled{font-size:.82rem}
   .mode-card-action{min-height:40px;font-size:.87rem}
   .nav-deposit-btn{height:32px;border-radius:var(--r-full)}
   .profile-tabs,.gm-tabs,.product-page--admin .admin-tabs{gap:20px}

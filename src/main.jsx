@@ -5,6 +5,7 @@ import App from "./App.jsx";
 import { initMixpanel } from "./utils/mixpanel.js";
 import "./index.css";
 import "./styles/ui.css";
+import "./styles/pregameControls.css";
 
 window.Buffer = Buffer;
 const startAnalytics = () => { void initMixpanel(); };
