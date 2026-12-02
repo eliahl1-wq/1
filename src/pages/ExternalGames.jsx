@@ -229,7 +229,7 @@ function MatchEntrance({ match, self, now, busy, onJoin }) {
     const opponent = match.players.find(player => player.id !== self);
     return <section className="clash-match-entrance" aria-label="Match found">
         <div className="external-section-header"><span className="clash-found-icon"><ClashIcon name="sword" size={23} /></span><span className="external-clock"><ClashIcon name="clock" size={15} />{minutes(seconds(match.deadline, now))}</span></div>
-        <div><span className="external-kicker">{modeTitle(match.mode)} · {match.paid ? solAmount(match.paid.stakeLamports) : 'Free Demo'}</span><h2>Match found</h2></div>
+        <div><span className="external-kicker">{modeTitle(match.mode)} · {match.paid ? (match.paid.stakeUsd ? `$${match.paid.stakeUsd} · ` : '') + solAmount(match.paid.stakeLamports) : 'Free Demo'}</span><h2>Match found</h2></div>
         {opponent && <Player profile={opponent} caption="Opponent" />}
         <p>Accept to open the private match room. The battle starts only after both players mark ready there.</p>
         <PregamePlayButton variant="ready" disabled={busy || !seconds(match.deadline, now)} onClick={onJoin}>
@@ -464,7 +464,8 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
             : !data.configured ? 'Setup required: add a Clash Royale Developer API key to the backend.'
                 : `Setup required: confirm a ${format} Friendly Battle in the official logs.`);
     const inMatch = activeMatch(data.match);
-    const quote = data.paidTiers?.find(tier => tier.stakeLamports === stake);
+    const paidTiers = data.paidTiers?.filter(tier => Number.isSafeInteger(tier.stakeUsd)) || [];
+    const quote = paidTiers.find(tier => tier.stakeUsd === stake && tier.stakeLamports);
     const canPlay = (freeDemo || !!quote) && !busy && !!profile && data.canQueue && !inMatch && !data.queue;
     return <>
         <section className={playCardClass} aria-label="Clash Royale matchmaking">
@@ -475,15 +476,16 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 </header>
                 <PregameStakePicker
                     demo={{ checked: freeDemo, disabled: busy || !!data.queue || inMatch, onChange: enabled => { setFreeDemo(enabled); setStake(null); } }}
-                    tiers={data.realStakes ? data.paidTiers.map(tier => <PregameStakeButton key={tier.stakeLamports}
-                        active={!freeDemo && stake === tier.stakeLamports} needsSelection={!freeDemo && stake === null && !!profile && !data.queue} disabled={busy || !!data.queue}
-                        onClick={() => { setStake(tier.stakeLamports); setFreeDemo(false); }}>{renderEntryFee(null, { solAmount: tier.stakeLamports / 1_000_000_000 })}</PregameStakeButton>)
+                    tiers={paidTiers.length ? paidTiers.map(tier => <PregameStakeButton key={tier.stakeUsd}
+                        active={!freeDemo && stake === tier.stakeUsd} needsSelection={!freeDemo && stake === null && !!profile && !data.queue} disabled={busy || !!data.queue || !tier.stakeLamports}
+                        onClick={() => { setStake(tier.stakeUsd); setFreeDemo(false); }}>{tier.stakeLamports
+                            ? renderEntryFee(tier.stakeUsd, { solAmount: tier.stakeLamports / 1_000_000_000 }) : `$${tier.stakeUsd}`}</PregameStakeButton>)
                         : clashStakes.map(amount => <PregameStakeButton key={amount}
                             disabled aria-describedby="clash-stake-note">{renderEntryFee(amount)}</PregameStakeButton>)}>
-                    {!data.realStakes && <p id="clash-stake-note" className="lobby-stake-note">Paid entry is not available. Free Demo only.</p>}
+                    {!paidTiers.some(tier => tier.stakeLamports) && <p id="clash-stake-note" className="lobby-stake-note">{paidTiers.length ? 'Live SOL price is temporarily unavailable.' : 'Paid entry is not available. Free Demo only.'}</p>}
                 </PregameStakePicker>
                 {!inMatch && !data.queue && <PregamePlayButton variant={canPlay ? 'ready' : 'disabled'}
-                    disabled={!canPlay} onClick={() => act('/queue', 'POST', { entry: freeDemo ? 'free' : 'sol', ...(!freeDemo && { stakeLamports: stake }), ...(classic && { mode: 'classic-1v1' }) })}>
+                    disabled={!canPlay} onClick={() => act('/queue', 'POST', { entry: freeDemo ? 'free' : 'sol', ...(!freeDemo && { stakeUsd: stake }), ...(classic && { mode: 'classic-1v1' }) })}>
                     {freeDemo ? 'Play Demo' : quote ? 'Queue for SOL match' : data.realStakes ? 'Select an entry' : 'Select Free Demo'}
                 </PregamePlayButton>}
                 {data.queue && <ClashSearchCard format={modeTitle(data.queue.mode)} elapsed={minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}
@@ -495,7 +497,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                     <summary className="hiw-toggle">Game details <span aria-hidden="true">⌄</span></summary>
                     <div className="hiw-dropdown hiw-dropdown--open"><div className="hiw-content">
                         <div className="stat-row"><span>Format</span><span>Friendly 1v1</span></div>
-                        <div className="stat-row"><span>Entry fee</span><span>{!freeDemo && quote ? solAmount(quote.stakeLamports) : 'Free'}</span></div>
+                        <div className="stat-row"><span>Entry fee</span><span>{!freeDemo && quote ? renderEntryFee(quote.stakeUsd, { solAmount: quote.stakeLamports / 1_000_000_000 }) : 'Free'}</span></div>
                         {!freeDemo && quote && <>
                             <div className="stat-row"><span>Platform fee from pot</span><span>{solAmount(quote.feeLamports)}</span></div>
                             <div className="stat-row"><span>Winner profit</span><span>{solAmount(quote.payoutLamports - quote.stakeLamports)}</span></div>

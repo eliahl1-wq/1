@@ -633,7 +633,7 @@ export default function PreGame() {
                 <SolLogo size={11} />
                 {formatGameSolAmount(solAmount ?? Number(feeUsd) / solPrice)}
             </span>
-        ) : `$${solAmount == null ? feeUsd : (solAmount * solPrice).toFixed(2).replace(/\.00$/, '')}`
+        ) : `$${feeUsd}`
     );
 
     const shortAddr = (addr, chars = 5) =>

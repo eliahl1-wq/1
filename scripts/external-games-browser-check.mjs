@@ -18,7 +18,7 @@ try {
         let linked = false, phase = null, joined = false, otherJoined = false, classicReads = 0, soloReads = 0, shared = false, abortRequested = false, chat = [];
         let startVotes = [], resultSeen = false;
         let verifiedResult = null, resultEntry = 'free', resultReason, queuedAt = null;
-        const paid = { stakeLamports: 10_000_000, feeLamports: 1_600_000, payoutLamports: 18_400_000,
+        const paid = { stakeUsd: 2, stakeLamports: 10_000_000, feeLamports: 1_600_000, payoutLamports: 18_400_000,
             status: 'funding', autoFund: true, funding: { fixture: 'unfunded', other: 'unfunded' } };
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(() => localStorage.setItem('token', 'ui-fixture-token'));
@@ -35,7 +35,7 @@ try {
                 if (path === '/profile') return route.fulfill({ json: profile });
                 if (path === '/link') { assert.deepEqual(req.postDataJSON(), { tag: profile.tag }); linked = true; return route.fulfill({ json: profile }); }
                 if (path === '/queue') {
-                    if (req.method() === 'POST') assert.deepEqual(req.postDataJSON(), isPaid ? { entry: 'sol', stakeLamports: paid.stakeLamports } : { entry: 'free' });
+                    if (req.method() === 'POST') assert.deepEqual(req.postDataJSON(), isPaid ? { entry: 'sol', stakeUsd: paid.stakeUsd } : { entry: 'free' });
                     if (isPaid) { phase = 'ready'; resultEntry = 'sol'; return route.fulfill({ json: {} }); }
                     queuedAt = req.method() === 'POST' ? new Date().toISOString() : null;
                     return route.fulfill({ json: {} });
@@ -270,7 +270,7 @@ try {
         } else if (isPaid) {
             const currency = page.locator('.topbar-currency-switch--mobile');
             await currency.getByRole('button', { name: /USD/ }).click();
-            await clash.getByRole('button', { name: '$1', exact: true }).waitFor();
+            await clash.getByRole('button', { name: '$2', exact: true }).waitFor();
             await currency.getByRole('button', { name: 'SOL', exact: true }).click();
             const stakeButton = clash.locator('.lobby-tier-btn').filter({ hasText: '0.01' });
             await stakeButton.getByRole('img', { name: 'SOL' }).waitFor();
