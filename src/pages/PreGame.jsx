@@ -16,7 +16,7 @@ import GuestWelcomeBanner from '../components/GuestWelcomeBanner';
 import { LobbyModeCard, LobbyModeDrawer, LobbyModeHandle } from '../components/LobbyModeDiscovery';
 import PregamePlayButton from '../components/PregamePlayButton';
 import { MatchSignal } from '../components/MatchPresentation';
-import PregameStakePicker from '../components/PregameStakePicker';
+import PregameStakePicker, { PregameStakeButton } from '../components/PregameStakePicker';
 import { clashMatchPath, clashPregamePath, clearClashPregame, getGamemodePlayingCount, isClashMode, readClashPregame } from '../constants/modeCatalog';
 import RewardsWidget from '../components/RewardsWidget';
 import { markGamemodePlayed } from '../constants/gamemodes';
@@ -627,13 +627,13 @@ export default function PreGame() {
 
     // ── Format helpers ─────────────────────────────────
     const fmt = formatWalletBalanceAmount;
-    const renderEntryFee = (feeUsd, logoSize = 11) => (
-        isCurSOL && solPrice > 0 ? (
+    const renderEntryFee = (feeUsd, { solAmount } = {}) => (
+        (isCurSOL && solPrice > 0) || (solAmount != null && !(solPrice > 0)) ? (
             <span className="lobby-tier-btn__amount">
-                <SolLogo size={logoSize} />
-                {formatGameSolAmount(Number(feeUsd) / solPrice)}
+                <SolLogo size={11} />
+                {formatGameSolAmount(solAmount ?? Number(feeUsd) / solPrice)}
             </span>
-        ) : `$${feeUsd}`
+        ) : `$${solAmount == null ? feeUsd : (solAmount * solPrice).toFixed(2).replace(/\.00$/, '')}`
     );
 
     const shortAddr = (addr, chars = 5) =>
@@ -1836,11 +1836,11 @@ export default function PreGame() {
                                             const isFreeTicketButton = isNormal5 && hasFreeTicket;
 
                                             return (
-                                                <button
+                                                <PregameStakeButton
                                                     key={tier}
-                                                    type="button"
-                                                    className={`lobby-tier-btn${active && !freePlay ? ' lobby-tier-btn--active' : ''}${locked ? ' lobby-tier-btn--locked' : ''}${needsSelection ? ' lobby-tier-btn--needs-selection' : ''}`}
-                                                    aria-pressed={active && !freePlay}
+                                                    active={active && !freePlay}
+                                                    locked={locked}
+                                                    needsSelection={needsSelection}
                                                     disabled={!selectedMode || locked || isMatchmaking || !!user?.freePlay}
                                                     onClick={() => {
                                                         if (isAlreadyInGame) return;
@@ -1854,7 +1854,7 @@ export default function PreGame() {
                                                     }}
                                                 >
                                                     {isFreeTicketButton ? 'Free Ticket' : renderEntryFee(tier)}
-                                                </button>
+                                                </PregameStakeButton>
                                             );
                                         })}>
                                     {selectedMode && !freePlay && !isBattleRoyaleMode && !isCompetitiveSlitherMode && !isSurvivMode && hasUnlockedFreeTicket(user) && (

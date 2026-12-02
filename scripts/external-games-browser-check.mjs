@@ -19,7 +19,7 @@ try {
         let startVotes = [], resultSeen = false;
         let verifiedResult = null, resultEntry = 'free', resultReason, queuedAt = null;
         const paid = { stakeLamports: 10_000_000, feeLamports: 1_600_000, payoutLamports: 18_400_000,
-            status: 'funding', funding: { fixture: 'unfunded', other: 'unfunded' } };
+            status: 'funding', autoFund: true, funding: { fixture: 'unfunded', other: 'unfunded' } };
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(() => localStorage.setItem('token', 'ui-fixture-token'));
         await page.route('**/*', route => {
@@ -40,12 +40,11 @@ try {
                     queuedAt = req.method() === 'POST' ? new Date().toISOString() : null;
                     return route.fulfill({ json: {} });
                 }
-                if (isPaid && path.endsWith('/fund')) {
-                    assert.deepEqual(req.postDataJSON(), { stakeLamports: paid.stakeLamports });
-                    paid.funding.fixture = 'pending';
+                if (path.endsWith('/join')) {
+                    if (isPaid) assert.deepEqual(req.postDataJSON(), { stakeLamports: paid.stakeLamports });
+                    joined = true;
                     return route.fulfill({ json: { ok: true } });
                 }
-                if (path.endsWith('/join')) { joined = true; return route.fulfill({ json: { ok: true } }); }
                 if (path.endsWith('/ready')) { phase = 'armed'; return route.fulfill({ json: {} }); }
                 if (path.endsWith('/start')) { startVotes = ['fixture']; return route.fulfill({ json: {} }); }
                 if (path.endsWith('/friend-invite')) {
@@ -269,18 +268,27 @@ try {
             assert.equal(await page.getByText('Internal operations', { exact: true }).count(), 0);
             assert.ok(await page.locator('.pre-game-grid').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
         } else if (isPaid) {
-            await clash.getByRole('button', { name: '0.01 SOL', exact: true }).click();
+            const currency = page.locator('.topbar-currency-switch--mobile');
+            await currency.getByRole('button', { name: /USD/ }).click();
+            await clash.getByRole('button', { name: '$1', exact: true }).waitFor();
+            await currency.getByRole('button', { name: 'SOL', exact: true }).click();
+            const stakeButton = clash.locator('.lobby-tier-btn').filter({ hasText: '0.01' });
+            await stakeButton.getByRole('img', { name: 'SOL' }).waitFor();
+            await stakeButton.click();
+            assert.equal(await stakeButton.getAttribute('aria-pressed'), 'true');
+            assert.ok(await stakeButton.evaluate(el => el.classList.contains('lobby-tier-btn--active')));
+            assert.equal(await clash.getByText('0.0184 SOL').isVisible(), false);
+            await clash.locator('summary').filter({ hasText: 'Game details' }).click();
             await clash.getByText('0.0184 SOL').waitFor();
+            await clash.locator('summary').filter({ hasText: 'Game details' }).click();
             await clash.getByRole('button', { name: 'Queue for SOL match' }).click();
-            await page.getByRole('button', { name: 'Accept match' }).click();
+            await page.getByRole('button', { name: 'Accept match · 0.01 SOL' }).click();
             await page.waitForURL(roomUrl);
-            const fund = page.getByRole('button', { name: 'Fund 0.01 SOL from balance' });
             const ready = page.getByRole('button', { name: 'Ready to play' });
-            await fund.waitFor();
-            assert.ok(await fund.isDisabled());
+            await page.getByText('You: Not funded').waitFor();
+            assert.equal(await page.getByRole('button', { name: /^Fund / }).count(), 0);
             assert.ok(await ready.isDisabled());
             otherJoined = true;
-            await fund.click();
             await page.getByText('You: Confirming').waitFor();
             assert.ok(await ready.isDisabled());
             paid.funding.fixture = paid.funding.other = 'confirmed';

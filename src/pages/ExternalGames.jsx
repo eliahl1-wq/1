@@ -3,7 +3,7 @@ import qrcode from 'qrcode-generator';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import PregamePlayButton from '../components/PregamePlayButton';
-import PregameStakePicker from '../components/PregameStakePicker';
+import PregameStakePicker, { PregameStakeButton } from '../components/PregameStakePicker';
 import { ClashIcon, ClashProgress, ClashResultScreen, ClashSearchCard } from '../components/ClashMatchExperience';
 import { MatchScene, MatchSignal } from '../components/MatchPresentation';
 import { CLASH_CLASSIC_MODE, CLASH_MODE, clashMatchPath, clashPregamePath, getClashCatalogEntry } from '../constants/modeCatalog';
@@ -178,13 +178,13 @@ function Room({ match, self, now, busy, act }) {
         {paid && <PaidQuote quote={paid} />}
         {paid && match.state === 'ready' && <div className="clash-paid-funding" aria-label="Stake funding">
             <div className="clash-paid-steps">{match.players.map(player => {
-                const state = paid.funding[player.id];
+                const state = paid.autoFund && bothJoined && paid.funding[player.id] === 'unfunded' ? 'pending' : paid.funding[player.id];
                 return <span key={player.id} data-funding={state}><ClashIcon name={state === 'confirmed' ? 'check' : 'clock'} size={15} />
                     {player.id === self ? 'You' : 'Opponent'}: {({ confirmed: 'Funded', pending: 'Confirming', review: 'Needs review', failed: 'Failed' })[state] || 'Not funded'}
                 </span>;
             })}</div>
-            {!funded && <p role="status">{!bothJoined ? 'Both players must accept before funding opens.' : 'The match can start only after both stakes are confirmed on Solana.'}</p>}
-            {myFunding === 'unfunded' && <button className="btn btn-primary" disabled={busy || !bothJoined || seconds(match.deadline, now) < 60 || !!abortVotes.length}
+            {!funded && <p role="status">{!bothJoined ? 'Waiting for both players to accept.' : 'The match can start only after both stakes are confirmed on Solana.'}</p>}
+            {!paid.autoFund && myFunding === 'unfunded' && <button className="btn btn-primary" disabled={busy || !bothJoined || seconds(match.deadline, now) < 60 || !!abortVotes.length}
                 onClick={() => roomAction('fund', { stakeLamports: paid.stakeLamports })}>Fund {solAmount(paid.stakeLamports)} from balance</button>}
         </div>}
         {match.state === 'ready' && <><p>{!bothJoined ? 'Waiting for your opponent to accept the match.' : accepted ? 'Ready. Waiting for your opponent.' : 'Once you can invite each other in Clash, mark yourself ready.'}</p>
@@ -233,7 +233,7 @@ function MatchEntrance({ match, self, now, busy, onJoin }) {
         {opponent && <Player profile={opponent} caption="Opponent" />}
         <p>Accept to open the private match room. The battle starts only after both players mark ready there.</p>
         <PregamePlayButton variant="ready" disabled={busy || !seconds(match.deadline, now)} onClick={onJoin}>
-            {busy ? 'Accepting…' : 'Accept match'}
+            {busy ? 'Accepting…' : match.paid?.autoFund ? `Accept match · ${solAmount(match.paid.stakeLamports)}` : 'Accept match'}
         </PregamePlayButton>
     </section>;
 }
@@ -418,7 +418,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
         finally { mutation.current = false; setBusy(false); }
     }
     async function enterMatch(match) {
-        if (await act(`/matches/${match.id}/join`, 'POST') && !roomId && location.state?.stayInClashLobby) {
+        if (await act(`/matches/${match.id}/join`, 'POST', match.paid?.autoFund ? { stakeLamports: match.paid.stakeLamports } : undefined) && !roomId && location.state?.stayInClashLobby) {
             navigate(roomPath(match));
         }
     }
@@ -474,15 +474,14 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                     <span className="external-chip">Friendly 1v1</span>
                 </header>
                 <PregameStakePicker
-                    demo={{ checked: freeDemo, disabled: busy || !!data.queue || inMatch, onChange: setFreeDemo }}
-                    tiers={data.realStakes ? data.paidTiers.map(tier => <button key={tier.stakeLamports} type="button" className="lobby-tier-btn"
-                        aria-pressed={!freeDemo && stake === tier.stakeLamports} disabled={busy || !!data.queue}
-                        onClick={() => { setStake(tier.stakeLamports); setFreeDemo(false); }}>{solAmount(tier.stakeLamports)}</button>)
-                        : clashStakes.map(amount => <button key={amount} type="button" className="lobby-tier-btn"
-                            disabled aria-describedby="clash-stake-note">{renderEntryFee(amount)}</button>)}>
-                    <p id="clash-stake-note" className="lobby-stake-note">{data.realStakes ? 'Queueing does not debit your balance. Confirm your stake in the match room.' : 'Paid entry is not available. Free Demo only.'}</p>
+                    demo={{ checked: freeDemo, disabled: busy || !!data.queue || inMatch, onChange: enabled => { setFreeDemo(enabled); setStake(null); } }}
+                    tiers={data.realStakes ? data.paidTiers.map(tier => <PregameStakeButton key={tier.stakeLamports}
+                        active={!freeDemo && stake === tier.stakeLamports} needsSelection={!freeDemo && stake === null && !!profile && !data.queue} disabled={busy || !!data.queue}
+                        onClick={() => { setStake(tier.stakeLamports); setFreeDemo(false); }}>{renderEntryFee(null, { solAmount: tier.stakeLamports / 1_000_000_000 })}</PregameStakeButton>)
+                        : clashStakes.map(amount => <PregameStakeButton key={amount}
+                            disabled aria-describedby="clash-stake-note">{renderEntryFee(amount)}</PregameStakeButton>)}>
+                    {!data.realStakes && <p id="clash-stake-note" className="lobby-stake-note">Paid entry is not available. Free Demo only.</p>}
                 </PregameStakePicker>
-                {!freeDemo && quote && <PaidQuote quote={quote} title="Potential payout" />}
                 {!inMatch && !data.queue && <PregamePlayButton variant={canPlay ? 'ready' : 'disabled'}
                     disabled={!canPlay} onClick={() => act('/queue', 'POST', { entry: freeDemo ? 'free' : 'sol', ...(!freeDemo && { stakeLamports: stake }), ...(classic && { mode: 'classic-1v1' }) })}>
                     {freeDemo ? 'Play Demo' : quote ? 'Queue for SOL match' : data.realStakes ? 'Select an entry' : 'Select Free Demo'}
@@ -497,6 +496,11 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                     <div className="hiw-dropdown hiw-dropdown--open"><div className="hiw-content">
                         <div className="stat-row"><span>Format</span><span>Friendly 1v1</span></div>
                         <div className="stat-row"><span>Entry fee</span><span>{!freeDemo && quote ? solAmount(quote.stakeLamports) : 'Free'}</span></div>
+                        {!freeDemo && quote && <>
+                            <div className="stat-row"><span>Platform fee from pot</span><span>{solAmount(quote.feeLamports)}</span></div>
+                            <div className="stat-row"><span>Winner profit</span><span>{solAmount(quote.payoutLamports - quote.stakeLamports)}</span></div>
+                            <div className="stat-row"><span>Total payout</span><span>{solAmount(quote.payoutLamports)}</span></div>
+                        </>}
                         <p>Find an opponent here, then play {format} in the official Clash Royale app.</p>
                     </div></div>
                 </details>

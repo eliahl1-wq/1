@@ -43,6 +43,7 @@ const reasons = {
     ambiguous_evidence: 'Arenifi found more than one candidate battle, or the logs disagreed. No winner was selected.',
     battle_already_claimed: 'This battle has already been counted in another room.',
     start_not_confirmed: 'Both players did not confirm the start in time.',
+    stake_unavailable: 'A stake could not be funded. No payment was submitted for this match.',
 };
 const paidMessages = {
     awaiting_review: ['Result under review', 'The battle logs agree. An independent Arenifi admin must approve the result before SOL moves.'],

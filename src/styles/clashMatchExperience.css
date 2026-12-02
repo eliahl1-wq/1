@@ -108,7 +108,6 @@
 .clash-paid-quote dd{margin:0;color:var(--text-h);font-variant-numeric:tabular-nums;white-space:nowrap}
 .clash-paid-quote .clash-paid-net{border-top:1px solid var(--border);margin-top:6px;padding-top:8px;color:var(--text-h);font-weight:650}
 .clash-paid-net dd{font-size:1.04rem;color:#ffe1a0;animation:match-pop 270ms ease-out both}
-.clash-play-content .lobby-tier-btn[aria-pressed=true]{border-color:var(--accent);background:var(--accent-dim);color:var(--text-h)}
 .clash-paid-funding{margin-top:10px}
 .clash-paid-steps{display:flex;gap:8px;flex-wrap:wrap}
 .clash-paid-steps span{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border-2);border-radius:8px;padding:6px 8px;color:var(--text-2);font-size:.72rem}
