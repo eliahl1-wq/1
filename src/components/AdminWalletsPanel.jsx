@@ -67,7 +67,7 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
 
     function withdraw() {
         const amount = escrow?.availableLamports;
-        if (!amount || !window.confirm(`Send ${sol(amount)} from Clash Escrow to Owner Vault?\n\n${escrow.destination}\n\nRent and the refund buffer will stay in escrow.`)) return;
+        if (!amount || !window.confirm(`Send ${sol(amount)} from Clash Escrow to Owner Vault?\n\n${escrow.destination}\n\nMatch funds, rent and the refund buffer will stay in escrow.`)) return;
         submit('withdraw', { amountLamports: amount, confirmation: 'WITHDRAW CLASH SURPLUS' });
     }
     function refund(match) {
@@ -93,20 +93,24 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
         {escrow && <div className="wallet-admin-card">
             <div className="wallet-admin-toolbar">
                 <div><h3>Escrow ownership</h3><span className="wallet-admin-muted">{escrow.openCount} unresolved SOL match{escrow.openCount === 1 ? '' : 'es'} ·{' '}
-                    {sol(escrow.heldLamports)} in confirmed stakes · Available: {escrow.openCount || escrow.pendingWithdrawal ? 'Locked' : sol(escrow.availableLamports)}</span></div>
-                <button type="button" className="btn btn-ghost" onClick={withdraw} disabled={busy || !detailState.data.dedicated || !(escrow.availableLamports > 0) || escrow.openCount > 0 || escrow.pendingWithdrawal}>
+                    {sol(escrow.heldLamports)} in confirmed stakes · Available: {escrow.availableLamports == null ? 'Locked' : sol(escrow.availableLamports)}</span></div>
+                <button type="button" className="btn btn-ghost" onClick={withdraw} disabled={busy || !detailState.data.dedicated || !(escrow.availableLamports > 0) || escrow.pendingWithdrawal}>
                     Withdraw surplus to Owner Vault
                 </button>
             </div>
             {!detailState.data.dedicated ? <p className="wallet-admin-muted">Withdrawal requires a dedicated Clash Escrow and Owner Vault.</p>
                 : escrow.pendingWithdrawal ? <p className="wallet-admin-muted">Withdrawal pending. Paid matchmaking resumes after reconciliation.</p>
-                    : escrow.openCount > 0 ? <p className="wallet-admin-muted">Unresolved stakes are locked. Verified matches settle automatically; an eligible match awaiting review can be refunded below.</p>
-                        : escrow.retainedLamports != null && <p className="wallet-admin-muted">{sol(escrow.retainedLamports)} stays for rent and the refund buffer.</p>}
+                    : escrow.availableLamports == null && escrow.openCount > 0 ? <p className="wallet-admin-muted">Surplus is locked while match funding or settlement is uncertain. Verified matches settle automatically; eligible unresolved matches can be refunded below.</p>
+                        : escrow.retainedLamports != null && <p className="wallet-admin-muted">
+                            {sol(escrow.retainedLamports)} stays for rent and the refund buffer.
+                            {escrow.reservedMatchLamports > 0 && ` An additional ${sol(escrow.reservedMatchLamports)} stays reserved for unresolved matches.`}
+                        </p>}
             {action && <p role="status">{action}</p>}
             {escrow.openCount > 0 && <Rows values={escrow.matches.map(match => <li key={match.id}>
                 <div><strong>{match.players.map(player => player.username || player.name).join(' vs ')}</strong>
                     <small>{match.mode === 'classic-1v1' ? 'Classic 1v1' : 'Triple Draft'} · {readable(match.status)} · {match.players.map(p => `${p.username || p.name}: ${p.funding}`).join(' / ')}</small></div>
                 <span>{sol(match.stakeLamports)} / player</span>
+                <small className="mono">Match ID: {match.id}</small>
                 {match.status === 'awaiting_review' && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => refund(match)}>Refund</button>}
             </li>)} />}
             {escrow.openCount > escrow.matches.length && <small className="wallet-admin-muted">Showing the latest {escrow.matches.length} unresolved matches.</small>}

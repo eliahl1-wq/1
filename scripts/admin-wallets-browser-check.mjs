@@ -9,7 +9,7 @@ try {
     const signature = 'MockSignature';
     const wallets = { mainHouse: { address, balanceSol: 1 }, clashWallets: { escrow: { address, balanceSol: 0.1 } },
         tournamentWallet: { address, balanceSol: 0.2 }, rewardWallet: { address, balanceSol: 0.3 }, ownerVault: { address, balanceSol: 0.4 } };
-    let open = true, submitted = false;
+    let uncertain = true, submitted = false;
     await page.addInitScript(() => localStorage.setItem('token', 'wallet-ui-fixture'));
     await page.route('**/*', route => {
         const request = route.request(), url = new URL(request.url());
@@ -21,14 +21,15 @@ try {
             signature, reason: 'Tournament reward claim', username: 'Prize Winner', deltaLamports: -100_000, peers: [],
         }] } });
         if (path.endsWith('/dashboard/clash-escrow')) return route.fulfill({ json: { dedicated: true, escrow: {
-            availableLamports: open || submitted ? null : 97_104_120, heldLamports: open ? 20_000_000 : 0, openCount: open ? 1 : 0,
-            destination: address, pendingWithdrawal: submitted, retainedLamports: 2_890_880, withdrawals: submitted ? [{ _id: 'withdrawal', amount: 97_104_120, status: 'pending', signature }] : [],
-            matches: open ? [{ id: 'match', mode: 'classic-1v1', status: 'processing', stakeLamports: 10_000_000, players: [
+            availableLamports: uncertain || submitted ? null : 77_104_120, heldLamports: 20_000_000, openCount: 1,
+            reservedMatchLamports: uncertain || submitted ? null : 20_000_000,
+            destination: address, pendingWithdrawal: submitted, retainedLamports: 2_890_880, withdrawals: submitted ? [{ _id: 'withdrawal', amount: 77_104_120, status: 'pending', signature }] : [],
+            matches: [{ id: 'match', mode: 'classic-1v1', status: uncertain ? 'processing' : 'awaiting_review', stakeLamports: 10_000_000, players: [
                 { name: 'Clash Player', funding: 'confirmed' }, { name: 'Rival', funding: 'confirmed' },
-            ] }] : [],
+            ] }],
         } } });
         if (path.endsWith('/clash-escrow/withdraw')) {
-            assert.deepEqual(request.postDataJSON(), { confirmation: 'WITHDRAW CLASH SURPLUS', amountLamports: 97_104_120 });
+            assert.deepEqual(request.postDataJSON(), { confirmation: 'WITHDRAW CLASH SURPLUS', amountLamports: 77_104_120 });
             submitted = true;
             return route.fulfill({ status: 202, json: { signature, status: 'pending' } });
         }
@@ -44,9 +45,11 @@ try {
     await panel.getByText('Clash Player vs Rival', { exact: true }).waitFor();
     const withdraw = panel.getByRole('button', { name: 'Withdraw surplus to Owner Vault' });
     assert.ok(await withdraw.isDisabled());
-    open = false;
+    uncertain = false;
     await panel.getByRole('button', { name: 'Refresh wallet' }).click();
-    await panel.getByText('Available: 0.09710412 SOL', { exact: false }).waitFor();
+    await panel.getByText('Available: 0.07710412 SOL', { exact: false }).waitFor();
+    await panel.getByText('0.02 SOL stays reserved', { exact: false }).waitFor();
+    assert.ok(await withdraw.isEnabled());
     page.once('dialog', dialog => dialog.accept());
     await withdraw.click();
     await panel.getByText('Withdrawal pending.', { exact: false }).waitFor();
