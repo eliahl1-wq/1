@@ -1,6 +1,6 @@
 /**
  * Local radar minimap — larger than screen view, not the full world.
- * Enemies: red blinking dots. Off-map threats tint the rim red.
+ * Enemies are red dots. Off-map threats tint the rim red.
  */
 
 import { isTouchDevice } from '../utils/mobile.js';
@@ -13,6 +13,25 @@ const RANGE_MULT_DESKTOP = 3.35;
 const RANGE_MULT_MOBILE = 2.8;
 const THREAT_MULT = 1.55;
 const EDGE_BUCKETS = 40;
+
+function drawAgarRadarGuides(ctx, cx, cy, radius) {
+    ctx.strokeStyle = 'rgba(177, 160, 220, 0.19)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const fraction of [0.34, 0.66]) {
+        ctx.moveTo(cx + radius * fraction, cy);
+        ctx.arc(cx, cy, radius * fraction, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(209, 195, 245, 0.37)';
+    ctx.beginPath();
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        ctx.moveTo(cx + dx * (radius - 7), cy + dy * (radius - 7));
+        ctx.lineTo(cx + dx * (radius - 3), cy + dy * (radius - 3));
+    }
+    ctx.stroke();
+}
 
 export function getMinimapHalfRange(viewHalfW, viewHalfH, isMobile) {
     const mult = isMobile ? RANGE_MULT_MOBILE : RANGE_MULT_DESKTOP;
@@ -44,12 +63,14 @@ export function drawGameMinimap(ctx, opts) {
         ejected = [],
         obstacles = [],
         zone = null,
+        theme,
         time = performance.now(),
     } = opts;
 
     if (centerX == null || centerY == null || !screenW || !screenH) return;
 
     const isMobile = opts.isMobile ?? isTouchDevice();
+    const agarTheme = theme === 'agar';
     const size = isMobile ? MOBILE_SIZE : DESKTOP_SIZE;
     const margin = isMobile ? MARGIN_MOBILE : MARGIN_DESKTOP;
 
@@ -86,19 +107,23 @@ export function drawGameMinimap(ctx, opts) {
     ctx.clip();
 
     const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-    bg.addColorStop(0, 'rgba(28, 22, 42, 0.94)');
-    bg.addColorStop(1, 'rgba(12, 10, 20, 0.96)');
+    bg.addColorStop(0, agarTheme ? 'rgba(39, 33, 55, 0.94)' : 'rgba(28, 22, 42, 0.94)');
+    bg.addColorStop(1, agarTheme ? 'rgba(17, 16, 25, 0.96)' : 'rgba(12, 10, 20, 0.96)');
     ctx.fillStyle = bg;
     ctx.fillRect(cx - radius, cy - radius, size, size);
 
-    const gridStep = isMobile ? 14 : 18;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
-    for (let gx = cx - radius; gx <= cx + radius; gx += gridStep) {
-        for (let gy = cy - radius; gy <= cy + radius; gy += gridStep) {
-            const dx = gx - cx;
-            const dy = gy - cy;
-            if (dx * dx + dy * dy <= radius * radius) {
-                ctx.fillRect(gx, gy, 1, 1);
+    if (agarTheme) {
+        drawAgarRadarGuides(ctx, cx, cy, radius);
+    } else {
+        const gridStep = isMobile ? 14 : 18;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+        for (let gx = cx - radius; gx <= cx + radius; gx += gridStep) {
+            for (let gy = cy - radius; gy <= cy + radius; gy += gridStep) {
+                const dx = gx - cx;
+                const dy = gy - cy;
+                if (dx * dx + dy * dy <= radius * radius) {
+                    ctx.fillRect(gx, gy, 1, 1);
+                }
             }
         }
     }
@@ -246,6 +271,13 @@ export function drawGameMinimap(ctx, opts) {
 
     // you — always centered
     const meR = isMobile ? 2.4 : 3;
+    if (agarTheme) {
+        ctx.strokeStyle = 'rgba(192, 170, 255, 0.75)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, meR + 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+    }
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = 'rgba(255, 255, 255, 0.7)';
     ctx.shadowBlur = isMobile ? 3 : 5;
@@ -279,11 +311,10 @@ export function drawGameMinimap(ctx, opts) {
         maxThreat = Math.max(maxThreat, t);
     }
 
-    const baseRingAlpha = 0.22;
     const ringR = radius;
     ctx.beginPath();
     ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(255, 255, 255, ${baseRingAlpha})`;
+    ctx.strokeStyle = agarTheme ? 'rgba(193, 176, 236, 0.48)' : 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = isMobile ? 1.4 : 2;
     ctx.stroke();
 
@@ -311,7 +342,7 @@ export function drawGameMinimap(ctx, opts) {
 
     ctx.beginPath();
     ctx.arc(cx, cy, radius - 1.5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.strokeStyle = agarTheme ? 'rgba(228, 213, 255, 0.14)' : 'rgba(0, 0, 0, 0.38)';
     ctx.lineWidth = 1;
     ctx.stroke();
 }

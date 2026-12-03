@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { AGAR, normalizeArenifiTokenName, normalizeArenifiTokenSymbol } from '../config/agarConfig';
+import { AGAR, hasAgarMint, isAgarLaunchReady, normalizeArenifiTokenName, normalizeArenifiTokenSymbol } from '../config/agarConfig';
 import { useAgarMarketData } from '../market/useAgarMarketData';
 import { useAgarBalance } from '../wallet/useAgarBalance';
 import AgarTokenModal from './AgarTokenModal';
@@ -53,7 +53,17 @@ export default function AgarTokenExperience({ children, config = AGAR }) {
         name: normalizeArenifiTokenName(publicConfig?.name ?? config.name),
         symbol: normalizeArenifiTokenSymbol(publicConfig?.symbol ?? config.symbol),
     }), [config, publicConfig]);
-    const market = useAgarMarketData(runtimeConfig);
+    const launchReady = isAgarLaunchReady(runtimeConfig);
+    // Local fixture mode can read public token prices using VITE_AGAR_MINT.
+    // Account balances and trading still use the local server's launch config.
+    const marketPreview = import.meta.env.DEV && !launchReady && hasAgarMint(config);
+    const marketMint = marketPreview ? config.mint : runtimeConfig.mint;
+    const marketConfig = useMemo(() => ({
+        ...config,
+        enabled: launchReady || marketPreview,
+        mint: marketMint,
+    }), [config, launchReady, marketMint, marketPreview]);
+    const market = useAgarMarketData(marketConfig);
     const wallet = useAgarBalance(runtimeConfig, user?.depositAddress || '', token);
     const refreshAccountBalance = useCallback(
         () => refreshUser({ forceBalance: true }),
@@ -74,7 +84,8 @@ export default function AgarTokenExperience({ children, config = AGAR }) {
         closeAgarModal: closeModal,
         snapshot: market.snapshot,
         marketLoading: market.loading,
-        launchReady: market.launchReady,
+        launchReady,
+        marketPreview,
         walletBalance: wallet.balance,
         balanceLoading: wallet.loading,
         refreshAgarBalance: wallet.refresh,
@@ -82,7 +93,8 @@ export default function AgarTokenExperience({ children, config = AGAR }) {
         publicConfig,
     }), [
         closeModal,
-        market.launchReady,
+        launchReady,
+        marketPreview,
         market.loading,
         market.snapshot,
         openAgarModal,
@@ -106,6 +118,8 @@ export default function AgarTokenExperience({ children, config = AGAR }) {
                     snapshot={market.snapshot}
                     marketLoading={market.loading}
                     marketError={market.error}
+                    marketMint={marketMint}
+                    marketPreview={marketPreview}
                     walletBalance={wallet.balance}
                     balanceLoading={wallet.loading}
                     balanceError={wallet.error}

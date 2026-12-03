@@ -58,7 +58,7 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
         const { value, max, first } = travel.current;
         const ratio = Math.min(1, value / max);
         el.style.transform = `translate3d(0,${Math.max(0, max - value)}px,0)`;
-        el.style.clipPath = `inset(${Math.max(0, first - value)}px 0 0 0)`;
+        el.style.clipPath = value >= first ? 'none' : `inset(${first - value}px 0 0 0)`;
         el.style.opacity = String(.58 + ratio * .42);
         el.dataset.progress = String(ratio);
         el.dataset.active = value > 0 ? 'true' : 'false';
@@ -102,12 +102,33 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
         if (callback !== onClose) callback();
     }, [onClose, paint, stopMotion]);
     useLayoutEffect(() => {
-        if (expanded) {
-            stopMotion();
+        if (!expanded) return;
+        stopMotion();
+        const motion = scrollMotion.current;
+        const initialProgress = travel.current.value / travel.current.max;
+        const finish = () => {
+            motion.frame = 0;
+            dialog.current.dataset.scrollSettled = 'true';
             travel.current.value = travel.current.max;
             paint();
             closeButton.current?.focus({ preventScroll: true });
+        };
+        if (initialProgress >= 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            finish();
+            return;
         }
+        motion.target = travel.current.max;
+        dialog.current.dataset.scrollSettled = 'false';
+        const start = performance.now();
+        const tick = now => {
+            const progress = Math.min(1, (now - start) / 280);
+            if (progress === 1) { finish(); return; }
+            travel.current.value = travel.current.max * (1 - (1 - initialProgress) * (1 - progress) ** 3);
+            paint();
+            motion.frame = requestAnimationFrame(tick);
+        };
+        motion.frame = requestAnimationFrame(tick);
+        return stopMotion;
     }, [expanded, paint, stopMotion]);
     useLayoutEffect(() => {
         if (!active) return;
@@ -130,6 +151,8 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
     }, [active, dismiss]);
     useModeDrawerGesture({ scopeRef, enabled: gestureEnabled, controller: {
         active: () => travel.current.value > 0 || scrollMotion.current.frame > 0,
+        usesNativeTouchScroll: target => travel.current.value >= travel.current.max
+            && scrollport.current?.contains(target),
         move: (delta, immediate) => {
             const position = travel.current;
             const port = scrollport.current;

@@ -1,6 +1,5 @@
 .clash-play-content{min-width:0;display:grid;gap:12px}
 .clash-left-stack{display:grid;gap:20px;width:100%;min-width:0}
-.lobby-mode-column{width:100%;min-width:0}
 .clash-account-slot,.clash-admin-slot{min-width:0;width:100%}
 .clash-account-slot .game-card.main-card,.clash-admin-slot .game-card.main-card{max-width:none;padding:16px}
 .clash-account-slot h2{margin-bottom:12px}
@@ -34,9 +33,6 @@
 .clash-invite-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 0}
 .clash-invite-actions>div{display:grid;gap:5px}
 .clash-invite-qr{display:block;flex:none;width:152px;height:152px;border-radius:8px;background:#fff;image-rendering:pixelated}
-.clash-chat-log{display:flex;flex-direction:column;gap:5px;max-height:180px;overflow:auto;overscroll-behavior:contain}
-.clash-chat-message{display:grid;align-self:start;gap:3px;max-width:90%;padding:6px 9px;border-radius:8px;background:var(--bg);color:var(--text-h);font-size:.76rem;overflow-wrap:anywhere;white-space:pre-wrap}
-.clash-chat-message.is-own{align-self:end;background:var(--accent-dim)}
 .clash-abort-button{border:1px solid var(--red);background:var(--red-dim);color:#ff929d}
 .clash-abort-button:hover:not(:disabled){background:#6b2935;color:#fff}
 .clash-match-shell {
@@ -52,11 +48,17 @@
 .clash-match-header h1{margin:0;color:var(--text-h);font-family:var(--display);font-size:clamp(2rem,4vw,2.85rem);line-height:1.04;letter-spacing:-.045em}
 .clash-match-grid {
     display:grid;
-    grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
-    grid-template-areas:"status chat" "invite chat" "controls chat";
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"status" "invite" "controls";
     grid-auto-rows:min-content;
     align-items:start;
     gap:14px;
+}
+@media(min-width:721px){
+    .clash-match-grid:has(.clash-room-invites){
+        grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+        grid-template-areas:"status invite" "controls invite";
+    }
 }
 .clash-match-card {
     min-width:0;
@@ -76,16 +78,9 @@
 .clash-match-entrance{display:grid;gap:12px}
 .clash-match-result{max-width:560px}
 .clash-match-result .btn{margin-top:10px}
-.clash-room-chat{grid-area:chat;display:flex;flex-direction:column;gap:10px;height:clamp(320px,55dvh,450px);box-sizing:border-box}
-.clash-room-chat h3{margin:0}
-.clash-room-chat .clash-chat-log{flex:1;min-height:0;max-height:none;padding:8px;border-radius:var(--r-md);background:var(--bg);scrollbar-width:thin}
-.clash-room-chat .clash-chat-message{flex-shrink:0;background:var(--bg-2)}
-.clash-room-chat .clash-chat-message.is-own{background:var(--accent-dim)}
-.clash-room-chat .clash-room-form{flex-shrink:0;margin:0}
 .clash-room-abort p{margin:0 0 8px}
 @media(max-width:720px){
     .clash-match-grid{display:flex;flex-direction:column;align-items:stretch}
-    .clash-room-chat{height:320px}
 }
 @media(max-width:480px){.clash-room-form .input{font-size:16px}}
 .external-player{display:flex;align-items:center;gap:9px;flex-wrap:wrap}

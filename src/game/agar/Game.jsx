@@ -16,6 +16,7 @@ import GameCashoutBar from '../../components/GameCashoutBar';
 import GamePlusCursor from '../../components/GamePlusCursor';
 import GameSocialOverlay, { drawGameEmote, drawChatBubble } from '../../components/GameSocialOverlay';
 import GameConnectionOverlay from '../../components/GameConnectionOverlay';
+import ArenaLeaderboard from '../../components/ArenaLeaderboard';
 import BrandLogo from '../../components/BrandLogo';
 import GameAdminControls from '../../components/GameAdminControls';
 import { useSpectatorCamera } from '../../hooks/useSpectatorCamera';
@@ -1239,6 +1240,7 @@ export default function Game() {
                     screenW: screen.width,
                     screenH: screen.height,
                     isMobile: IS_MOBILE,
+                    theme: 'agar',
                     centerX: camX,
                     centerY: camY,
                     viewHalfW,
@@ -1361,7 +1363,7 @@ export default function Game() {
                     eliminations={sessionStats.eliminations}
                     walletBalanceUsd={user?.balanceUsd ?? (user?.balanceSol ?? 0) * (user?.solPrice ?? 0)}
                     walletBalanceSol={user?.balanceSol ?? user?.balance ?? 0}
-                    solPrice={user?.solPrice ?? 0}
+                    solPrice={user?.solPrice || gameSolPrice}
                     isJoining={isRejoining}
                     onPlayAgain={handlePlayAgain}
                     onHome={handleLobby}
@@ -1559,42 +1561,18 @@ export default function Game() {
                 )}
             </div>
 
-            <GameSocialOverlay socket={socketRef.current} disabled={IS_MOBILE || !isConnected || !gameReady} onEmote={handleGameEmote} onChat={handleGameChat} />
+            <GameSocialOverlay socket={socketRef.current} disabled={!isConnected || !gameReady} mobile={IS_MOBILE}
+                hideNames={hideNames} onEmote={handleGameEmote} onChat={handleGameChat} />
 
-            {/* Mock Leaderboard */}
-            <div className="game-leaderboard" style={{
-                position: 'absolute',
-                top: '120px',
-                right: '30px',
-                width: '180px',
-                background: 'rgba(16, 17, 24, 0.85)',
-                backdropFilter: 'blur(20px)',
-                padding: '16px',
-                borderRadius: '16px',
-                border: '1px solid var(--border)',
-                color: 'white',
-                boxShadow: '0 8px 32px rgba(0,0,0,0.4)'
-            }}>
-                <h4 className="game-leaderboard-title" style={{ margin: '0 0 12px 0', fontSize: '0.65rem', opacity: 0.3, letterSpacing: '1.5px', textTransform: 'uppercase', fontWeight: '800' }}>
-                    {isBattleRoyale ? 'Eliminations' : 'Leaderboard'}
-                </h4>
-                <div className="game-leaderboard-list" style={{ fontSize: '0.82rem', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {leaderboard.map((p, i) => (
-                        <div key={p.id} style={{ 
-                            display: 'flex', 
-                            justifyContent: 'space-between', 
-                            opacity: p.id === myIdRef.current ? 1 : 0.6,
-                            color: p.id === myIdRef.current ? 'var(--accent)' : 'var(--text-bright)',
-                            fontWeight: p.id === myIdRef.current ? '700' : '400'
-                        }}>
-                            <span className="game-leaderboard-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100px' }}>{i + 1}. {(hideNames && p.id !== myIdRef.current) ? '???' : (p.name || 'An unnamed cell')}</span>
-                            <span className="mono">
-                                {isBattleRoyale ? `${p.kills ?? 0} kills` : formatBalanceAmount(p.balance ?? 0, gameSolPrice, balanceCurrency)}
-                            </span>
-                        </div>
-                    ))}
-                </div>
-            </div>
+            <ArenaLeaderboard
+                entries={leaderboard}
+                playerId={myIdRef.current}
+                hideNames={hideNames}
+                battleRoyale={isBattleRoyale}
+                solPrice={gameSolPrice}
+                currency={balanceCurrency}
+                unnamedLabel="An unnamed cell"
+            />
         </div>
     );
 }

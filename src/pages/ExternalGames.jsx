@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { createPortal } from 'react-dom';
+import MatchChat from '../components/MatchChat';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import PregamePlayButton from '../components/PregamePlayButton';
 import PregameStakePicker, { PregameStakeButton } from '../components/PregameStakePicker';
@@ -121,34 +122,16 @@ function FriendInvitePanel({ invites, self, now, busy, onShare }) {
     </section>;
 }
 
-function MatchChat({ messages, self, busy, onSend }) {
-    const [text, setText] = useState('');
-    const log = useRef(null);
-    const follow = useRef(true);
-    const newest = messages.at(-1);
-    const count = newest?.id;
-    const sentByMe = newest?.by === self;
-    useEffect(() => {
-        if (log.current && (follow.current || sentByMe)) log.current.scrollTop = log.current.scrollHeight;
-    }, [count, sentByMe]);
-    return <section className="clash-match-card clash-room-chat" aria-label="Match chat">
-        <header className="external-section-header"><h3 className="clash-card-title"><ClashIcon name="chat" />Match chat</h3><span className="external-chip">Private</span></header>
-        <div className="clash-chat-log" role="log" aria-label="Messages" ref={log} onScroll={event => {
-            const node = event.currentTarget;
-            follow.current = node.scrollHeight - node.clientHeight - node.scrollTop < 36;
-        }}>
-            {messages.length === 0 && <div className="clash-chat-empty"><ClashIcon name="chat" size={24} /><p>No messages yet.</p><small>Use this space to coordinate your match.</small></div>}
-            {messages.map(message => <div key={message.id} className={`clash-chat-message${message.by === self ? ' is-own' : ''}`}>
-                <small>{message.by === self ? 'You' : 'Opponent'}{message.at && <time dateTime={message.at}>{time(message.at)}</time>}</small><span>{message.text}</span>
-            </div>)}
-        </div>
-        <form className="clash-room-form" onSubmit={async event => { event.preventDefault(); if (!busy && text.trim() && await onSend(text.trim())) setText(''); }}>
-            <label htmlFor="clash-chat-text">Message your opponent</label>
-            <input id="clash-chat-text" className="input" autoComplete="off" maxLength={300} value={text}
-                onChange={event => setText(event.target.value)} placeholder="Write a message…" disabled={busy} />
-            <button className="btn btn-ghost" disabled={busy || !text.trim()}>Send</button>
-        </form>
-    </section>;
+function ClashMatchChat({ messages, self, busy, onSend }) {
+    const [open, setOpen] = useState(false);
+    const entries = messages.map(message => ({
+        id: message.id,
+        sender: message.by === self ? 'You' : 'Opponent',
+        message: message.text,
+        sentAt: Date.parse(message.at),
+    }));
+    return createPortal(<MatchChat messages={entries} busy={busy} onSend={onSend}
+        open={open} onOpenChange={setOpen} maxLength={300} />, document.body);
 }
 
 function Room({ match, self, now, busy, act }) {
@@ -204,7 +187,8 @@ function Room({ match, self, now, busy, act }) {
                 <div className="external-tip clash-start-signal"><ClashIcon name="sword" size={21} /><div><strong>Start in Clash now.</strong> Play exactly one {format} battle before {time(match.battleUntil)}. When you finish, wait here for the logs even if nothing appears immediately. Do not replay.</div></div></>)}
         </section>
         {match.state === 'ready' && room && roomOpen && <FriendInvitePanel invites={room.friendInvites} self={self} now={now} busy={busy} onShare={url => roomAction('friend-invite', { url })} />}
-        {room && roomOpen && <MatchChat messages={room.chat} self={self} busy={busy} onSend={text => roomAction('chat', { text })} />}
+        {room && roomOpen && <ClashMatchChat key={match.id} messages={room.chat} self={self} busy={busy}
+            onSend={text => roomAction('chat', { text })} />}
         {room?.canAbort && roomOpen && <section className="clash-match-card clash-room-abort" aria-label="Abort options">
         <h3 className="clash-card-title"><ClashIcon name="flag" />Match controls</h3>
             <p role="status">{voted ? 'Abort requested. Waiting for your opponent.' : abortVotes.length ? 'Your opponent requested an abort. Both must agree.' : 'Both players must agree to abort before the battle window starts.'}</p>

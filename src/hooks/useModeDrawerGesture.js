@@ -28,7 +28,8 @@ export default function useModeDrawerGesture({ scopeRef, enabled, controller }) 
             if (consume(event.target, delta) && event.cancelable) event.preventDefault();
         };
         const start = event => {
-            touch = event.touches.length === 1 ? {
+            // Let the browser own the entire swipe inside the open scrollport, including inertia.
+            touch = event.touches.length === 1 && !latest.current.controller.usesNativeTouchScroll(event.target) ? {
                 x: event.touches[0].clientX, y: event.touches[0].clientY, target: event.target,
             } : null;
         };

@@ -12,7 +12,7 @@
   min-height: 30px;
   margin-bottom: 3px;
   color: var(--text-2);
-  font-size: .79rem;
+  font-size: var(--button-text-small);
   font-weight: 650;
   cursor: pointer;
 }
@@ -62,7 +62,7 @@
   border-radius: var(--r-full);
   background-color: var(--bg-3);
   color: var(--text-h);
-  font: 710 .85rem/1.2 var(--ui);
+  font: 710 var(--button-text-small)/1.2 var(--ui);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
@@ -109,7 +109,7 @@
   padding: 0 18px;
   border: 1px solid transparent;
   border-radius: var(--r-full);
-  font: 780 .94rem/1 var(--ui);
+  font: 780 var(--button-text-large)/1 var(--ui);
   letter-spacing: .015em;
   text-transform: uppercase;
   cursor: pointer;
@@ -163,15 +163,14 @@
   border-color: rgba(255, 255, 255, .05);
   color: rgba(255, 255, 255, .15);
   cursor: not-allowed;
-  font-size: .81rem;
+  font-size: var(--button-text);
   font-weight: 690;
   letter-spacing: .008em;
 }
 
 @media (max-width: 768px) {
   .lobby-demo-checkbox { min-height: 44px; margin-bottom: 2px; }
-  .play-btn { min-height: 46px; font-size: .96rem; }
-  .play-btn-disabled { font-size: .82rem; }
+  .play-btn { min-height: 46px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

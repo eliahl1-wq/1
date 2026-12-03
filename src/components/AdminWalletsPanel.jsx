@@ -1,0 +1,154 @@
+import React, { useEffect, useState } from 'react';
+import '../styles/adminWallets.css';
+
+const base = '/api/admin/dashboard';
+const sol = value => value == null ? '—' : `${(value / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })} SOL`;
+const usd = value => value == null ? '—' : `$${Number(value).toFixed(2)}`;
+const stamp = value => value ? new Date(value).toLocaleString() : '—';
+const short = value => value ? `${value.slice(0, 5)}…${value.slice(-4)}` : '—';
+const readable = value => value?.replaceAll('_', ' ') || '—';
+const txLink = signature => `https://explorer.solana.com/tx/${encodeURIComponent(signature)}`;
+
+function Rows({ values, empty = 'Nothing to show.' }) {
+    return values.length ? <ul className="wallet-admin-rows">{values}</ul> : <p className="wallet-admin-muted">{empty}</p>;
+}
+
+export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSelect, onRefreshBalances, onOpenRewards, children }) {
+    const [page, setPage] = useState([]);
+    const [refresh, setRefresh] = useState(0);
+    const [detail, setDetail] = useState(null);
+    const [activity, setActivity] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [action, setAction] = useState('');
+    const supported = [
+        ['house', 'Main House', balances?.mainHouse],
+        ['clash', 'Clash Escrow', balances?.clashWallets?.escrow],
+        ['tournament', 'Tournament Wallet', balances?.tournamentWallet],
+        ['reward', 'Reward Wallet', balances?.rewardWallet],
+        ['vault', 'Owner Vault', balances?.ownerVault],
+        ...(balances?.brWallets || []).map(wallet => [`br:${wallet.address}`, wallet.label, wallet]),
+    ];
+    const wallet = supported.find(([id]) => id === selected)?.[2];
+    const cursor = page.at(-1);
+    const detailsPath = { clash: 'clash-escrow', tournament: 'tournament-wallet-ownership', reward: 'rewards' }[selected];
+
+    useEffect(() => {
+        const abort = new AbortController();
+        if (detailsPath) fetchAdmin(`${base}/${detailsPath}`, { signal: abort.signal })
+            .then(data => { if (!abort.signal.aborted) setDetail({ selected, data }); })
+            .catch(error => { if (!abort.signal.aborted) setDetail({ selected, error: error.message }); });
+        return () => abort.abort();
+    }, [detailsPath, selected, fetchAdmin, refresh]);
+
+    useEffect(() => {
+        const abort = new AbortController();
+        const params = new URLSearchParams({ wallet: selected, ...(cursor && { before: cursor }) });
+        if (wallet?.address) fetchAdmin(`${base}/wallet-activity?${params}`, { signal: abort.signal })
+            .then(data => { if (!abort.signal.aborted) setActivity({ selected, cursor, data }); })
+            .catch(error => { if (!abort.signal.aborted) setActivity({ selected, cursor, error: error.message }); });
+        return () => abort.abort();
+    }, [selected, cursor, wallet?.address, fetchAdmin, refresh]);
+
+    const detailState = detail?.selected === selected ? detail : null;
+    const activityState = activity?.selected === selected && activity.cursor === cursor ? activity : null;
+    const escrow = selected === 'clash' ? detailState?.data?.escrow : null;
+    const tournament = selected === 'tournament' ? detailState?.data : null;
+    const rewards = selected === 'reward' ? detailState?.data : null;
+    const reload = () => { setRefresh(n => n + 1); onRefreshBalances(); };
+    async function submit(path, body) {
+        setBusy(true);
+        setAction('');
+        try {
+            const data = await fetchAdmin(`${base}/clash-escrow/${path}`, { method: 'POST', body: JSON.stringify(body) });
+            setAction(data.signature ? `Withdrawal queued. Refresh for final status. Signature: ${short(data.signature)}` : 'Refund requested. Funds go back to the original players.');
+        } catch (error) { setAction(error.message); }
+        finally { setBusy(false); reload(); }
+    }
+
+    function withdraw() {
+        const amount = escrow?.availableLamports;
+        if (!amount || !window.confirm(`Send ${sol(amount)} from Clash Escrow to Owner Vault?\n\n${escrow.destination}\n\nRent and the refund buffer will stay in escrow.`)) return;
+        submit('withdraw', { amountLamports: amount, confirmation: 'WITHDRAW CLASH SURPLUS' });
+    }
+    function refund(match) {
+        const note = window.prompt('Refunds go only to the original players. Enter a reason (at least 8 characters):');
+        if (note?.trim().length >= 8) submit(`matches/${match.id}/refund`, { note: note.trim() });
+    }
+
+    return <section className="wallet-admin" aria-label="Wallets">
+        <div className="wallet-admin-toolbar">
+            <label>Wallet <select className="input" value={selected} onChange={event => {
+                setPage([]); setAction(''); setDetail(null); setActivity(null); onSelect(event.target.value);
+            }}>{supported.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+            <button type="button" className="btn btn-ghost" onClick={reload}>Refresh wallet</button>
+        </div>
+        <div className="wallet-admin-card wallet-admin-balance">
+            <div><small>On-chain balance</small><strong>{wallet?.error ? '—' : sol(wallet?.balanceSol == null ? null : Math.round(wallet.balanceSol * 1e9))}</strong>
+                <small>{wallet?.error ? 'Balance unavailable' : usd(wallet?.balanceUsd)}</small></div>
+            {wallet?.address ? <a href={`https://explorer.solana.com/address/${encodeURIComponent(wallet.address)}`} target="_blank" rel="noreferrer" className="mono" title={wallet.address}>{wallet.address} ↗</a>
+                : <span className="wallet-admin-muted">{balances ? 'Wallet not configured' : 'Loading wallet…'}</span>}
+        </div>
+        {detailState?.error && <p className="product-alert product-alert--error" role="alert">{detailState.error}</p>}
+        {detailsPath && !detailState && <p className="wallet-admin-muted">Loading ownership…</p>}
+        {escrow && <div className="wallet-admin-card">
+            <div className="wallet-admin-toolbar">
+                <div><h3>Escrow ownership</h3><span className="wallet-admin-muted">{escrow.openCount} unresolved SOL match{escrow.openCount === 1 ? '' : 'es'} ·{' '}
+                    {sol(escrow.heldLamports)} in confirmed stakes · Available: {escrow.openCount || escrow.pendingWithdrawal ? 'Locked' : sol(escrow.availableLamports)}</span></div>
+                <button type="button" className="btn btn-ghost" onClick={withdraw} disabled={busy || !detailState.data.dedicated || !(escrow.availableLamports > 0) || escrow.openCount > 0 || escrow.pendingWithdrawal}>
+                    Withdraw surplus to Owner Vault
+                </button>
+            </div>
+            {!detailState.data.dedicated ? <p className="wallet-admin-muted">Withdrawal requires a dedicated Clash Escrow and Owner Vault.</p>
+                : escrow.pendingWithdrawal ? <p className="wallet-admin-muted">Withdrawal pending. Paid matchmaking resumes after reconciliation.</p>
+                    : escrow.openCount > 0 ? <p className="wallet-admin-muted">Unresolved stakes are locked. Verified matches settle automatically; an eligible match awaiting review can be refunded below.</p>
+                        : escrow.retainedLamports != null && <p className="wallet-admin-muted">{sol(escrow.retainedLamports)} stays for rent and the refund buffer.</p>}
+            {action && <p role="status">{action}</p>}
+            {escrow.openCount > 0 && <Rows values={escrow.matches.map(match => <li key={match.id}>
+                <div><strong>{match.players.map(player => player.username || player.name).join(' vs ')}</strong>
+                    <small>{match.mode === 'classic-1v1' ? 'Classic 1v1' : 'Triple Draft'} · {readable(match.status)} · {match.players.map(p => `${p.username || p.name}: ${p.funding}`).join(' / ')}</small></div>
+                <span>{sol(match.stakeLamports)} / player</span>
+                {match.status === 'awaiting_review' && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => refund(match)}>Refund</button>}
+            </li>)} />}
+            {escrow.openCount > escrow.matches.length && <small className="wallet-admin-muted">Showing the latest {escrow.matches.length} unresolved matches.</small>}
+            {!!escrow.withdrawals.length && <details className="wallet-admin-details"><summary>Owner withdrawal history</summary>
+                <Rows values={escrow.withdrawals.map(row => <li key={row._id}>
+                    <div><strong>{sol(row.amount)}</strong><small>{[row.username, stamp(row.createdAt), readable(row.status)].filter(Boolean).join(' · ')}</small></div>
+                    <a href={txLink(row.signature)} target="_blank" rel="noreferrer">{short(row.signature)} ↗</a>
+                </li>)} />
+            </details>}
+        </div>}
+        {tournament && <div className="wallet-admin-card"><h3>Tournament ownership</h3>
+            <p className="wallet-admin-muted">{tournament.total?.owners || 0} reward holders · {sol(tournament.total?.available || 0)} available · {sol(tournament.total?.reserved || 0)} in active claims</p>
+            <details className="wallet-admin-details"><summary>Unclaimed prizes and active pools</summary>
+                <Rows values={[
+                    ...tournament.users.map(user => <li key={user._id}><div><strong>{user.username}</strong><small>Unclaimed prize · {sol(user.tournamentRewardClaimReservedLamports || 0)} in claim</small></div><span>{sol(user.tournamentRewardsLamports || 0)}</span></li>),
+                    ...tournament.tournaments.map(row => <li key={row._id}><div><strong>{row.name}</strong><small>{row.status} · {row.totalAttempts} entries · collected stakes</small></div><span>{sol(row.totalCollectedLamports)}</span></li>),
+                ]} empty="No unclaimed prizes or funded active pools." />
+            </details>
+        </div>}
+        {rewards && <div className="wallet-admin-card"><div className="wallet-admin-toolbar">
+            <div><h3>Reward ownership</h3><span className="wallet-admin-muted">{rewards.totals.rewardWalletOwners} holders · {usd(rewards.totals.rewardWalletLiabilityUsd)} owed</span></div>
+            <button type="button" className="btn btn-ghost" onClick={onOpenRewards}>Open full rewards ledger</button></div>
+            <details className="wallet-admin-details"><summary>Largest outstanding balances</summary>
+                <Rows values={rewards.owners.filter(row => row.rewardWalletUsd > 0).sort((a, b) => b.rewardWalletUsd - a.rewardWalletUsd).slice(0, 8)
+                    .map(row => <li key={row.id}><strong>{row.username}</strong><span>{usd(row.rewardWalletUsd)}</span></li>)} />
+            </details>
+        </div>}
+        {selected === 'vault' && <p className="wallet-admin-muted">Owner destination for platform fees and wallet sweeps. Player liabilities are tracked at their source wallet.</p>}
+        {selected.startsWith('br:') && <p className="wallet-admin-muted">Dedicated Battle Royale stake wallet. Transaction history shows confirmed movement; active match balances are not inferred from on-chain balances.</p>}
+        {selected === 'house' && <details className="wallet-admin-card wallet-admin-details"><summary>Live Main House distribution</summary>{children}</details>}
+        {wallet?.address && <div className="wallet-admin-card">
+            <h3>On-chain activity</h3><p className="wallet-admin-muted">Finalized transactions, newest first. Amount shows the wallet’s net SOL change, including fees it paid.</p>
+            {!activityState ? <p className="wallet-admin-muted">Loading transactions…</p> : activityState.error ? <p className="product-alert product-alert--error" role="alert">{activityState.error}</p> :
+                <Rows empty="No finalized transactions found." values={(activityState.data.activity || []).map(row => <li key={row.signature}>
+                    <div><strong>{row.reason}</strong><small>{[row.username, row.peers.map(short).join(', '), stamp(row.at), row.status === 'failed' && 'Failed'].filter(Boolean).join(' · ')}</small></div>
+                    <span className="mono">{row.deltaLamports > 0 && '+'}{sol(row.deltaLamports)}</span>
+                    <a href={txLink(row.signature)} target="_blank" rel="noreferrer" aria-label={`View transaction ${short(row.signature)}`}>Explorer ↗</a>
+                </li>)} />}
+            {(page.length > 0 || activityState?.data?.hasMore) && <div className="wallet-admin-pagination">
+                <button type="button" className="btn btn-ghost" disabled={!page.length} onClick={() => setPage(current => current.slice(0, -1))}>Newer</button>
+                <button type="button" className="btn btn-ghost" disabled={!activityState?.data?.hasMore} onClick={() => setPage(current => [...current, activityState.data.activity.at(-1).signature])}>Older</button>
+            </div>}
+        </div>}
+    </section>;
+}

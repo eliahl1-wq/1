@@ -8,6 +8,7 @@ import TournamentAdminPanel from '../components/TournamentAdminPanel';
 import AffiliateAdminPanel from '../components/AffiliateAdminPanel';
 import TokenLaunchAdminPanel from '../components/TokenLaunchAdminPanel';
 import AdminGrowthPanel from '../components/AdminGrowthPanel';
+import AdminWalletsPanel from '../components/AdminWalletsPanel';
 import '../styles/ui.css';
 import { API_URL } from '../utils/apiBase';
 
@@ -59,7 +60,7 @@ const TABS = [
     { id: 'overview', label: 'Overview' },
     { id: 'users', label: 'Users' },
     { id: 'activity', label: 'Activity' },
-    { id: 'main-house', label: 'Main house' },
+    { id: 'wallets', label: 'Wallets' },
     { id: 'issues', label: 'Issues' },
     { id: 'reports', label: 'Bug reports' },
     { id: 'tournaments', label: 'Tournaments' },
@@ -1296,6 +1297,7 @@ export default function AdminDashboard() {
     const overviewCacheRef = useRef(null);
     if (overviewCacheRef.current === null) overviewCacheRef.current = getSavedOverviewCache();
     const [tab, setTab] = useState('overview');
+    const [walletSelection, setWalletSelection] = useState('house');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [overviewRangeDays, setOverviewRangeDays] = useState(getSavedOverviewRange);
@@ -1729,8 +1731,8 @@ export default function AdminDashboard() {
             add(fetchAdmin('/api/admin/dashboard/wallets'), setWallets);
             add(fetchAdmin('/api/admin/dashboard/sweeps'), sw => setSweeps(sw.sweeps ?? []));
             jobs.push(fetchServerStatus());
-        } else if (currentTab === 'main-house') {
-            jobs.push(fetchMainHouseLive(false));
+        } else if (currentTab === 'wallets') {
+            add(fetchAdmin('/api/admin/dashboard/wallets'), setWallets);
         }
 
         try {
@@ -1763,7 +1765,7 @@ export default function AdminDashboard() {
     }, [tab, overviewRangeDays, fetchOverview]);
 
     useEffect(() => {
-        if (tab !== 'overview' && tab !== 'operations' && tab !== 'main-house') return undefined;
+        if (tab !== 'overview' && tab !== 'operations') return undefined;
         fetchServerStatus();
         const id = setInterval(fetchServerStatus, 2000);
         return () => clearInterval(id);
@@ -1785,10 +1787,11 @@ export default function AdminDashboard() {
     }, [tab, txFilter, showExcluded, fetchTransactions]);
 
     useEffect(() => {
-        if (tab !== 'main-house') return undefined;
+        if (tab !== 'wallets' || walletSelection !== 'house') return undefined;
+        fetchMainHouseLive(false).catch(() => {});
         const id = setInterval(() => fetchMainHouseLive(true).catch(() => {}), 5000);
         return () => clearInterval(id);
-    }, [tab, fetchMainHouseLive]);
+    }, [tab, walletSelection, fetchMainHouseLive]);
 
     useEffect(() => {
         if (tab !== 'reports') return;
@@ -3128,7 +3131,10 @@ export default function AdminDashboard() {
                     </div>
                 )}
 
-                {tab === 'main-house' && (
+                {tab === 'wallets' && (
+                    <AdminWalletsPanel balances={wallets} fetchAdmin={fetchAdmin} selected={walletSelection} onSelect={setWalletSelection}
+                        onRefreshBalances={() => fetchAdmin('/api/admin/dashboard/wallets').then(setWallets).catch(err => setError(err.message))}
+                        onOpenRewards={() => setTab('rewards')}>
                     <div className="admin-house-live">
                         {mainHouseError && (
                             <div className="product-alert product-alert--error">{mainHouseError}</div>
@@ -3203,6 +3209,7 @@ export default function AdminDashboard() {
                             <span>Players cashed out {formatUsd(mainHouseLive?.totals?.playerCashoutsUsd)} · bots cashed out {formatUsd(mainHouseLive?.totals?.botCashoutsUsd)} across {mainHouseLive?.totals?.botCashoutCount ?? 0} completed bot cashouts.</span>
                         </div>
                     </div>
+                    </AdminWalletsPanel>
                 )}
 
                 {tab === 'rewards' && (

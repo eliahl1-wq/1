@@ -2089,7 +2089,6 @@ export class SurvivRenderer {
         // Camera shake
         this.cameraShake = { x: 0, y: 0, intensity: 0, decay: 0.88, phase: 0 };
         // Kill feed and server-synced death presentation
-        this.killFeed = [];
         this.deathMarkers = [];
         this.killAnimations = [];
         this._seenDeathMarkerIds = new Set();
@@ -2420,7 +2419,6 @@ export class SurvivRenderer {
         this._playerHitAt.clear();
         this.damageIndicators = [];
         this.damageNumbers = [];
-        this.killFeed = [];
         this.bloodDecals = [];
         this._prevPlayers.clear();
         this._interpPlayers.clear();
@@ -3470,21 +3468,6 @@ export class SurvivRenderer {
             this.hud.balance = tick.dollarBalance;
         }
 
-        // Kill feed from server
-        if (tick.killFeed) {
-            for (const entry of tick.killFeed) {
-                this.killFeed.push({ ...entry, shownAt: Date.now() });
-            }
-        }
-        // Also detect kills from the 'you' data
-        if (tick.killNotify) {
-            this.killFeed.push({
-                killer: me?.username || 'You',
-                victim: tick.killNotify.victim || 'Player',
-                weapon: tick.killNotify.weapon || me?.weapon || 'fists',
-                shownAt: Date.now(),
-            });
-        }
         // Detect hit events
         if (tick.hitConfirm) {
             if (tick.hitConfirm.targetX != null) {
@@ -3500,9 +3483,6 @@ export class SurvivRenderer {
                 if (tick.hitConfirm.targetId) this._playerHitAt.set(tick.hitConfirm.targetId, now);
             }
         }
-        // Keep kill feed trimmed
-        const now = Date.now();
-        this.killFeed = this.killFeed.filter(e => now - e.shownAt < 5000);
     }
 
     screenToWorld(sx, sy) {
@@ -5087,7 +5067,6 @@ export class SurvivRenderer {
         this.drawVignette(ctx, W, H);
         this.drawDamageIndicators(ctx, W, H);
         this.drawKillAnimation(ctx, W, H);
-        this.drawKillFeed(ctx, W, H);
         this.drawLowAmmoWarning(ctx, W, H);
         this.drawMinimapPanel(ctx, W, H);
         if (import.meta.env.DEV) this.drawFpsCounter(ctx, W, H);
@@ -10907,66 +10886,6 @@ export class SurvivRenderer {
         ctx.fillText(this.hideNames ? '???' : animation.victimName, 0, 12);
         ctx.restore();
     }
-    drawKillFeed(ctx, W, H) {
-        if (this.killFeed.length === 0) return;
-        const now = this._frameNow;
-        const maxShow = this.isMobileLayout ? (H <= 330 ? 2 : 3) : 5;
-        const entries = this.killFeed.slice(-maxShow);
-
-        ctx.save();
-        // React owns the top-right leaderboard layer, while the desktop minimap
-        // occupies the first 146 px on the left. Keep the feed below either HUD.
-        let y = this.isMobileLayout ? (H <= 390 ? 142 : 170) : 158;
-        for (let i = 0; i < entries.length; i++) {
-            const e = entries[i];
-            const age = now - e.shownAt;
-            const alpha = age < 300 ? age / 300 : age > 4200 ? Math.max(0, 1 - (age - 4200) / 800) : 1;
-            if (alpha <= 0) continue;
-
-            ctx.globalAlpha = alpha;
-            const killerDisplay = this.hideNames ? '???' : (e.killer || '?');
-            const victimDisplay = this.hideNames ? '???' : (e.victim || '?');
-            const weaponDisplay = String(e.weapon || 'fists').toUpperCase();
-            const text = `${killerDisplay} ☠ ${victimDisplay} · ${weaponDisplay}`;
-            const tw = Math.min(this.isMobileLayout ? 210 : 260, Math.max(128, text.length * 5.6 + 24));
-            const x = this.isMobileLayout ? W - tw - 14 : 14;
-
-            ctx.fillStyle = 'rgba(8, 10, 9, 0.72)';
-            roundRect(ctx, x, y, tw, 22, 4);
-            ctx.fill();
-
-            ctx.font = '700 10px system-ui, sans-serif';
-            ctx.textAlign = 'left';
-            ctx.textBaseline = 'middle';
-
-            // Killer name
-            ctx.fillStyle = '#ff6b6b';
-            ctx.fillText(killerDisplay, x + 8, y + 11);
-
-            // Skull icon
-            const killerW = ctx.measureText(killerDisplay).width;
-            ctx.fillStyle = 'rgba(255,255,255,0.4)';
-            ctx.fillText(' ☠ ', x + 8 + killerW, y + 11);
-
-            // Victim name and weapon source
-            const midW = ctx.measureText(' ☠ ').width;
-            const victimX = x + 8 + killerW + midW;
-            ctx.fillStyle = 'rgba(255,255,255,0.8)';
-            ctx.fillText(victimDisplay, victimX, y + 11);
-            const victimW = ctx.measureText(victimDisplay).width;
-            const weaponX = victimX + victimW;
-            const weaponSpace = Math.max(0, x + tw - 7 - weaponX);
-            if (weaponSpace > 12) {
-                ctx.fillStyle = 'rgba(215, 195, 150, 0.68)';
-                ctx.font = '800 8px system-ui, sans-serif';
-                ctx.fillText(` · ${weaponDisplay}`, weaponX, y + 11, weaponSpace);
-            }
-
-            y += 26;
-        }
-        ctx.restore();
-    }
-
     drawLowAmmoWarning(ctx, W, H) {
         if (this._lowAmmoPulse <= 0) return;
         ctx.save();

@@ -42,12 +42,6 @@
 .clash-match-grid .clash-card-title>svg{color:var(--accent);flex:none}
 .clash-room-abort .clash-card-title>svg{color:#ff929d}
 .clash-room-invites .clash-invite-actions{margin-top:10px;padding:10px;border:1px dashed var(--border-accent);border-radius:10px}
-.clash-room-chat .clash-chat-log{border:1px solid var(--border)}
-.clash-chat-empty{margin:auto;min-width:0;text-align:center;padding:12px 4px;color:var(--accent)}
-.clash-chat-empty small{display:block;color:var(--text-muted);font-size:.72rem}
-.clash-chat-message small{display:flex;justify-content:space-between;align-items:center;gap:9px;font-size:.63rem}
-.clash-chat-message time{opacity:.72;font-variant-numeric:tabular-nums}
-.clash-chat-message span{overflow-wrap:anywhere}
 
 .clash-result-scene{
     --result-color:var(--match-color);--result-line:var(--match-line);--result-glow:var(--match-glow);--result-wash:var(--match-wash);

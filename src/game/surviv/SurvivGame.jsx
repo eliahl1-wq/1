@@ -1879,7 +1879,8 @@ export default function SurvivGame() {
 
             {isBR && gameReady && <SurvivBRHud stateRef={brStateRef} alive={aliveCount} kills={me?.kills || 0} outsideZone={!!me?.outsideZone} result={brResult} onLobby={handleLobby} onQueue={handlePlayAgain} />}
 
-            <GameSocialOverlay socket={socketRef.current} disabled={IS_MOBILE || !isConnected || !gameReady} onEmote={handleGameEmote} onChat={handleGameChat} />
+            <GameSocialOverlay socket={socketRef.current} disabled={!isConnected || !gameReady || isFullMapOpen}
+                mobile={IS_MOBILE} surviv hideNames={hideNames} onEmote={handleGameEmote} onChat={handleGameChat} />
 
             {isFullMapOpen && (
                 <SurvivFullMap

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { API_URL } from '../../../utils/apiBase';
+import { getGeckoMarketCandles } from '../market/providers/geckoTerminalMarketProvider';
 
 const RANGES = ['1H', '6H', '24H', '7D'];
 const PAD_X = 12;
@@ -34,7 +35,7 @@ function buildGeometry(points, width, height) {
     return { min, max, coordinates, line, area };
 }
 
-export default function AgarPriceChart({ launchReady, authToken = '', symbol = 'ARC' }) {
+export default function AgarPriceChart({ launchReady, mint, preview = false, marketPrice, symbol = 'ARC' }) {
     const canvasRef = useRef(null);
     const [size, setSize] = useState({ width: 700, height: 292 });
     const [range, setRange] = useState('24H');
@@ -53,14 +54,31 @@ export default function AgarPriceChart({ launchReady, authToken = '', symbol = '
         const load = async () => {
             setLoading(true);
             try {
-                const response = await fetch(`${API_URL}/api/agar/candles?range=${range}`, {
-                    cache: 'no-store',
-                    signal: controller.signal,
-                    headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
-                });
-                const payload = await response.json();
-                if (!response.ok) throw new Error(payload?.message || 'Chart data unavailable');
-                setPoints(Array.isArray(payload?.points) ? payload.points : []);
+                let nextPoints = [];
+                if (!preview) {
+                    try {
+                        const response = await fetch(`${API_URL}/api/agar/candles?range=${range}`, {
+                            cache: 'no-store',
+                            signal: controller.signal,
+                        });
+                        if (response.ok) {
+                            const payload = await response.json();
+                            if (Array.isArray(payload?.points)) nextPoints = payload.points;
+                        }
+                    } catch (requestError) {
+                        if (controller.signal.aborted) throw requestError;
+                    }
+                }
+                if (nextPoints.length < 2 && mint) {
+                    try {
+                        const fallback = await getGeckoMarketCandles({ mint, range, signal: controller.signal });
+                        if (fallback.length >= nextPoints.length) nextPoints = fallback;
+                    } catch (requestError) {
+                        if (!nextPoints.length || controller.signal.aborted) throw requestError;
+                    }
+                }
+                if (controller.signal.aborted) return;
+                setPoints(nextPoints);
                 setError('');
             } catch (requestError) {
                 if (requestError?.name !== 'AbortError') setError(requestError.message || 'Chart data unavailable');
@@ -74,7 +92,7 @@ export default function AgarPriceChart({ launchReady, authToken = '', symbol = '
             controller.abort();
             window.clearInterval(interval);
         };
-    }, [authToken, launchReady, range]);
+    }, [launchReady, mint, preview, range]);
 
     useEffect(() => {
         const element = canvasRef.current;
@@ -101,7 +119,7 @@ export default function AgarPriceChart({ launchReady, authToken = '', symbol = '
     const activePoint = geometry?.coordinates[hoveredIndex ?? geometry.coordinates.length - 1] || null;
     const firstPrice = points[0]?.close;
     const lastPrice = points.at(-1)?.close;
-    const change = Number.isFinite(firstPrice) && firstPrice > 0 && Number.isFinite(lastPrice)
+    const change = geometry && Number.isFinite(firstPrice) && firstPrice > 0 && Number.isFinite(lastPrice)
         ? ((lastPrice - firstPrice) / firstPrice) * 100
         : null;
 
@@ -116,7 +134,7 @@ export default function AgarPriceChart({ launchReady, authToken = '', symbol = '
         <div className="agar-price-chart">
             <div className="agar-price-chart__toolbar">
                 <div>
-                    <strong>{formatPrice(activePoint?.close)}</strong>
+                    <strong>{formatPrice(activePoint?.close ?? marketPrice ?? lastPrice)}</strong>
                     {Number.isFinite(change) && (
                         <span className={change >= 0 ? 'is-positive' : 'is-negative'}>
                             {change >= 0 ? '+' : ''}{change.toFixed(2)}%
@@ -129,7 +147,12 @@ export default function AgarPriceChart({ launchReady, authToken = '', symbol = '
                             type="button"
                             className={range === item ? 'active' : ''}
                             key={item}
-                            onClick={() => setRange(item)}
+                            onClick={() => {
+                                if (item === range) return;
+                                setPoints([]);
+                                setHoveredIndex(null);
+                                setRange(item);
+                            }}
                         >
                             {item}
                         </button>
@@ -142,6 +165,11 @@ export default function AgarPriceChart({ launchReady, authToken = '', symbol = '
                     <div className="agar-price-chart__state"><strong>Coming Soon</strong><span>{symbol} / USD</span></div>
                 ) : loading && !geometry ? (
                     <div className="agar-price-chart__state"><strong>Loading chart…</strong></div>
+                ) : !geometry && (marketPrice > 0 || lastPrice > 0) ? (
+                    <div className="agar-price-chart__state">
+                        <strong>{formatPrice(marketPrice ?? lastPrice)}</strong>
+                        <span>Latest available price · {error ? 'history unavailable' : 'limited trade history'}</span>
+                    </div>
                 ) : error && !geometry ? (
                     <div className="agar-price-chart__state"><strong>Chart unavailable</strong><span>{error}</span></div>
                 ) : !geometry ? (

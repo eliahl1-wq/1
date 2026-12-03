@@ -4078,3 +4078,85 @@ body.game-session-active #root {
         height: 17px;
     }
 }
+/* Arena ranking shared by Agar and Slither. */
+.arena-leaderboard {
+    position: absolute;
+    z-index: 100;
+    top: 100px;
+    right: 24px;
+    width: 148px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    background: rgb(43 44 51 / .66);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09);
+    color: #bfc0c8;
+    text-shadow: 0 1px 2px rgb(0 0 0 / .8);
+    pointer-events: none;
+}
+
+.arena-leaderboard h4 {
+    margin: 0 0 4px;
+    color: #c1b6d2;
+    font: 720 .61rem/1.1 var(--ui);
+    letter-spacing: .07em;
+    text-transform: uppercase;
+}
+
+.arena-leaderboard ol {
+    display: grid;
+    gap: 3px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: .73rem;
+    line-height: 1.15;
+}
+
+.arena-leaderboard li {
+    display: flex;
+    justify-content: space-between;
+    gap: 5px;
+    min-width: 0;
+}
+
+.arena-leaderboard li.is-me { color: #d5c6ff; font-weight: 750; }
+
+.arena-leaderboard__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.arena-leaderboard__value {
+    white-space: nowrap;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.game-viewport--mobile .arena-leaderboard {
+    top: max(48px, env(safe-area-inset-top, 0px) + 42px);
+}
+
+@media (max-width: 768px) {
+    .arena-leaderboard,
+    .game-viewport--mobile .arena-leaderboard {
+        right: max(8px, env(safe-area-inset-right, 0px) + 4px);
+        width: min(118px, 34vw);
+        padding: 5px 6px;
+    }
+
+    .arena-leaderboard ol { font-size: .68rem; }
+    .arena-leaderboard li:nth-child(n + 5) { display: none; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+    .game-viewport--mobile .arena-leaderboard {
+        top: max(31px, env(safe-area-inset-top, 0px) + 27px);
+        right: max(8px, env(safe-area-inset-right, 0px) + 4px);
+        width: 108px;
+        padding: 5px 6px;
+    }
+
+    .game-viewport--mobile .arena-leaderboard li:nth-child(n + 5) { display: none; }
+}

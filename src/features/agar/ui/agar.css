@@ -129,7 +129,7 @@
 
 .agar-nav-balance strong {
     color: var(--text-bright);
-    font-size: 0.72rem;
+    font-size: var(--button-text-small);
 }
 
 .agar-nav-balance__add {

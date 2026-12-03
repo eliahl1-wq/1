@@ -45,6 +45,8 @@ primitive can be updated instead.
 - `src/styles/pregameControls.css` owns the shared entry buttons, Free Demo and
   Play, including their mobile states. `src/styles/modeCatalog.css` owns the
   game browser and Change game.
+- `src/styles/appearanceDialog.css` owns the appearance editor layout and
+  controls. The skin preview renderers are shared with other lobby surfaces.
 - Keep feature-specific rules in the existing feature stylesheet. Before
   removing a selector, check JSX, generated class names and styles used by game
   modes, then check the affected screens at mobile and desktop widths.

@@ -62,6 +62,8 @@ export default function AgarTokenModal({
     snapshot,
     marketLoading,
     marketError,
+    marketMint,
+    marketPreview = false,
     walletBalance,
     balanceLoading,
     balanceError,
@@ -82,6 +84,7 @@ export default function AgarTokenModal({
     const [tradeAmount, setTradeAmount] = useState('');
     const [treasury, setTreasury] = useState({ balance: 0, address: '', loading: false });
     const launchReady = isAgarLaunchReady(config);
+    const marketReady = launchReady || marketPreview;
 
     useEffect(() => {
         if (!open) return undefined;
@@ -244,9 +247,9 @@ export default function AgarTokenModal({
                     <div className="agar-modal__chart">
                         <div className="agar-modal__chart-topline">
                             <span>Chart</span>
-                            <span>{launchReady && marketLoading ? 'Loading…' : launchReady ? 'Live' : config.messages.comingSoon}</span>
+                            <span>{!marketReady ? config.messages.comingSoon : marketLoading && !snapshot.price ? 'Loading…' : snapshot.price ? (marketError ? 'Last available price' : 'Market price') : 'Price unavailable'}</span>
                         </div>
-                        <AgarPriceChart launchReady={launchReady} authToken={authToken} symbol={config.symbol} />
+                        <AgarPriceChart launchReady={marketReady} mint={marketMint} preview={marketPreview} marketPrice={snapshot.price} symbol={config.symbol} />
                         <div className="agar-modal__treasury-tracker">
                             <div className="agar-modal__treasury-icon"><AgarLogo size={23} config={config} /></div>
                             <div>
@@ -390,7 +393,7 @@ export default function AgarTokenModal({
                         {DETAIL_METRICS.map(([label, key]) => (
                             <div className="agar-modal__stat" key={key}>
                                 <span>{label}</span>
-                                <strong>{formatMetric(key, snapshot[key], launchReady, config.messages.comingSoon)}</strong>
+                                <strong>{formatMetric(key, snapshot[key], marketReady, config.messages.comingSoon)}</strong>
                             </div>
                         ))}
                     </div>
@@ -404,11 +407,11 @@ export default function AgarTokenModal({
                         <ExternalLink href={birdeyeUrl}>View on Birdeye</ExternalLink>
                     </div>
 
-                    {marketError && launchReady && <div className="agar-modal__provider-status">{marketError}</div>}
+                    {marketError && marketReady && <div className="agar-modal__provider-status">{marketError}</div>}
                     {!launchReady && (
                         <div className="agar-modal__launch-note">
                             <span className="agar-modal__launch-dot" />
-                            {config.name} features are coming soon · Trading remains disabled
+                            {marketPreview ? 'Public market preview · Local trading disabled' : `${config.name} features are coming soon · Trading remains disabled`}
                         </div>
                     )}
                 </div>

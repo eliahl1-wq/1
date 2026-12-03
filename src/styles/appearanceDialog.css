@@ -1,0 +1,285 @@
+html:has(.appearance-dialog[open]) {
+  overflow: hidden;
+}
+
+.appearance-dialog {
+  width: min(840px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-2);
+  border-radius: 16px;
+  background: var(--bg-1);
+  color: var(--text-h);
+  box-shadow: var(--shadow-overlay);
+  overflow: hidden;
+}
+
+.appearance-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.appearance-dialog::backdrop {
+  background: rgb(5 5 8 / .78);
+  backdrop-filter: blur(4px);
+}
+
+.appearance-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px 10px;
+}
+
+.appearance-header h2 {
+  margin: 0;
+  font: 760 clamp(1.25rem, 3vw, 1.65rem)/1.1 var(--display);
+  letter-spacing: -.035em;
+}
+
+.appearance-icon-button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-full);
+  background: var(--bg-2);
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.appearance-icon-button:hover { background: var(--bg-hover); }
+
+.appearance-games {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.appearance-games button {
+  min-width: 76px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--text-muted);
+  font: 680 .86rem var(--ui);
+  cursor: pointer;
+}
+
+.appearance-games button:hover { color: var(--text-h); background: var(--bg-2); }
+.appearance-games button[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-dim);
+  color: var(--accent-hover);
+}
+
+.appearance-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  padding: 4px 20px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.appearance-preview {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-2xl);
+  background: var(--bg-2);
+}
+
+.appearance-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(165px, 30vh, 286px);
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 54%, color-mix(in srgb, var(--preview-color, var(--accent)) 19%, transparent), transparent 68%),
+    radial-gradient(circle, rgb(255 255 255 / .14) .75px, transparent .9px) center / 16px 16px,
+    #111116;
+}
+
+.appearance-stage::before {
+  position: absolute;
+  z-index: -1;
+  width: 56%;
+  aspect-ratio: 1;
+  border: 1px solid var(--border-2);
+  border-radius: 50%;
+  box-shadow: 0 0 0 20px rgb(255 255 255 / .025), 0 0 0 21px var(--border);
+  content: '';
+}
+
+.appearance-preview-label {
+  position: absolute;
+  z-index: 1;
+  top: 11px;
+  left: 12px;
+  color: var(--text-muted);
+  font: 650 .71rem var(--ui);
+}
+
+.appearance-canvas {
+  width: 100%;
+  min-width: 0;
+  max-width: 450px;
+}
+
+.appearance-canvas .surviv-skin-preview { width: 100%; }
+
+.appearance-preview-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 5px 8px;
+  border-top: 1px solid var(--border);
+}
+
+.appearance-preview-controls strong {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 3px;
+  font: 700 .88rem var(--ui);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.appearance-options { min-width: 0; }
+.appearance-options h3 {
+  margin: 0 0 9px;
+  font: 730 .95rem var(--display);
+}
+
+.appearance-dialog .skin-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.appearance-dialog .skin-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 52px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--bg-2);
+  color: var(--text-h);
+  font: 670 .78rem/1.2 var(--ui);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.appearance-dialog .skin-card:hover { background: var(--bg-3); }
+.appearance-dialog .skin-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.appearance-dialog .skin-card-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  overflow: hidden;
+  border: 1px solid var(--border-2);
+  border-radius: 50%;
+}
+
+.appearance-dialog .skin-card .notify-dot { top: 4px; right: 4px; }
+
+.appearance-shop-label {
+  margin-left: auto;
+  color: var(--accent-hover);
+  font-size: .67rem;
+}
+
+.appearance-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.appearance-palette button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-lg);
+  background: transparent;
+  cursor: pointer;
+}
+
+.appearance-palette button::before {
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgb(255 255 255 / .22);
+  border-radius: 50%;
+  background: var(--swatch);
+  content: '';
+}
+
+.appearance-palette button:hover { background: var(--bg-hover); }
+.appearance-palette button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); }
+
+.appearance-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 11px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.appearance-dialog .appearance-done {
+  min-width: 136px;
+  min-height: 42px;
+  border-radius: var(--r-full);
+}
+
+.appearance-dialog button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 650px) {
+  .appearance-dialog {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: calc(100dvh - 12px);
+    margin: 0 auto;
+    border-radius: 19px 19px 0 0;
+  }
+
+  .appearance-header { padding: 12px 14px 8px; }
+  .appearance-games button { flex: 1; min-width: 0; min-height: 42px; }
+  .appearance-body { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 14px 12px; }
+  .appearance-preview { position: static; }
+  .appearance-stage { height: clamp(148px, 24dvh, 218px); }
+  .appearance-footer { padding: 9px 14px max(10px, env(safe-area-inset-bottom)); }
+  .appearance-dialog .appearance-done { width: 100%; min-height: 44px; }
+  .appearance-palette button { width: 40px; height: 44px; }
+}

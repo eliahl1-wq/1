@@ -1,0 +1,63 @@
+// Browser fixture: all balances, signatures and withdrawal responses are fake.
+import assert from 'node:assert/strict';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const origin = process.env.ADMIN_WALLET_UI_ORIGIN || 'http://127.0.0.1:5182';
+const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : {}) });
+try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const address = '11111111111111111111111111111111';
+    const signature = 'MockSignature';
+    const wallets = { mainHouse: { address, balanceSol: 1 }, clashWallets: { escrow: { address, balanceSol: 0.1 } },
+        tournamentWallet: { address, balanceSol: 0.2 }, rewardWallet: { address, balanceSol: 0.3 }, ownerVault: { address, balanceSol: 0.4 } };
+    let open = true, submitted = false;
+    await page.addInitScript(() => localStorage.setItem('token', 'wallet-ui-fixture'));
+    await page.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        const path = url.pathname;
+        if (path === '/ready') return route.fulfill({ json: { ready: true } });
+        if (path === '/api/me') return route.fulfill({ json: { id: 'admin', username: 'Admin', isAdmin: true } });
+        if (path.endsWith('/dashboard/wallets')) return route.fulfill({ json: wallets });
+        if (path.endsWith('/dashboard/wallet-activity')) return route.fulfill({ json: { hasMore: false, activity: [{
+            signature, reason: 'Tournament reward claim', username: 'Prize Winner', deltaLamports: -100_000, peers: [],
+        }] } });
+        if (path.endsWith('/dashboard/clash-escrow')) return route.fulfill({ json: { dedicated: true, escrow: {
+            availableLamports: open || submitted ? null : 97_104_120, heldLamports: open ? 20_000_000 : 0, openCount: open ? 1 : 0,
+            destination: address, pendingWithdrawal: submitted, retainedLamports: 2_890_880, withdrawals: submitted ? [{ _id: 'withdrawal', amount: 97_104_120, status: 'pending', signature }] : [],
+            matches: open ? [{ id: 'match', mode: 'classic-1v1', status: 'processing', stakeLamports: 10_000_000, players: [
+                { name: 'Clash Player', funding: 'confirmed' }, { name: 'Rival', funding: 'confirmed' },
+            ] }] : [],
+        } } });
+        if (path.endsWith('/clash-escrow/withdraw')) {
+            assert.deepEqual(request.postDataJSON(), { confirmation: 'WITHDRAW CLASH SURPLUS', amountLamports: 97_104_120 });
+            submitted = true;
+            return route.fulfill({ status: 202, json: { signature, status: 'pending' } });
+        }
+        if (path.endsWith('/tournament-wallet-ownership')) return route.fulfill({ json: { users: [{ _id: 'winner', username: 'Prize Winner', tournamentRewardsLamports: 10_000_000 }],
+            tournaments: [], total: { owners: 1, available: 10_000_000 } } });
+        if (path.startsWith('/api/')) return route.fulfill({ json: {} });
+        return url.origin === origin ? route.continue() : route.abort();
+    });
+    await page.goto(`${origin}/admin`);
+    await page.getByRole('button', { name: 'Wallets', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Wallets', exact: true });
+    await panel.getByRole('combobox', { name: 'Wallet' }).selectOption('clash');
+    await panel.getByText('Clash Player vs Rival', { exact: true }).waitFor();
+    const withdraw = panel.getByRole('button', { name: 'Withdraw surplus to Owner Vault' });
+    assert.ok(await withdraw.isDisabled());
+    open = false;
+    await panel.getByRole('button', { name: 'Refresh wallet' }).click();
+    await panel.getByText('Available: 0.09710412 SOL', { exact: false }).waitFor();
+    page.once('dialog', dialog => dialog.accept());
+    await withdraw.click();
+    await panel.getByText('Withdrawal pending.', { exact: false }).waitFor();
+    assert.ok(await withdraw.isDisabled());
+    await panel.getByRole('combobox', { name: 'Wallet' }).selectOption('tournament');
+    await panel.getByText('1 reward holders', { exact: false }).waitFor();
+    await panel.getByText('Unclaimed prizes and active pools', { exact: true }).click();
+    await panel.locator('details').getByText('Prize Winner', { exact: true }).waitFor();
+    await panel.getByText('Tournament reward claim', { exact: true }).waitFor();
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    console.log('Wallets mobile UI: open-stake guard, withdrawal request, ownership and on-chain activity passed.');
+} finally {
+    await browser.close();
+}

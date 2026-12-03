@@ -70,7 +70,7 @@ try {
                     return route.fulfill({ json: { ok: true } });
                 }
                 if (path.endsWith('/chat')) {
-                    chat.push({ id: String(chat.length), by: 'fixture', text: req.postDataJSON().text });
+                    chat.push({ id: String(chat.length), by: 'fixture', text: req.postDataJSON().text, at: new Date().toISOString() });
                     return route.fulfill({ json: { ok: true } });
                 }
                 if (path === '/admin/access') return route.fulfill({ json: req.method() === 'POST' ? { username: 'Opponent', active: true } : [{ _id: 'tester', username: 'Opponent' }] });
@@ -211,7 +211,7 @@ try {
             assert.equal(await page.locator('.pre-game-grid, .leaderboard-card, .lobby-mode-brief').count(), 0);
             assert.ok(await page.getByRole('button', { name: 'Ready to play' }).isDisabled());
             const chatCard = page.getByRole('region', { name: 'Match chat' });
-            const chatHeight = await chatCard.evaluate(el => el.offsetHeight);
+            assert.equal(await chatCard.evaluate(el => getComputedStyle(el).position), 'fixed');
             await page.getByRole('textbox', { name: 'Your Clash friend link' }).fill(ownInvite);
             await page.getByRole('button', { name: 'Share friend link' }).click();
             const addOpponent = page.getByRole('link', { name: 'Add opponent in Clash' });
@@ -220,14 +220,20 @@ try {
             await page.waitForFunction(() => document.querySelector('.clash-invite-qr')?.naturalWidth > 0);
             await page.getByRole('button', { name: 'Copy friend link' }).click();
             await page.locator('.clash-invite-actions').getByText(/^(Copied|Copy manually)$/).first().waitFor();
-            await page.getByRole('textbox', { name: 'Message your opponent' }).fill('Hey, ready soon!');
+            await chatCard.getByRole('button', { name: 'Chat', exact: true }).click();
+            await chatCard.getByRole('textbox', { name: 'Write a message' }).fill('Hey, ready soon!');
             await page.getByRole('button', { name: 'Send', exact: true }).click();
             await page.getByRole('log').getByText('Hey, ready soon!', { exact: true }).waitFor();
             if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/clash-room-mobile.png`, fullPage: true });
-            chat.push(...Array.from({ length: 14 }, (_, i) => ({ id: `other-${i}`, by: 'other', text: `Reply ${i + 1}` })));
+            chat.push(...Array.from({ length: 14 }, (_, i) => ({
+                id: `other-${i}`, by: 'other', text: `Reply ${i + 1}`, at: new Date().toISOString(),
+            })));
+            chat.push({ id: 'expired', by: 'other', text: 'Expired reply', at: new Date(Date.now() - 13_000).toISOString() });
             await page.getByRole('log').getByText('Reply 14', { exact: true }).waitFor();
-            assert.equal(await chatCard.evaluate(el => el.offsetHeight), chatHeight);
-            assert.ok(await page.getByRole('log').evaluate(el => el.scrollHeight > el.clientHeight));
+            assert.equal(await chatCard.getByRole('log').locator('time').count(), 6);
+            assert.equal(await chatCard.getByText('Expired reply', { exact: true }).count(), 0);
+            assert.equal(await chatCard.getByText('Reply 1', { exact: true }).count(), 0);
+            await chatCard.getByRole('button', { name: 'Close chat' }).click();
             await page.getByRole('button', { name: 'Abort game' }).click();
             await page.getByText('Abort requested. Waiting for your opponent.', { exact: true }).waitFor();
             await page.getByRole('button', { name: 'Withdraw abort request' }).click();
@@ -242,7 +248,8 @@ try {
             await page.reload();
             await page.getByRole('heading', { name: 'Battle window', exact: true }).waitFor();
             assert.equal(await page.getByRole('button', { name: 'Abort game' }).count(), 0);
-            await page.getByRole('log').getByText('Hey, ready soon!', { exact: true }).waitFor();
+            await chatCard.getByRole('button', { name: 'Chat', exact: true }).waitFor();
+            assert.equal(await chatCard.getByText('Expired reply', { exact: true }).count(), 0);
             await page.getByRole('button', { name: 'Copy match room link' }).click();
             await page.getByText(/^(Copied|Copy manually)$/).first().waitFor();
             resultSeen = true;

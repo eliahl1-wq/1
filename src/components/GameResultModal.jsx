@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useState } from 'react';
-import { formatGameSolAmount, formatWalletBalanceAmount, getStoredBalanceCurrency } from '../utils/displayCurrency.js';
+import { formatGameSolAmount, formatWalletBalanceAmount } from '../utils/displayCurrency.js';
+import useBalanceCurrency from '../hooks/useBalanceCurrency';
+import { API_URL } from '../utils/apiBase';
 import { playCashoutCountTick } from '../audio/synthSounds.js';
 import { MatchSignal } from './MatchPresentation';
 
@@ -113,8 +115,27 @@ export default function GameResultModal({
     const isWin = type === 'cashout';
     const titleId = useId();
     const title = isWin ? (demoRound ? 'Demo complete' : retainedForClaim ? 'Cashout Saved!' : 'Cashout Successful!') : 'Game over';
-    const showSol = !demoRound && getStoredBalanceCurrency() === 'SOL' && Number(solPrice) > 0;
+    const [currency] = useBalanceCurrency();
+    const [fallbackSolPrice, setFallbackSolPrice] = useState(0);
+    const providedPrice = Number(solPrice);
+    const hasProvidedPrice = Number.isFinite(providedPrice) && providedPrice > 0;
+    const conversionPrice = hasProvidedPrice ? providedPrice : fallbackSolPrice;
+    const showSol = currency === 'SOL' && conversionPrice > 0;
     const [displayAmount, setDisplayAmount] = useState(0);
+
+    useEffect(() => {
+        if (!isWin || hasProvidedPrice) return undefined;
+        const controller = new AbortController();
+        fetch(`${API_URL}/api/stats`, { signal: controller.signal })
+            .then(response => response.ok ? response.json() : null)
+            .then(stats => {
+                if (controller.signal.aborted) return;
+                const price = Number(stats?.solPrice);
+                if (Number.isFinite(price) && price > 0) setFallbackSolPrice(price);
+            })
+            .catch(() => { /* Keep the USD amount visible if the price is unavailable. */ });
+        return () => controller.abort();
+    }, [isWin, hasProvidedPrice]);
 
     useEffect(() => {
         if (!isWin || amount == null) {
@@ -155,7 +176,7 @@ export default function GameResultModal({
         return () => cancelAnimationFrame(frameId);
     }, [isWin, amount]);
 
-    const amountSol = solPrice > 0 ? displayAmount / solPrice : 0;
+    const amountSol = conversionPrice > 0 ? displayAmount / conversionPrice : 0;
     const formattedAmountSol = showSol
         ? formatWalletBalanceAmount(amountSol)
         : formatGameSolAmount(amountSol);
@@ -181,7 +202,7 @@ export default function GameResultModal({
                         <div className="game-result-amount">
                             {showSol ? <><SolLogo size={28} />{formattedAmountSol}</> : `$${displayAmount.toFixed(2)}`}
                         </div>
-                        {!demoRound && <p className="game-result-sol">
+                        {conversionPrice > 0 && <p className="game-result-sol">
                             {showSol
                                 ? `$${displayAmount.toFixed(2)}`
                                 : <><SolLogo size={12} />{formattedAmountSol}</>}

@@ -15,6 +15,7 @@ import AppFooter from '../components/AppFooter';
 import GuestWelcomeBanner from '../components/GuestWelcomeBanner';
 import { LobbyModeCard, LobbyModeDrawer, LobbyModeHandle } from '../components/LobbyModeDiscovery';
 import PregamePlayButton from '../components/PregamePlayButton';
+import AppearanceDialog from '../components/AppearanceDialog';
 import { MatchSignal } from '../components/MatchPresentation';
 import PregameStakePicker, { PregameStakeButton } from '../components/PregameStakePicker';
 import { clashMatchPath, clashPregamePath, clearClashPregame, getGamemodePlayingCount, isClashMode, readClashPregame } from '../constants/modeCatalog';
@@ -165,6 +166,7 @@ export default function PreGame() {
         walletBalance: agarBalance,
         balanceLoading: agarBalanceLoading,
         launchReady: agarLaunchReady,
+        marketPreview: agarMarketPreview,
         config: agarConfig,
     } = useAgarToken();
 
@@ -1251,13 +1253,13 @@ export default function PreGame() {
                                     type="button"
                                     className="agar-nav-balance"
                                     onClick={openCoinAndDismissLaunchHint}
-                                    aria-label={agarLaunchReady ? `Buy ${agarConfig.symbol} with account balance` : `${agarConfig.symbol} Coming Soon`}
-                                    title={agarLaunchReady ? `Exchange account SOL for ${agarConfig.symbol}` : 'Coming Soon'}
+                                    aria-label={agarLaunchReady ? `Buy ${agarConfig.symbol} with account balance` : agarMarketPreview ? `View ${agarConfig.symbol} market data` : `${agarConfig.symbol} Coming Soon`}
+                                    title={agarLaunchReady ? `Exchange account SOL for ${agarConfig.symbol}` : agarMarketPreview ? 'Market data' : 'Coming Soon'}
                                 >
                                     <AgarLogo size={22} />
                                     <strong className="mono">
                                         {!agarLaunchReady
-                                            ? 'Coming Soon'
+                                            ? (agarMarketPreview ? agarConfig.symbol : 'Coming Soon')
                                             : agarBalanceLoading
                                                 ? '…'
                                                 : formatAgarAmount(agarBalance)}
@@ -2372,6 +2374,7 @@ export default function PreGame() {
                 const specialSkin = (customizerTab === 'slither' ? getSlitherSpecialSkin(currentChroma) : null) || getSignatureSkin(currentChroma);
                 const isSpecialSkin = !!specialSkin;
                 const isRandomSelection = currentChroma === 'random' || currentChroma === 'random_color';
+                const isClassic = !isRandomSelection && !isFlag && !isSpecialSkin;
                 const displayChroma = specialSkin ? specialSkin.colors[4] || specialSkin.baseColor : (isRandomSelection || isFlag) ? '#80d0d0' : currentChroma;
                 const rainbowProductId = customizerTab === 'slither' ? 'slither:rainbow' : 'agar:rainbow';
                 const ownsRainbow = customizerTab !== 'surviv' && (user?.isAdmin || ownedSkinProducts.has(rainbowProductId));
@@ -2427,184 +2430,137 @@ export default function PreGame() {
                 };
 
                 return (
-                    <div className="customizer-overlay-backdrop" onClick={() => setShowCustomizer(false)}>
-                        <div className="customizer-modal-content" onClick={e => e.stopPropagation()}>
-                            <div className="customizer-modal-header">
-                                <div>
-                                    <h2 className="customizer-modal-title">Customize Appearance</h2>
-                                    <p className="customizer-modal-subtitle">Stand out on the battlefield</p>
-                                </div>
-                                <button className="customizer-close-btn" onClick={() => setShowCustomizer(false)}>
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                                        <line x1="6" y1="6" x2="18" y2="18"></line>
-                                    </svg>
-                                </button>
-                            </div>
-
-                            <div className="customizer-segmented-control-wrapper">
-                                <div className="customizer-segmented-control">
-                                    <button
-                                        type="button"
-                                        className={`seg-btn ${customizerTab === 'slither' ? 'active' : ''}`}
-                                        onClick={() => setCustomizerTab('slither')}
-                                    >
-                                        Slither Skin
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={`seg-btn ${customizerTab === 'agar' ? 'active' : ''}`}
-                                        onClick={() => setCustomizerTab('agar')}
-                                    >
-                                        Agar Skin
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={`seg-btn ${customizerTab === 'surviv' ? 'active' : ''}`}
-                                        onClick={() => setCustomizerTab('surviv')}
-                                    >
-                                        Surviv Skin
-                                    </button>
+                    <AppearanceDialog game={customizerTab} onGameChange={setCustomizerTab} onDismiss={() => setShowCustomizer(false)}>
+                        <div className="appearance-preview" style={{ '--preview-color': displayChroma }}>
+                            <div className="appearance-stage">
+                                <span className="appearance-preview-label">Preview</span>
+                                <div className="appearance-canvas">
+                                    {customizerTab === 'slither' ? (
+                                        <SnakeSkinPreview color={selectedSkin} isLarge={true} />
+                                    ) : customizerTab === 'surviv' ? (
+                                        <SurvivSkinPreview color={selectedSkinSurviv} isLarge={true} nickname={nickname} />
+                                    ) : (
+                                        <AgarBlobPreview color={selectedSkinAgar} isLarge={true} nickname={nickname} hideName />
+                                    )}
                                 </div>
                             </div>
-
-                            <div className="customizer-modal-body">
-                                <div className="customizer-preview-stage">
-                                    {!isRandomSelection && (
-                                        <button className="chroma-arrow left" onClick={() => cycleChroma(-1)}>
-                                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                                        </button>
-                                    )}
-
-                                    <div className="preview-canvas-container">
-                                        {customizerTab === 'slither' ? (
-                                            <SnakeSkinPreview color={selectedSkin} isLarge={true} />
-                                        ) : customizerTab === 'surviv' ? (
-                                            <SurvivSkinPreview color={selectedSkinSurviv} isLarge={true} nickname={nickname} />
-                                        ) : (
-                                            <AgarBlobPreview color={selectedSkinAgar} isLarge={true} nickname={nickname} hideName />
-                                        )}
-                                    </div>
-
-                                    {!isRandomSelection && (
-                                        <button className="chroma-arrow right" onClick={() => cycleChroma(1)}>
-                                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                                        </button>
-                                    )}
-
-                                    <div className="customizer-preview-glow" style={{
-                                        backgroundColor: displayChroma
-                                    }}></div>
-
-                                    <div className="chroma-name-badge" style={
-                                        isRainbow
-                                            ? { backgroundImage: 'linear-gradient(90deg, #ff4040, #ffa060, #eeee70, #80ff80, #80d0d0, #9099ff, #c080ff)' }
-                                            : specialSkin
-                                                ? { backgroundImage: specialSkin.badgeGradient }
-                                            : isRandomSelection
-                                                ? { backgroundImage: 'linear-gradient(135deg, #80d0d0, #c080ff, #ffa060)' }
-                                                : { backgroundColor: currentChroma }
-                                    }>
-                                        {getChromaName(currentChroma)}
-                                    </div>
-                                </div>
-
-                                <div className="customizer-selection-area">
-                                    <span className="customizer-section-title">Skin Options</span>
-
-                                    <div className="skin-cards-grid">
-                                        <button
-                                            type="button"
-                                            className={`skin-card ${(!isRainbow && !isRandomColor && !isFlag && !isSpecialSkin) ? 'active' : ''}`}
-                                            onClick={() => setSkinStyle('classic')}
-                                        >
-                                            <div className="skin-card-icon grid-icon">
-                                                <div style={{ backgroundColor: '#c080ff' }}></div>
-                                                <div style={{ backgroundColor: '#80d0d0' }}></div>
-                                                <div style={{ backgroundColor: '#eeee70' }}></div>
-                                                <div style={{ backgroundColor: '#ff4040' }}></div>
-                                            </div>
-                                            <span>Classic</span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            className={`skin-card ${isRandomColor ? 'active' : ''}`}
-                                            onClick={() => setSkinStyle('random_color')}
-                                        >
-                                            <div className="skin-card-icon surviv-random-icon"></div>
-                                            <span>Random</span>
-                                        </button>
-
-                                        {customizerTab !== 'surviv' && ownsRainbow && (
-                                            <button
-                                                type="button"
-                                                className={`skin-card ${isRainbow ? 'active' : ''}`}
-                                                style={{ position: 'relative' }}
-                                                onClick={() => {
-                                                    setSkinStyle('rainbow');
-                                                    if (!hasSeenRainbow) setHasSeenRainbow(true);
-                                                }}
-                                            >
-                                                {!hasSeenRainbow && ownsRainbow && <div className="notify-dot"></div>}
-                                                <div className="skin-card-icon rainbow-icon"></div>
-                                                <span>Rainbow</span>
-                                            </button>
-                                        )}
-
-                                        {availableSpecialSkins.map((skin) => (
-                                            <button
-                                                key={skin.id}
-                                                type="button"
-                                                className={`skin-card ${specialSkin?.id === skin.id ? 'active' : ''}`}
-                                                onClick={() => setSkinStyle(skin.id)}
-                                            >
-                                                <div className={`skin-card-icon slither-special-icon slither-special-icon--${skin.id}`} style={{ backgroundImage: skin.badgeGradient }}>
-                                                    <span>{skin.id === 'prism' ? '◇' : skin.id === 'farmer' ? '☀' : skin.id === 'leviathan' ? '≋' : skin.id === 'aurora' ? '✦' : '☾'}</span>
-                                                </div>
-                                                <span>{skin.name}{!ownedSpecialSkinIds.has(skin.id) ? ' · Shop' : ''}</span>
-                                            </button>
-                                        ))}
-                                        {customizerTab !== 'surviv' && ownsFlagPack && (
-                                            <button
-                                                type="button"
-                                                className={`skin-card ${isFlag ? 'active' : ''}`}
-                                                onClick={() => setSkinStyle('flags')}
-                                            >
-                                                <div className="skin-card-icon flag-pack-icon">{getFlagSkin(activeFlagCode || DEFAULT_FLAG_CODE).emoji}</div>
-                                                <span>Flag Pack</span>
-                                            </button>
-                                        )}
-                                    </div>
-
-
-                                    {isFlag && ownsFlagPack && (
-                                        <label className="flag-skin-picker">
-                                            <span>Choose flag</span>
-                                            <select
-                                                value={activeFlagCode || DEFAULT_FLAG_CODE}
-                                                onChange={(event) => {
-                                                    const value = flagSkinValue(event.target.value);
-                                                    if (customizerTab === 'slither') setSelectedSkin(value);
-                                                    else setSelectedSkinAgar(value);
-                                                }}
-                                            >
-                                                {FLAG_SKINS.map((flag) => (
-                                                    <option key={flag.code} value={flag.code}>{flag.emoji} {flag.name}</option>
-                                                ))}
-                                            </select>
-                                        </label>
-                                    )}
-                                    <button
-                                        className="btn-primary customizer-done-btn"
-                                        onClick={() => setShowCustomizer(false)}
-                                    >
-                                        Done
+                            <div className="appearance-preview-controls">
+                                {!isRandomSelection && (
+                                    <button type="button" className="appearance-icon-button" aria-label="Previous color or flag" onClick={() => cycleChroma(-1)}>
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
                                     </button>
-                                </div>
+                                )}
+                                <strong aria-live="polite">{getChromaName(currentChroma)}</strong>
+                                {!isRandomSelection && (
+                                    <button type="button" className="appearance-icon-button" aria-label="Next color or flag" onClick={() => cycleChroma(1)}>
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+                                    </button>
+                                )}
                             </div>
                         </div>
-                    </div>
+
+                        <section className="appearance-options" aria-labelledby="appearance-options-title">
+                            <h3 id="appearance-options-title">Skins</h3>
+
+                            <div className="skin-cards-grid">
+                                <button
+                                    type="button"
+                                    className="skin-card"
+                                    aria-pressed={isClassic}
+                                    onClick={() => setSkinStyle('classic')}
+                                >
+                                    <div className="skin-card-icon grid-icon">
+                                        <div style={{ backgroundColor: '#c080ff' }}></div>
+                                        <div style={{ backgroundColor: '#80d0d0' }}></div>
+                                        <div style={{ backgroundColor: '#eeee70' }}></div>
+                                        <div style={{ backgroundColor: '#ff4040' }}></div>
+                                    </div>
+                                    <span>Classic</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    className="skin-card"
+                                    aria-pressed={isRandomColor}
+                                    onClick={() => setSkinStyle('random_color')}
+                                >
+                                    <div className="skin-card-icon surviv-random-icon"></div>
+                                    <span>Random</span>
+                                </button>
+
+                                {customizerTab !== 'surviv' && ownsRainbow && (
+                                    <button
+                                        type="button"
+                                        className="skin-card"
+                                        aria-pressed={isRainbow}
+                                        onClick={() => {
+                                            setSkinStyle('rainbow');
+                                            if (!hasSeenRainbow) setHasSeenRainbow(true);
+                                        }}
+                                    >
+                                        {!hasSeenRainbow && ownsRainbow && <div className="notify-dot"></div>}
+                                        <div className="skin-card-icon rainbow-icon"></div>
+                                        <span>Rainbow</span>
+                                    </button>
+                                )}
+
+                                {availableSpecialSkins.map((skin) => (
+                                    <button
+                                        key={skin.id}
+                                        type="button"
+                                        className="skin-card"
+                                        aria-pressed={specialSkin?.id === skin.id}
+                                        onClick={() => setSkinStyle(skin.id)}
+                                    >
+                                        <div className={`skin-card-icon slither-special-icon slither-special-icon--${skin.id}`} style={{ backgroundImage: skin.badgeGradient }}>
+                                            <span>{skin.id === 'prism' ? '◇' : skin.id === 'farmer' ? '☀' : skin.id === 'leviathan' ? '≋' : skin.id === 'aurora' ? '✦' : '☾'}</span>
+                                        </div>
+                                        <span>{skin.name}</span>
+                                        {!ownedSpecialSkinIds.has(skin.id) && <small className="appearance-shop-label">Shop</small>}
+                                    </button>
+                                ))}
+                                {customizerTab !== 'surviv' && ownsFlagPack && (
+                                    <button
+                                        type="button"
+                                        className="skin-card"
+                                        aria-pressed={isFlag}
+                                        onClick={() => setSkinStyle('flags')}
+                                    >
+                                        <div className="skin-card-icon flag-pack-icon">{getFlagSkin(activeFlagCode || DEFAULT_FLAG_CODE).emoji}</div>
+                                        <span>Flag Pack</span>
+                                    </button>
+                                )}
+                            </div>
+
+                            {isClassic && (
+                                <div className="appearance-palette" role="group" aria-label="Classic colors">
+                                    {CHROMA_SKIN_COLORS.map(color => (
+                                        <button key={color} type="button" aria-label={getChromaName(color)}
+                                            title={getChromaName(color)} aria-pressed={currentChroma === color}
+                                            style={{ '--swatch': color }} onClick={() => setSkinStyle(color)} />
+                                    ))}
+                                </div>
+                            )}
+
+                            {isFlag && ownsFlagPack && (
+                                <label className="flag-skin-picker">
+                                    <span>Choose flag</span>
+                                    <select
+                                        value={activeFlagCode || DEFAULT_FLAG_CODE}
+                                        onChange={(event) => {
+                                            const value = flagSkinValue(event.target.value);
+                                            if (customizerTab === 'slither') setSelectedSkin(value);
+                                            else setSelectedSkinAgar(value);
+                                        }}
+                                    >
+                                        {FLAG_SKINS.map((flag) => (
+                                            <option key={flag.code} value={flag.code}>{flag.emoji} {flag.name}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                            )}
+                        </section>
+                    </AppearanceDialog>
                 );
             })()}
         </div>

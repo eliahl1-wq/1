@@ -1,5 +1,6 @@
 import { AGAR, isAgarLaunchReady } from '../config/agarConfig';
 import { dexScreenerMarketProvider } from './providers/dexScreenerMarketProvider';
+import { getGeckoMarketSnapshot } from './providers/geckoTerminalMarketProvider';
 
 /**
  * @typedef {Object} AgarMarketSnapshot
@@ -53,11 +54,16 @@ export async function getAgarMarketSnapshot({ signal, config = AGAR } = {}) {
         return EMPTY_AGAR_MARKET_SNAPSHOT;
     }
 
-    const snapshot = await provider.getSnapshot({
-        mint: config.mint,
-        signal,
-        config,
-    });
+    const options = { mint: config.mint, signal, config };
+    let snapshot;
+    try {
+        snapshot = await provider.getSnapshot(options);
+    } catch (error) {
+        if (signal?.aborted || provider !== dexScreenerMarketProvider) throw error;
+    }
+    if (!(snapshot?.price > 0) && provider === dexScreenerMarketProvider) {
+        snapshot = await getGeckoMarketSnapshot(options);
+    }
     return {
         ...EMPTY_AGAR_MARKET_SNAPSHOT,
         ...(snapshot || {}),
