@@ -307,14 +307,13 @@ function AdminReview({ call }) {
             <label><input type="checkbox" checked={paidOnly} onChange={e => setPaidOnly(e.target.checked)} /> Open SOL matches only</label>
             <button className="btn btn-ghost" disabled={busy}>Load review</button></form>
         {error && <p role="alert" className="external-error">{error}</p>}
-        {data && <><p>Provider: {data.provider.status} · {data.provider.at ? time(data.provider.at) : 'not checked'} · Matchmaking: {data.paused ? 'paused' : 'open subject to configuration'}. {data.realStakes ? 'SOL matches configured; results reviewed by an admin.' : data.realStakesRequested ? 'SOL requested, but the wallet or stake configuration is incomplete.' : 'Real stakes are disabled.'}</p>
+        {data && <><p>Provider: {data.provider.status} · {data.provider.at ? time(data.provider.at) : 'not checked'} · Matchmaking: {data.paused ? 'paused' : 'open subject to configuration'}. {data.realStakes ? 'Verified SOL results settle automatically.' : data.realStakesRequested ? 'SOL requested, but the wallet or stake configuration is incomplete.' : 'Real stakes are disabled.'}</p>
             <div className="external-actions"><button className="btn btn-ghost" disabled={busy} onClick={() => run('sample')}>Inspect own battle modes</button><button className="btn btn-ghost" disabled={busy} onClick={() => run('toggle')}>{data.paused ? 'Resume matchmaking' : 'Pause matchmaking'}</button></div>
             {samples && <details open><summary>Own official battle metadata</summary><pre>{JSON.stringify(samples, null, 2)}</pre></details>}
             {Object.entries({ Matches: data.matches, 'Queue entries': data.queued, 'Account links': data.links, 'Administrative audit': data.audit }).map(([label, rows]) => <details key={label}><summary>{label} ({rows.length}, latest 40)</summary>
                 {rows.map((row, index) => <details key={row._id || index}><summary>{row.profile?.name || row.players?.map(p => p.name).join(' vs ') || row.event || row._id} {row.state && `· ${labels[row.state] || row.state}`}</summary>
                     {label === 'Matches' && row.paid?.status === 'awaiting_review' && <div className="external-tools">
                         <label>Review note<input className="input" value={reviewNote} onChange={event => setReviewNote(event.target.value)} maxLength={300} /></label>
-                        <button className="btn btn-ghost" disabled={busy || reviewNote.trim().length < 8} onClick={() => run('payout', row._id)}>Approve verified result</button>
                         <button className="btn btn-ghost" disabled={busy || reviewNote.trim().length < 8} onClick={() => run('refund', row._id)}>Refund both players</button>
                     </div>}
                     <pre>{JSON.stringify(row, null, 2)}</pre></details>)}</details>)}
@@ -358,7 +357,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
     const format = getClashCatalogEntry(mode).subtitle;
     const [data, setData] = useState(null), [closed, setClosed] = useState(false), [error, setError] = useState('');
     const [busy, setBusy] = useState(false), [now, setNow] = useState(Date.now());
-    const [freeDemo, setFreeDemo] = useState(true);
+    const [freeDemo, setFreeDemo] = useState(false);
     const [stake, setStake] = useState(null);
     const sequence = useRef(0), reading = useRef(null), mutation = useRef(false), clockOffset = useRef(0), tracking = useRef(false);
     const inaccessibleRoom = useRef(false);
@@ -497,7 +496,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                     <summary className="hiw-toggle">Game details <span aria-hidden="true">⌄</span></summary>
                     <div className="hiw-dropdown hiw-dropdown--open"><div className="hiw-content">
                         <div className="stat-row"><span>Format</span><span>Friendly 1v1</span></div>
-                        <div className="stat-row"><span>Entry fee</span><span>{!freeDemo && quote ? renderEntryFee(quote.stakeUsd, { solAmount: quote.stakeLamports / 1_000_000_000 }) : 'Free'}</span></div>
+                        <div className="stat-row"><span>Entry fee</span><span>{freeDemo ? 'Free' : quote ? renderEntryFee(quote.stakeUsd, { solAmount: quote.stakeLamports / 1_000_000_000 }) : 'Not selected'}</span></div>
                         {!freeDemo && quote && <>
                             <div className="stat-row"><span>Platform fee from pot</span><span>{solAmount(quote.feeLamports)}</span></div>
                             <div className="stat-row"><span>Winner profit before network fees</span><span>{solAmount(quote.payoutLamports - quote.stakeLamports)}</span></div>

@@ -8,7 +8,7 @@ export function getClashOutcome(match, self) {
     return 'neutral';
 }
 
-// Future renderer contract only. Never infer a payout from a score, stake, or client balance.
+// Never infer a payout from a score, stake, or client balance.
 export function getClashWinPayout(match, self) {
     const settlement = match?.result?.settlement;
     if (!self || match?.entry !== 'sol' || getClashOutcome(match, self) !== 'win'

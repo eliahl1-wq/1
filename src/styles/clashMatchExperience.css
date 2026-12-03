@@ -79,10 +79,13 @@
 .clash-result-footer strong,.clash-result-footer small{display:block}
 .clash-result-footer .btn{flex-shrink:0;text-decoration:none}
 .clash-result-payout{
-    display:flex;align-items:center;gap:10px;margin:0 clamp(12px,4vw,25px) 18px;padding:12px;
+    position:relative;isolation:isolate;overflow:hidden;
+    display:flex;align-items:center;gap:14px;margin:clamp(12px,4vw,25px) clamp(12px,4vw,25px) 0;padding:16px;
     border:1px solid var(--result-line);border-radius:12px;background:linear-gradient(105deg,var(--result-wash),transparent);
-    animation:match-enter 550ms 200ms ease-out both
+    animation:match-enter 480ms ease-out both
 }
+.clash-result-payout::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(105deg,transparent 33%,var(--result-glow) 50%,transparent 67%);animation:clash-payout-sweep 1.35s ease-out both}
+@keyframes clash-payout-sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .clash-result-payout .clash-payout-icon{color:var(--result-color);background:var(--result-wash);border-color:var(--result-line)}
 .clash-result-payout>div{min-width:0;overflow-wrap:anywhere}
 .clash-result-payout strong{display:block;color:var(--result-color);font:750 clamp(1.35rem,5vw,2.3rem) var(--mono);font-variant-numeric:tabular-nums}
@@ -96,7 +99,7 @@
     .clash-score-side{padding:8px}
 }
 @media(prefers-reduced-motion:reduce){
-    .clash-found-icon,.clash-result-scene,.clash-score-side,.clash-result-payout{animation:none}
+    .clash-found-icon,.clash-result-scene,.clash-score-side,.clash-result-payout,.clash-result-payout::before{animation:none}
 }
 
 .clash-paid-quote,.clash-paid-status{padding:12px;border:1px solid #ad98ff47;border-radius:12px;background:linear-gradient(145deg,#ad98ff18,transparent 70%),var(--bg-1)}

@@ -46,8 +46,8 @@ const reasons = {
     stake_unavailable: 'A stake could not be funded. No payment was submitted for this match.',
 };
 const paidMessages = {
-    awaiting_review: ['Result under review', 'The battle logs agree. An independent Arenifi admin must approve the result before SOL moves.'],
-    processing: ['Settlement in progress', 'The decision is recorded. This screen updates once the transaction is final on Solana.'],
+    awaiting_review: ['Settlement needs review', 'This match could not be settled automatically. Arenifi is checking it.'],
+    processing: ['Settlement in progress', 'The result is verified. This screen updates automatically once the transfer is final on Solana.'],
     refund_pending: ['Refund pending', 'Any confirmed stake will be returned after funding has been reconciled.'],
     refund_fee_buffer_required: ['Refund pending', 'Your full stake is reserved. The escrow needs a network fee buffer before the refund can be sent.'],
     refunded: ['Refund complete', 'Confirmed stakes were returned. No platform fee was taken.'],
@@ -58,27 +58,30 @@ const paidMessages = {
 };
 
 function AnimatedPayout({ amount, stake }) {
-    const [shown, setShown] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? amount : 0);
+    const profit = Number.isSafeInteger(stake) && amount >= stake ? amount - stake : null;
+    const target = profit ?? amount;
+    const [shown, setShown] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? target : 0);
     useEffect(() => {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            setShown(amount);
+            setShown(target);
             return;
         }
         let frame;
         let first;
         const tick = time => {
             first ??= time;
-            const progress = Math.min(1, (time - first) / 850);
-            setShown(progress === 1 ? amount : Math.floor(amount * (1 - (1 - progress) ** 3)));
+            const progress = Math.min(1, (time - first) / 1450);
+            setShown(progress === 1 ? target : Math.floor(target * (1 - (1 - progress) ** 2)));
             if (progress < 1) frame = requestAnimationFrame(tick);
         };
         frame = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(frame);
-    }, [amount]);
+    }, [target]);
     return <section className="clash-result-payout" aria-label={`Settled payout: ${formatClashPayout(amount)} SOL`}>
         <span className="clash-payout-icon"><ClashIcon name="coins" size={22} /></span>
-        <div><small>Payout settled</small><strong aria-hidden="true">+{formatClashPayout(shown)} <span>SOL</span></strong>
-            {Number.isSafeInteger(stake) && amount >= stake && <small>{formatClashPayout(amount - stake)} SOL profit after your stake</small>}</div>
+        <div><small>{profit === null ? 'Payout settled' : 'Match profit'}</small>
+            <strong aria-hidden="true">+{formatClashPayout(shown)} <span>SOL</span></strong>
+            {profit !== null && <small>{formatClashPayout(amount)} SOL paid out, including stake</small>}</div>
     </section>;
 }
 
@@ -106,19 +109,21 @@ export function ClashResultScreen({ match, self, format, back }) {
                 <p>{reasons[match.reason] || defaultCopy}</p>
             </div>
         </div>
+        {payout !== null && <AnimatedPayout key={match.id} amount={payout} stake={match.paid?.stakeLamports} />}
         {hasScore && <div className="clash-result-scoreboard" aria-label={`Final score: you ${scores[0]}, opponent ${scores[1]}`}>
             {players.map((player, index) => <div key={player.id} className={`clash-score-side${player.id === match.result.winnerId ? ' is-winner' : ''}`}>
                 <div><small>{index === 0 ? 'You' : 'Opponent'}</small><strong>{player.name}</strong></div>
                 <strong className="clash-score-number">{scores[index]}<ClashIcon name="crown" size={16} /></strong>
             </div>)}
         </div>}
-        {payout !== null && <AnimatedPayout amount={payout} stake={match.paid?.stakeLamports} />}
         {paidStatus && payout === null && <div className="clash-paid-status" role="status" data-payment={match.paid.status}>
             <ClashIcon name={['settled', 'refunded', 'no_funds'].includes(match.paid.status) ? 'check' : 'clock'} size={21} />
             <div><strong>{paidStatus[0]}</strong><p>{paidStatus[1]}</p></div>
         </div>}
         <footer className="clash-result-footer">
-            <div><strong>{format}</strong><small>{match.entry === 'sol' ? 'SOL match' : 'Free Demo'}{outcome !== 'neutral' ? ' · Confirmed by both battle logs' : ''}</small></div>
+            <div><strong>{format}</strong><small>{match.entry === 'sol'
+                ? (Number.isSafeInteger(match.paid?.stakeUsd) ? `SOL match · $${match.paid.stakeUsd} entry` : 'SOL match')
+                : 'Free Demo'}{outcome !== 'neutral' ? ' · Confirmed by both battle logs' : ''}</small></div>
             <Link className="btn btn-primary" to={back}>Back to matchmaking</Link>
         </footer>
     </section>;

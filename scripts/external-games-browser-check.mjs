@@ -1,5 +1,6 @@
 // UI fixture only. No live Clash Royale, Arenifi accounts or real balances.
 import assert from 'node:assert/strict';
+import { dirname } from 'node:path';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const origin = process.env.EXTERNAL_UI_ORIGIN || 'http://127.0.0.1:5179';
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : {}) });
@@ -11,15 +12,28 @@ const roomId = '12345678-1234-4abc-8def-123456789abc';
 const roomUrl = `${origin}/external-games/room/${roomId}`;
 const lobbyUrl = `${origin}/pre-game`;
 try {
-    for (const kind of ['ordinary', 'denied', 'outsider', 'tester', 'admin', 'paid'].filter(kind => !process.env.EXTERNAL_UI_SCENARIO || kind === process.env.EXTERNAL_UI_SCENARIO)) {
-        const isPaid = kind === 'paid';
-        const page = await browser.newPage({ viewport: kind === 'tester' || isPaid ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
+    const videoPath = process.env.EXTERNAL_UI_VIDEO;
+    const cases = videoPath ? ['capture'] : ['ordinary', 'denied', 'outsider', 'tester', 'admin', 'paid'];
+    for (const kind of cases.filter(kind => videoPath || !process.env.EXTERNAL_UI_SCENARIO || kind === process.env.EXTERNAL_UI_SCENARIO)) {
+        const capture = kind === 'capture';
+        const isPaid = kind === 'paid' || capture;
+        const size = { width: 1280, height: 800 };
+        const page = await browser.newPage(capture ? { viewport: size, recordVideo: { dir: dirname(videoPath), size } }
+            : { viewport: kind === 'tester' || isPaid ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
         const errors = [], externalCalls = [];
         let linked = false, phase = null, joined = false, otherJoined = false, classicReads = 0, soloReads = 0, shared = false, abortRequested = false, chat = [];
         let startVotes = [], resultSeen = false;
         let verifiedResult = null, resultEntry = 'free', resultReason, queuedAt = null;
         const paid = { stakeUsd: 2, stakeLamports: 10_000_000, feeLamports: 1_600_000, payoutLamports: 18_400_000,
             status: 'funding', autoFund: true, funding: { fixture: 'unfunded', other: 'unfunded' } };
+        if (capture) {
+            Object.assign(paid, { stakeUsd: 10, stakeLamports: 100_000_000, feeLamports: 16_000_000, payoutLamports: 184_000_000,
+                status: 'processing', networkFeesFromPayout: true, funding: { fixture: 'confirmed', other: 'confirmed' } });
+            joined = otherJoined = true;
+            phase = 'completed';
+            resultEntry = 'sol';
+            verifiedResult = { winnerId: 'fixture', scores: { fixture: 2, other: 1 } };
+        }
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(() => localStorage.setItem('token', 'ui-fixture-token'));
         await page.route('**/*', route => {
@@ -67,10 +81,11 @@ try {
                 return route.fulfill({ json: { self: 'fixture', admin: kind === 'admin', profile: linked || kind === 'admin' || isPaid ? profile : null, canQueue: !classic, matchmaking: kind === 'tester' || isPaid,
                     ...(isPaid && { realStakes: true, paidTiers: [paid] }),
                     configured: true, history: [], stats, queue: queuedAt && { joinedAt: queuedAt }, match: phase ? { id: roomId, state: phase, ready: [],
-                        startVotes, resultSeen, result: verifiedResult, entry: resultEntry, reason: resultReason,
+                        startVotes, resultSeen, result: verifiedResult, entry: resultEntry, reason: resultReason, ...(capture && { mode: 'classic-1v1' }),
                         ...(isPaid && { paid }),
                         joined: [...(joined ? ['fixture'] : []), ...(otherJoined ? ['other'] : [])],
-                        players: [{ id: 'fixture', ...profile }, { id: 'other', ...profile, tag: '#Q2L', name: 'Other Player' }], hostId: 'fixture',
+                        players: [{ id: 'fixture', ...profile, ...(capture && { name: 'Player One' }) },
+                            { id: 'other', ...profile, tag: '#Q2L', name: capture ? 'Royal Rival' : 'Other Player' }], hostId: 'fixture',
                         room: joined && url.searchParams.has('room') && !['completed', 'disputed'].includes(phase) ? {
                             friendInvites: shared ? [{ by: 'fixture', url: ownInvite, expiresAt: new Date(Date.now() + 3_600_000) },
                                 { by: 'other', url: opponentInvite, expiresAt: new Date(Date.now() + 3_600_000) }] : [],
@@ -83,8 +98,23 @@ try {
         });
         const clash = page.locator('.pre-game-grid > .center-panel-stack > .pregame-play-card.clash-play-content');
         const play = clash.getByRole('button', { name: 'Play Demo', exact: true });
-        await page.goto(['ordinary', 'outsider'].includes(kind) ? roomUrl : kind === 'tester' ? `${origin}/gamemodes` : `${origin}/external-games`);
-        if (kind === 'ordinary') {
+        await page.goto(['ordinary', 'outsider', 'capture'].includes(kind) ? roomUrl : kind === 'tester' ? `${origin}/gamemodes` : `${origin}/external-games`);
+        if (capture) {
+            await page.getByRole('heading', { name: 'Victory' }).waitFor();
+            await page.getByText('SOL match · $10 entry', { exact: false }).waitFor();
+            await page.getByText('Settlement in progress', { exact: true }).waitFor();
+            assert.equal(await page.locator('.clash-result-payout').count(), 0);
+            paid.status = 'settled';
+            verifiedResult.settlement = { status: 'settled', recipientId: 'fixture', amountLamports: paid.payoutLamports - 5000, networkFeeLamports: 5000 };
+            const payout = page.getByRole('region', { name: 'Settled payout: 0.183995 SOL' });
+            await payout.waitFor();
+            await page.waitForFunction(() => {
+                const amount = Number(document.querySelector('.clash-result-payout strong')?.textContent?.split(' ')[0]);
+                return amount > 0 && amount < 0.083995;
+            });
+            await page.waitForFunction(() => document.querySelector('.clash-result-payout strong')?.textContent === '+0.083995 SOL');
+            await page.waitForTimeout(1400);
+        } else if (kind === 'ordinary') {
             await page.waitForURL(`${origin}/`);
             await page.locator('nav.topbar').waitFor();
             assert.equal(await clash.count(), 0);
@@ -127,9 +157,8 @@ try {
             assert.equal(await modeCard.locator('.clash-artwork img').getAttribute('src'), '/clash-royale-lobby.png');
             await page.waitForFunction(() => document.querySelector('.lobby-mode-brief .clash-artwork img')?.naturalWidth > 0);
             const demo = clash.getByRole('checkbox', { name: 'Free Demo' });
-            assert.ok(await demo.isChecked());
+            assert.equal(await demo.isChecked(), false);
             for (const name of ['$2', '$5', '$10']) assert.ok(await clash.getByRole('button', { name, exact: true }).isDisabled());
-            await demo.uncheck();
             assert.ok(await clash.getByRole('button', { name: 'Select Free Demo' }).isDisabled());
             await demo.check();
             assert.equal(await clash.getByRole('textbox').count(), 0);
@@ -295,15 +324,17 @@ try {
             await page.getByText('You: Funded').waitFor();
             assert.ok(await ready.isEnabled());
             phase = 'completed';
-            paid.status = 'awaiting_review';
+            paid.status = 'processing';
             verifiedResult = { winnerId: 'fixture', scores: { fixture: 2, other: 0 } };
-            await page.getByText('Result under review', { exact: true }).waitFor();
+            await page.getByText('Settlement in progress', { exact: true }).waitFor();
             assert.equal(await page.locator('.clash-result-payout').count(), 0);
             paid.status = 'settled';
             verifiedResult.settlement = { status: 'settled', recipientId: 'fixture', amountLamports: paid.payoutLamports };
             await page.getByRole('region', { name: 'Settled payout: 0.0184 SOL' }).waitFor();
+            await page.waitForFunction(() => document.querySelector('.clash-result-payout strong')?.textContent === '+0.0084 SOL');
         } else {
-            await play.waitFor();
+            await clash.getByRole('button', { name: 'Select Free Demo', exact: true }).waitFor();
+            await clash.getByRole('checkbox', { name: 'Free Demo' }).check();
             assert.equal(await page.locator('.right-panel-stack .clash-admin-slot summary').filter({ hasText: 'Test administration' }).count(), 1);
             assert.equal(await page.getByLabel('Opponent’s Clash Royale player tag').count(), 0);
             await page.getByText('Test administration', { exact: true }).click();
@@ -318,14 +349,17 @@ try {
             await page.waitForURL(`${lobbyUrl}?mode=clash-royale-classic`);
             await clash.getByRole('heading', { name: 'Classic 1v1', exact: true }).waitFor();
             assert.ok(classicReads > 0);
-            assert.ok(await play.isDisabled());
+            assert.equal(await clash.getByRole('checkbox', { name: 'Free Demo' }).isChecked(), false);
+            assert.ok(await clash.getByRole('button', { name: 'Select Free Demo', exact: true }).isDisabled());
             await clash.getByText('Solo test · Admin only', { exact: true }).click();
             await clash.getByRole('button', { name: 'Start solo test' }).click();
             await clash.getByRole('button', { name: 'Check battle log' }).click();
             await clash.getByText('Found 1 new 1v1 log entry.', { exact: true }).waitFor();
         }
         assert.deepEqual(errors, []);
-        await page.close();
+        const video = page.video();
+        await page.context().close();
+        if (capture) await video.saveAs(videoPath);
     }
-    console.log('Clash UI: library, room privacy, queue, chat, mobile results, reduced motion, mock settled SOL payout and admin approval passed.');
+    console.log(videoPath ? `Recorded verified $10 Classic 1v1 payout: ${videoPath}` : 'Clash UI fixture checks passed.');
 } finally { await browser.close(); }

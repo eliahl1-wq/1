@@ -1778,7 +1778,7 @@ export default function PreGame() {
                         <div className="center-panel-stack" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
                             {clashLobby ? (
                                     <Suspense fallback={<p role="status">Loading Clash Royale…</p>}>
-                                        <ClashPlayContent mode={selectedMode} onLeave={openModeDrawer}
+                                        <ClashPlayContent key={selectedMode} mode={selectedMode} onLeave={openModeDrawer}
                                             renderEntryFee={renderEntryFee} accountSlot={clashAccountSlot} adminSlot={clashAdminSlot} />
                                     </Suspense>
                             ) : <div className="game-card main-card pregame-play-card">
