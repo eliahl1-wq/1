@@ -521,7 +521,6 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 {profile && <div className="external-actions">
                     <button type="button" className="btn btn-ghost" disabled={busy || !!data.queue || activeMatch(data.match)} onClick={() => act('/unlink', 'POST')}>Disconnect</button>
                 </div>}
-                <p className="clash-play-caption">{data.publicDemo ? 'Free Demo · No prizes' : 'Private test'} · Not endorsed by Supercell</p>
             </section>, accountSlot)}
         {adminSlot && data.admin && createPortal(
             <details className={`${extraCardClass} external-review`}>
