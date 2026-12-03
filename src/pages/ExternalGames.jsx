@@ -427,7 +427,19 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 ? (hasJoined(match, data.self)
                     ? <Room match={match} self={data.self} now={now} busy={busy} act={act} />
                     : <section className="clash-match-card"><MatchEntrance match={match} self={data.self} now={now} busy={busy} onJoin={() => enterMatch(match)} /></section>)
-                : <ClashResultScreen match={match} self={data.self} format={modeTitle(match.mode)} back={back} />)}
+                : <>
+                    <ClashResultScreen match={match} self={data.self} format={modeTitle(match.mode)} back={back} />
+                    {match.paid?.ownerTest && <section className="clash-match-card" aria-label="Owner test stake return">
+                        <h2>Return my owner test stake</h2>
+                        <p>This only applies to this test match. Your confirmed stake of {solAmount(match.paid.stakeLamports)} can be sent to Owner Vault after both original accounts consent and an admin approves.</p>
+                        <small className="mono">Owner Vault: {match.paid.ownerTest.destination}</small>
+                        <button className="btn btn-ghost" type="button" disabled={busy || match.paid.ownerTest.consented} onClick={() => {
+                            if (window.confirm('Allow this test stake to be returned to the listed Owner Vault?')) {
+                                act(`/matches/${encodeURIComponent(match.id)}/owner-test-consent`, 'POST', { confirmation: 'RETURN MY TEST STAKE TO OWNER VAULT' });
+                            }
+                        }}>{match.paid.ownerTest.consented ? 'Consent recorded' : 'Confirm my test stake return'}</button>
+                    </section>}
+                </>)}
         </main>;
     }
     if (closed) return <section className={playCardClass}>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import '../styles/adminWallets.css';
+import { clashMatchPath } from '../constants/modeCatalog';
 
 const base = '/api/admin/dashboard';
 const sol = value => value == null ? '—' : `${(value / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })} SOL`;
@@ -61,6 +62,7 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
         try {
             const data = await fetchAdmin(external ? path : `${base}/clash-escrow/${path}`, { method: 'POST', body: JSON.stringify(body) });
             setAction(data.signature ? `Withdrawal queued. Refresh for final status. Signature: ${short(data.signature)}`
+                : data.recovery === 'owner_test_vault' ? 'Owner test transfer queued. Wait for on-chain confirmation.'
                 : data.recovery === 'recheck' ? 'Match recheck queued. Funds stay reserved until Solana confirms the outcome.'
                     : data.recovery === 'payout' ? 'Verified payout queued to the recorded winner.'
                         : data.recovery === 'refund' ? 'Verified refund queued to the original players.'
@@ -83,7 +85,9 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
         if (action === 'approve_verified' && !window.confirm(match.verifiedDecision === 'payout'
             ? 'Approve the verified payout to the recorded winner? This is not a withdrawal to Owner Vault.'
             : 'Approve the verified refund to the original players?')) return;
-        submit(`/api/external-games/admin/matches/${encodeURIComponent(match.id)}/recover`, { action }, true);
+        if (action === 'owner_test_vault' && !window.confirm('Send these two confirmed owner test stakes to Owner Vault?')) return;
+        submit(`/api/external-games/admin/matches/${encodeURIComponent(match.id)}/recover`,
+            { action, ...(action === 'owner_test_vault' && { confirmation: 'RETURN OWNER TEST STAKES' }) }, true);
     }
 
     return <section className="wallet-admin" aria-label="Wallets">
@@ -123,6 +127,12 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
                 <span>{sol(match.stakeLamports)} / player</span>
                 <small className="mono">Match ID: {match.id}</small>
                 <div>
+                    {match.ownerTest && <div>
+                        <small>Owner test consents: {match.ownerTest.confirmations}/2</small>
+                        {match.ownerTest.confirmations < 2 && <a href={clashMatchPath(match.id)} target="_blank" rel="noreferrer">Open match for consent on both accounts</a>}
+                        <button className="btn btn-ghost" type="button" disabled={busy || match.ownerTest.confirmations !== 2 || escrow.pendingWithdrawal}
+                            onClick={() => recover(match, 'owner_test_vault')}>Return test stakes to Owner Vault</button>
+                    </div>}
                     {match.verifiedDecision && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => recover(match, 'approve_verified')}>
                         {match.verifiedDecision === 'payout' ? 'Approve verified payout' : 'Approve verified refund'}
                     </button>}
