@@ -10,6 +10,8 @@ try {
     const wallets = { mainHouse: { address, balanceSol: 1 }, clashWallets: { escrow: { address, balanceSol: 0.1 } },
         tournamentWallet: { address, balanceSol: 0.2 }, rewardWallet: { address, balanceSol: 0.3 }, ownerVault: { address, balanceSol: 0.4 } };
     let uncertain = true, submitted = false, recoverCalls = 0, ownerConfirmations = 0, verifiedDecision = 'payout';
+    let resetDone = false, resetPreviews = 0, resetApplies = 0;
+    const reviewToken = 'a'.repeat(64);
     await page.addInitScript(() => localStorage.setItem('token', 'wallet-ui-fixture'));
     await page.route('**/*', route => {
         const request = route.request(), url = new URL(request.url());
@@ -21,7 +23,7 @@ try {
             signature, reason: 'Tournament reward claim', username: 'Prize Winner', deltaLamports: -100_000, peers: [],
         }] } });
         if (path.endsWith('/dashboard/clash-escrow')) return route.fulfill({ json: { dedicated: true, escrow: {
-            availableLamports: uncertain || submitted ? null : 77_104_120, heldLamports: 20_000_000, openCount: 1,
+            availableLamports: uncertain || submitted ? null : 77_104_120, heldLamports: resetDone ? 0 : 20_000_000, openCount: resetDone ? 0 : 1, testResetAvailable: !resetDone,
             reservedMatchLamports: uncertain || submitted ? null : 20_000_000,
             destination: address, pendingWithdrawal: submitted, retainedLamports: 2_890_880, withdrawals: submitted ? [{ _id: 'withdrawal', amount: 77_104_120, status: 'pending', signature }] : [],
             matches: [{ id: 'match', mode: 'classic-1v1', status: uncertain ? 'processing' : 'awaiting_review', stakeLamports: 10_000_000, canRecheck: true, verifiedDecision: uncertain ? null : verifiedDecision, ownerTest: { confirmations: ownerConfirmations }, players: [
@@ -32,6 +34,18 @@ try {
             const action = ['recheck', 'approve_verified', 'owner_test_vault', 'refund_original'][recoverCalls++];
             assert.deepEqual(request.postDataJSON(), { action, ...(action === 'owner_test_vault' && { confirmation: 'RETURN OWNER TEST STAKES' }), ...(action === 'refund_original' && { confirmation: 'REFUND ORIGINAL CLASH STAKES' }) });
             return route.fulfill({ status: 202, json: { ok: true, recovery: action === 'approve_verified' ? 'payout' : action === 'refund_original' ? 'refund' : action } });
+        }
+        if (path.endsWith('/external-games/admin/test-history/reset')) {
+            const payload = request.postDataJSON();
+            if (payload.phase === 'preview') {
+                resetPreviews++;
+                assert.deepEqual(payload, { phase: 'preview' });
+                return route.fulfill({ json: { count: 2, reviewToken, release: { amountLamports: 20_000_000 } } });
+            }
+            resetApplies++;
+            assert.deepEqual(payload, { phase: 'apply', reviewToken, confirmation: 'RESET OWNER CLASH TESTS' });
+            resetDone = true;
+            return route.fulfill({ json: { archived: 2, releasedLamports: 20_000_000 } });
         }
         if (path.endsWith('/clash-escrow/withdraw')) {
             assert.deepEqual(request.postDataJSON(), { confirmation: 'WITHDRAW CLASH SURPLUS', amountLamports: 77_104_120 });
@@ -79,6 +93,17 @@ try {
     await panel.getByRole('button', { name: 'Refund original stakes' }).click();
     await panel.getByText('Refund queued to the wallets', { exact: false }).waitFor();
     assert.equal(recoverCalls, 4);
+    const reset = panel.getByRole('button', { name: 'Reset Clash test history' });
+    await Promise.all([page.waitForEvent('dialog').then(async dialog => {
+        assert.match(dialog.message(), /2 Clash test match.*0.02 SOL.*same escrow wallet/s);
+        await dialog.dismiss();
+    }), reset.click()]);
+    assert.equal(resetApplies, 0);
+    await Promise.all([page.waitForEvent('dialog').then(dialog => dialog.accept()), reset.click()]);
+    await panel.getByText('Archived 2 Clash test match(es). 0.02 SOL released', { exact: false }).waitFor();
+    await reset.waitFor({ state: 'hidden' });
+    assert.equal(resetPreviews, 2);
+    assert.equal(resetApplies, 1);
     page.once('dialog', dialog => dialog.accept());
     await withdraw.click();
     await panel.getByText('Withdrawal pending.', { exact: false }).waitFor();
