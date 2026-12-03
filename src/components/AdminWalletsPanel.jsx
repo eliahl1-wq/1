@@ -65,7 +65,7 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
                 : data.recovery === 'owner_test_vault' ? 'Owner test transfer queued. Wait for on-chain confirmation.'
                 : data.recovery === 'recheck' ? 'Match recheck queued. Funds stay reserved until Solana confirms the outcome.'
                     : data.recovery === 'payout' ? 'Verified payout queued to the recorded winner.'
-                        : data.recovery === 'refund' ? 'Verified refund queued to the original players.'
+                        : data.recovery === 'refund' ? 'Refund queued to the wallets that paid the original stakes.'
                             : 'Refund requested. Funds go back to the original players.');
         } catch (error) { setAction(error.message); }
         finally { setBusy(false); reload(); }
@@ -77,8 +77,9 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
         submit('withdraw', { amountLamports: amount, confirmation: 'WITHDRAW CLASH SURPLUS' });
     }
     function refund(match) {
-        const note = window.prompt('Refunds go only to the original players. Enter a reason (at least 8 characters):');
-        if (note?.trim().length >= 8) submit(`matches/${match.id}/refund`, { note: note.trim() });
+        if (!window.confirm('Refund each confirmed stake to the wallet that paid it? Nothing will go to Owner Vault.')) return;
+        submit(`/api/external-games/admin/matches/${encodeURIComponent(match.id)}/recover`,
+            { action: 'refund_original', confirmation: 'REFUND ORIGINAL CLASH STAKES' }, true);
     }
 
     function recover(match, action) {
@@ -137,7 +138,8 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
                         {match.verifiedDecision === 'payout' ? 'Approve verified payout' : 'Approve verified refund'}
                     </button>}
                     {match.canRecheck && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => recover(match, 'recheck')}>Recheck locked match</button>}
-                    {match.status === 'awaiting_review' && !match.verifiedDecision && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => refund(match)}>Refund</button>}
+                    <button className="btn btn-ghost" type="button" disabled={busy || !match.canRecheck || match.verifiedDecision === 'payout' || escrow.pendingWithdrawal}
+                        onClick={() => refund(match)}>Refund original stakes</button>
                     {match.status === 'funding_review' && <small>Funding is not confirmed. Recheck before any payout.</small>}
                     {match.status === 'settlement_review' && <small>Previous payout needs confirmation. Recheck will not create a replacement transfer.</small>}
                     {match.status === 'refund_fee_buffer_required' && <small>Escrow does not have enough spare SOL for the refund network fee.</small>}

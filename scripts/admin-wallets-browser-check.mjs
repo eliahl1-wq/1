@@ -9,7 +9,7 @@ try {
     const signature = 'MockSignature';
     const wallets = { mainHouse: { address, balanceSol: 1 }, clashWallets: { escrow: { address, balanceSol: 0.1 } },
         tournamentWallet: { address, balanceSol: 0.2 }, rewardWallet: { address, balanceSol: 0.3 }, ownerVault: { address, balanceSol: 0.4 } };
-    let uncertain = true, submitted = false, recoverCalls = 0, ownerConfirmations = 0;
+    let uncertain = true, submitted = false, recoverCalls = 0, ownerConfirmations = 0, verifiedDecision = 'payout';
     await page.addInitScript(() => localStorage.setItem('token', 'wallet-ui-fixture'));
     await page.route('**/*', route => {
         const request = route.request(), url = new URL(request.url());
@@ -24,14 +24,14 @@ try {
             availableLamports: uncertain || submitted ? null : 77_104_120, heldLamports: 20_000_000, openCount: 1,
             reservedMatchLamports: uncertain || submitted ? null : 20_000_000,
             destination: address, pendingWithdrawal: submitted, retainedLamports: 2_890_880, withdrawals: submitted ? [{ _id: 'withdrawal', amount: 77_104_120, status: 'pending', signature }] : [],
-            matches: [{ id: 'match', mode: 'classic-1v1', status: uncertain ? 'processing' : 'awaiting_review', stakeLamports: 10_000_000, canRecheck: true, verifiedDecision: uncertain ? null : 'payout', ownerTest: { confirmations: ownerConfirmations }, players: [
+            matches: [{ id: 'match', mode: 'classic-1v1', status: uncertain ? 'processing' : 'awaiting_review', stakeLamports: 10_000_000, canRecheck: true, verifiedDecision: uncertain ? null : verifiedDecision, ownerTest: { confirmations: ownerConfirmations }, players: [
                 { name: 'Clash Player', funding: 'confirmed' }, { name: 'Rival', funding: 'confirmed' },
             ] }],
         } } });
         if (path.endsWith('/external-games/admin/matches/match/recover')) {
-            const action = ['recheck', 'approve_verified', 'owner_test_vault'][recoverCalls++];
-            assert.deepEqual(request.postDataJSON(), { action, ...(action === 'owner_test_vault' && { confirmation: 'RETURN OWNER TEST STAKES' }) });
-            return route.fulfill({ status: 202, json: { ok: true, recovery: action === 'approve_verified' ? 'payout' : action } });
+            const action = ['recheck', 'approve_verified', 'owner_test_vault', 'refund_original'][recoverCalls++];
+            assert.deepEqual(request.postDataJSON(), { action, ...(action === 'owner_test_vault' && { confirmation: 'RETURN OWNER TEST STAKES' }), ...(action === 'refund_original' && { confirmation: 'REFUND ORIGINAL CLASH STAKES' }) });
+            return route.fulfill({ status: 202, json: { ok: true, recovery: action === 'approve_verified' ? 'payout' : action === 'refund_original' ? 'refund' : action } });
         }
         if (path.endsWith('/clash-escrow/withdraw')) {
             assert.deepEqual(request.postDataJSON(), { confirmation: 'WITHDRAW CLASH SURPLUS', amountLamports: 77_104_120 });
@@ -72,6 +72,13 @@ try {
     await testReturn.click();
     await panel.getByText('Owner test transfer queued.', { exact: false }).waitFor();
     assert.equal(recoverCalls, 3);
+    verifiedDecision = null;
+    await panel.getByRole('button', { name: 'Refresh wallet' }).click();
+    await panel.getByRole('button', { name: 'Refund original stakes' }).waitFor();
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Refund original stakes' }).click();
+    await panel.getByText('Refund queued to the wallets', { exact: false }).waitFor();
+    assert.equal(recoverCalls, 4);
     page.once('dialog', dialog => dialog.accept());
     await withdraw.click();
     await panel.getByText('Withdrawal pending.', { exact: false }).waitFor();
