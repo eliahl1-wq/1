@@ -55,12 +55,16 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
     const tournament = selected === 'tournament' ? detailState?.data : null;
     const rewards = selected === 'reward' ? detailState?.data : null;
     const reload = () => { setRefresh(n => n + 1); onRefreshBalances(); };
-    async function submit(path, body) {
+    async function submit(path, body, external = false) {
         setBusy(true);
         setAction('');
         try {
-            const data = await fetchAdmin(`${base}/clash-escrow/${path}`, { method: 'POST', body: JSON.stringify(body) });
-            setAction(data.signature ? `Withdrawal queued. Refresh for final status. Signature: ${short(data.signature)}` : 'Refund requested. Funds go back to the original players.');
+            const data = await fetchAdmin(external ? path : `${base}/clash-escrow/${path}`, { method: 'POST', body: JSON.stringify(body) });
+            setAction(data.signature ? `Withdrawal queued. Refresh for final status. Signature: ${short(data.signature)}`
+                : data.recovery === 'recheck' ? 'Match recheck queued. Funds stay reserved until Solana confirms the outcome.'
+                    : data.recovery === 'payout' ? 'Verified payout queued to the recorded winner.'
+                        : data.recovery === 'refund' ? 'Verified refund queued to the original players.'
+                            : 'Refund requested. Funds go back to the original players.');
         } catch (error) { setAction(error.message); }
         finally { setBusy(false); reload(); }
     }
@@ -73,6 +77,13 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
     function refund(match) {
         const note = window.prompt('Refunds go only to the original players. Enter a reason (at least 8 characters):');
         if (note?.trim().length >= 8) submit(`matches/${match.id}/refund`, { note: note.trim() });
+    }
+
+    function recover(match, action) {
+        if (action === 'approve_verified' && !window.confirm(match.verifiedDecision === 'payout'
+            ? 'Approve the verified payout to the recorded winner? This is not a withdrawal to Owner Vault.'
+            : 'Approve the verified refund to the original players?')) return;
+        submit(`/api/external-games/admin/matches/${encodeURIComponent(match.id)}/recover`, { action }, true);
     }
 
     return <section className="wallet-admin" aria-label="Wallets">
@@ -111,7 +122,16 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
                     <small>{match.mode === 'classic-1v1' ? 'Classic 1v1' : 'Triple Draft'} · {readable(match.status)} · {match.players.map(p => `${p.username || p.name}: ${p.funding}`).join(' / ')}</small></div>
                 <span>{sol(match.stakeLamports)} / player</span>
                 <small className="mono">Match ID: {match.id}</small>
-                {match.status === 'awaiting_review' && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => refund(match)}>Refund</button>}
+                <div>
+                    {match.verifiedDecision && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => recover(match, 'approve_verified')}>
+                        {match.verifiedDecision === 'payout' ? 'Approve verified payout' : 'Approve verified refund'}
+                    </button>}
+                    {match.canRecheck && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => recover(match, 'recheck')}>Recheck locked match</button>}
+                    {match.status === 'awaiting_review' && !match.verifiedDecision && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => refund(match)}>Refund</button>}
+                    {match.status === 'funding_review' && <small>Funding is not confirmed. Recheck before any payout.</small>}
+                    {match.status === 'settlement_review' && <small>Previous payout needs confirmation. Recheck will not create a replacement transfer.</small>}
+                    {match.status === 'refund_fee_buffer_required' && <small>Escrow does not have enough spare SOL for the refund network fee.</small>}
+                </div>
             </li>)} />}
             {escrow.openCount > escrow.matches.length && <small className="wallet-admin-muted">Showing the latest {escrow.matches.length} unresolved matches.</small>}
             {!!escrow.withdrawals.length && <details className="wallet-admin-details"><summary>Owner withdrawal history</summary>

@@ -9,7 +9,7 @@ try {
     const signature = 'MockSignature';
     const wallets = { mainHouse: { address, balanceSol: 1 }, clashWallets: { escrow: { address, balanceSol: 0.1 } },
         tournamentWallet: { address, balanceSol: 0.2 }, rewardWallet: { address, balanceSol: 0.3 }, ownerVault: { address, balanceSol: 0.4 } };
-    let uncertain = true, submitted = false;
+    let uncertain = true, submitted = false, recoverCalls = 0;
     await page.addInitScript(() => localStorage.setItem('token', 'wallet-ui-fixture'));
     await page.route('**/*', route => {
         const request = route.request(), url = new URL(request.url());
@@ -24,10 +24,14 @@ try {
             availableLamports: uncertain || submitted ? null : 77_104_120, heldLamports: 20_000_000, openCount: 1,
             reservedMatchLamports: uncertain || submitted ? null : 20_000_000,
             destination: address, pendingWithdrawal: submitted, retainedLamports: 2_890_880, withdrawals: submitted ? [{ _id: 'withdrawal', amount: 77_104_120, status: 'pending', signature }] : [],
-            matches: [{ id: 'match', mode: 'classic-1v1', status: uncertain ? 'processing' : 'awaiting_review', stakeLamports: 10_000_000, players: [
+            matches: [{ id: 'match', mode: 'classic-1v1', status: uncertain ? 'processing' : 'awaiting_review', stakeLamports: 10_000_000, canRecheck: true, verifiedDecision: uncertain ? null : 'payout', players: [
                 { name: 'Clash Player', funding: 'confirmed' }, { name: 'Rival', funding: 'confirmed' },
             ] }],
         } } });
+        if (path.endsWith('/external-games/admin/matches/match/recover')) {
+            assert.deepEqual(request.postDataJSON(), { action: recoverCalls++ ? 'approve_verified' : 'recheck' });
+            return route.fulfill({ status: 202, json: { ok: true, recovery: recoverCalls === 1 ? 'recheck' : 'payout' } });
+        }
         if (path.endsWith('/clash-escrow/withdraw')) {
             assert.deepEqual(request.postDataJSON(), { confirmation: 'WITHDRAW CLASH SURPLUS', amountLamports: 77_104_120 });
             submitted = true;
@@ -45,11 +49,18 @@ try {
     await panel.getByText('Clash Player vs Rival', { exact: true }).waitFor();
     const withdraw = panel.getByRole('button', { name: 'Withdraw surplus to Owner Vault' });
     assert.ok(await withdraw.isDisabled());
+    assert.equal(await panel.getByRole('button', { name: 'Approve verified payout' }).count(), 0);
+    await panel.getByRole('button', { name: 'Recheck locked match' }).click();
+    await panel.getByText('Match recheck queued.', { exact: false }).waitFor();
     uncertain = false;
     await panel.getByRole('button', { name: 'Refresh wallet' }).click();
     await panel.getByText('Available: 0.07710412 SOL', { exact: false }).waitFor();
     await panel.getByText('0.02 SOL stays reserved', { exact: false }).waitFor();
     assert.ok(await withdraw.isEnabled());
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Approve verified payout' }).click();
+    await panel.getByText('Verified payout queued', { exact: false }).waitFor();
+    assert.equal(recoverCalls, 2);
     page.once('dialog', dialog => dialog.accept());
     await withdraw.click();
     await panel.getByText('Withdrawal pending.', { exact: false }).waitFor();
