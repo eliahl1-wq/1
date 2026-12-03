@@ -1,7 +1,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getChatBubbleLayout } from '../game/chatBubbleLayout.js';
-import MatchChat, { CHAT_TTL_MS } from './MatchChat';
+import MatchChat from './MatchChat';
 
 // Keep source ASCII-only so deployment tooling cannot corrupt UTF-8 emoji bytes.
 export const EMOTES = [
@@ -88,6 +88,8 @@ export function drawChatBubble(ctx, text, x, y, size = 12) {
 export default function GameSocialOverlay({ socket, disabled = false, mobile = false, hideNames = false, surviv = false, onEmote, onChat }) {
     const [chatOpen, setChatOpen] = useState(false);
     const [messages, setMessages] = useState([]);
+    const [olderBefore, setOlderBefore] = useState(null);
+    const historyReads = useRef({ loading: false, initialized: false });
     const [wheelOpen, setWheelOpen] = useState(false);
     const [selected, setSelected] = useState(-1);
     const wheelOpenRef = useRef(false);
@@ -105,19 +107,35 @@ export default function GameSocialOverlay({ socket, disabled = false, mobile = f
         }
     }, [socket]);
 
+    const append = useCallback((entries, historical = false) => {
+        const receivedAt = Date.now();
+        setMessages(current => {
+            const byId = new Map(current.map(entry => [entry.id, entry]));
+            for (const entry of entries) {
+                if (!byId.has(entry.id)) {
+                    byId.set(entry.id, { ...entry, receivedAt: historical ? entry.sentAt : receivedAt });
+                }
+            }
+            return [...byId.values()].sort((a, b) => (a.sentAt ?? a.receivedAt) - (b.sentAt ?? b.receivedAt));
+        });
+    }, []);
+
+    const loadHistory = useCallback(before => {
+        const read = historyReads.current;
+        if (!socket?.connected || read.loading) return;
+        read.loading = true;
+        socket.timeout(4000).emit('gameChatHistory', { before }, (error, page) => {
+            if (read !== historyReads.current) return;
+            read.loading = false;
+            if (error || !Array.isArray(page?.entries)) return;
+            append(page.entries.map(entry => ({ ...entry, system: !entry.playerId })), true);
+            if (before != null || !read.initialized) setOlderBefore(page.before);
+            read.initialized = true;
+        });
+    }, [socket, append]);
+
     useEffect(() => {
         if (!socket) return undefined;
-        const append = entries => {
-            const receivedAt = Date.now();
-            setMessages(current => {
-                const recent = current.filter(entry => receivedAt - entry.receivedAt < CHAT_TTL_MS);
-                const byId = new Map(recent.map(entry => [entry.id, entry]));
-                for (const entry of entries) {
-                    if (!byId.has(entry.id)) byId.set(entry.id, { ...entry, receivedAt });
-                }
-                return [...byId.values()].slice(-6);
-            });
-        };
         const handleChatMessage = (message) => {
             if (!message?.playerId || !message?.message) return;
             append([message]);
@@ -131,7 +149,12 @@ export default function GameSocialOverlay({ socket, disabled = false, mobile = f
         const handleEmoteEvent = (payload) => {
             if (payload?.playerId && payload?.emote) onEmote?.(payload);
         };
-        const clear = () => setMessages([]);
+        const clear = () => {
+            historyReads.current = { loading: false, initialized: false };
+            setOlderBefore(null);
+            setMessages([]);
+        };
+        clear();
         socket.on('gameChatMessage', handleChatMessage);
         socket.on('gameKillFeed', handleKill);
         if (surviv) socket.on('survivTick', handleSurvivTick);
@@ -144,7 +167,11 @@ export default function GameSocialOverlay({ socket, disabled = false, mobile = f
             socket.off('gameEmote', handleEmoteEvent);
             socket.off('disconnect', clear);
         };
-    }, [socket, onEmote, onChat, surviv]);
+    }, [socket, onEmote, onChat, surviv, append]);
+
+    useEffect(() => {
+        if (chatOpen && !disabled) loadHistory(null);
+    }, [chatOpen, disabled, loadHistory]);
 
     useEffect(() => {
         if (disabled || mobile) return undefined;
@@ -228,7 +255,8 @@ export default function GameSocialOverlay({ socket, disabled = false, mobile = f
     return (
         <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 9500, fontFamily: 'Inter, system-ui, sans-serif' }}>
             <MatchChat messages={chatEntries} onSend={submitChat} open={chatOpen}
-                onOpenChange={value => { if (value) closeWheel(false); setChatOpen(value); }} game keyboard={!mobile} />
+                onOpenChange={value => { if (value) closeWheel(false); setChatOpen(value); }}
+                onLoadOlder={olderBefore == null ? undefined : () => loadHistory(olderBefore)} game keyboard={!mobile} />
 
             {wheelOpen && (
                 <div style={{ position: 'absolute', left: '50%', top: '50%', width: 250, height: 250, transform: 'translate(-50%, -50%)', borderRadius: '50%', background: 'radial-gradient(circle, rgba(8,12,18,.2) 0 23%, rgba(8,12,18,.9) 24% 100%)', border: '1px solid rgba(255,255,255,.18)', boxShadow: '0 20px 70px rgba(0,0,0,.55)' }}>

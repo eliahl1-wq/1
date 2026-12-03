@@ -7,10 +7,24 @@
     justify-items: end;
     gap: 6px;
     width: min(320px, calc(100vw - 28px));
-    color: #eee;
+    color: rgb(218 218 218 / 76%);
     font: 500 .82rem/1.35 var(--ui, system-ui, sans-serif);
     pointer-events: none;
+    isolation: isolate;
 }
+
+.match-chat::before {
+    position: absolute;
+    z-index: -1;
+    inset: -18px -8px -5px;
+    background: linear-gradient(to bottom, transparent, rgb(29 29 29 / 62%) 52%, rgb(29 29 29 / 86%));
+    opacity: 0;
+    transition: opacity 160ms ease;
+    content: '';
+}
+
+.match-chat--open { color: #eee; }
+.match-chat--open::before { opacity: 1; }
 
 .match-chat__log {
     display: flex;
@@ -23,21 +37,38 @@
     justify-content: flex-end;
 }
 
+.match-chat--open .match-chat__log {
+    display: block;
+    max-height: min(240px, 42dvh);
+    overflow-y: auto;
+    overflow-anchor: none;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff40 transparent;
+    pointer-events: auto;
+    outline: none;
+}
+
+.match-chat--open .match-chat__message {
+    display: block;
+    overflow: visible;
+}
+
 .match-chat__line {
     display: flex;
     align-items: baseline;
     gap: 8px;
     flex: none;
     min-width: 0;
-    padding: 4px 8px;
-    border-radius: 6px;
-    background: rgb(26 26 26 / 72%);
+    padding: 2px 6px;
+    text-shadow: 0 1px 3px #000b;
     transition: opacity 250ms linear;
 }
 
 .match-chat__line time,
 .match-chat kbd {
-    color: #c2c2c2;
+    color: inherit;
+    opacity: .8;
     font-size: .72em;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -51,22 +82,17 @@
     -webkit-line-clamp: 2;
 }
 
-.match-chat__line--system .match-chat__message { color: #d3d3d3; }
 .match-chat__line--system .match-chat__message::before { content: '•'; margin-right: 6px; }
 
 .match-chat__composer,
 .match-chat__toggle {
     pointer-events: auto;
-    min-height: 36px;
-    border: 1px solid rgb(255 255 255 / 20%);
-    border-radius: 8px;
-    background: rgb(32 32 32 / 82%);
 }
 
 .match-chat__composer {
     display: flex;
     width: 100%;
-    padding: 3px;
+    padding: 1px 0 0;
     gap: 3px;
 }
 
@@ -75,36 +101,46 @@
     color: inherit;
     font: inherit;
     border: 0;
+    border-radius: 0;
+    background: transparent;
 }
 
 .match-chat input {
     flex: 1;
     min-width: 0;
     padding: 4px 7px;
-    background: transparent;
 }
 
 .match-chat input::placeholder { color: #bdbdbd; }
 .match-chat__composer button {
     padding: 0 8px;
-    border-radius: 5px;
-    background: rgb(255 255 255 / 12%);
+}
+
+.match-chat .match-chat__older {
+    display: block;
+    margin: 0 auto 4px;
+    padding: 4px 6px;
+    font-size: .75rem;
 }
 
 .match-chat .match-chat__toggle {
-    padding: 0 10px;
-    border: 1px solid rgb(255 255 255 / 20%);
+    min-height: 24px;
+    padding: 2px 5px;
+    font-size: .75rem;
+    text-shadow: 0 1px 3px #000b;
 }
 
 .match-chat kbd { margin-left: 4px; }
 .match-chat button:disabled { opacity: .48; }
 .match-chat button:not(:disabled) { cursor: pointer; }
-.match-chat button:not(:disabled):hover { background: rgb(67 67 67 / 88%); }
-.match-chat :is(button, input):focus-visible { outline: 1px solid #ddd; outline-offset: -1px; }
+.match-chat button:not(:disabled):hover { color: #fff; }
+.match-chat button:focus-visible { outline: none; text-decoration: underline; }
+.match-chat input:focus { outline: none; background: rgb(255 255 255 / 7%); }
 
 @media (pointer: coarse) {
     .match-chat input { font-size: 16px; }
-    .match-chat__composer, .match-chat__toggle { min-height: 40px; }
+    .match-chat__composer { min-height: 36px; }
+    .match-chat .match-chat__toggle { min-height: 32px; }
     .surviv-game-page .match-chat--in-game {
         bottom: max(12px, env(safe-area-inset-bottom, 0px));
         right: calc(max(14px, env(safe-area-inset-right, 0px) + 8px) + clamp(78px, min(22vw, 28vh), 110px) + 10px);
@@ -113,5 +149,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .match-chat__line { transition: none; }
+    .match-chat::before, .match-chat__line { transition: none; }
 }

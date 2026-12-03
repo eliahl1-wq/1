@@ -220,9 +220,12 @@ try {
             await page.waitForFunction(() => document.querySelector('.clash-invite-qr')?.naturalWidth > 0);
             await page.getByRole('button', { name: 'Copy friend link' }).click();
             await page.locator('.clash-invite-actions').getByText(/^(Copied|Copy manually)$/).first().waitFor();
-            await chatCard.getByRole('button', { name: 'Chat', exact: true }).click();
-            await chatCard.getByRole('textbox', { name: 'Write a message' }).fill('Hey, ready soon!');
-            await page.getByRole('button', { name: 'Send', exact: true }).click();
+            await page.evaluate(() => document.activeElement?.blur());
+            await page.keyboard.press('Enter');
+            const chatInput = chatCard.getByRole('textbox', { name: 'Write a message' });
+            await chatInput.fill('Hey, ready soon!');
+            await chatInput.press('Enter');
+            await chatInput.waitFor({ state: 'hidden' });
             await page.getByRole('log').getByText('Hey, ready soon!', { exact: true }).waitFor();
             if (process.env.GAME_LIBRARY_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.GAME_LIBRARY_SCREENSHOT_DIR}/clash-room-mobile.png`, fullPage: true });
             chat.push(...Array.from({ length: 14 }, (_, i) => ({
@@ -233,7 +236,13 @@ try {
             assert.equal(await chatCard.getByRole('log').locator('time').count(), 6);
             assert.equal(await chatCard.getByText('Expired reply', { exact: true }).count(), 0);
             assert.equal(await chatCard.getByText('Reply 1', { exact: true }).count(), 0);
-            await chatCard.getByRole('button', { name: 'Close chat' }).click();
+            await chatCard.getByRole('button', { name: 'Chat', exact: true }).click();
+            await chatCard.getByText('Expired reply', { exact: true }).waitFor();
+            assert.equal(await chatCard.getByRole('log').locator('time').count(), 16);
+            assert.ok(await chatCard.getByRole('log').evaluate(node => node.scrollHeight > node.clientHeight));
+            await chatInput.press('Enter');
+            await chatInput.waitFor({ state: 'hidden' });
+            assert.equal(await chatCard.getByText('Expired reply', { exact: true }).count(), 0);
             await page.getByRole('button', { name: 'Abort game' }).click();
             await page.getByText('Abort requested. Waiting for your opponent.', { exact: true }).waitFor();
             await page.getByRole('button', { name: 'Withdraw abort request' }).click();
