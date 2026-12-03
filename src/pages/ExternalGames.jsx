@@ -31,8 +31,8 @@ function PaidQuote({ quote, title = 'SOL match' }) {
         <div className="clash-card-title"><ClashIcon name="coins" /><strong>{title}</strong></div>
         <dl><div><dt>Your stake</dt><dd>{solAmount(quote.stakeLamports)}</dd></div>
             <div><dt>Platform fee from pot</dt><dd>{solAmount(quote.feeLamports)}</dd></div>
-            <div><dt>Winner profit</dt><dd>{solAmount(quote.payoutLamports - quote.stakeLamports)}</dd></div>
-            <div className="clash-paid-net"><dt>Total payout, including stake</dt><dd>{solAmount(quote.payoutLamports)}</dd></div></dl>
+            <div><dt>Winner profit{quote.networkFeesFromPayout ? ' before network fees' : ''}</dt><dd>{solAmount(quote.payoutLamports - quote.stakeLamports)}</dd></div>
+            <div className="clash-paid-net"><dt>{quote.networkFeesFromPayout ? 'Payout before network fee' : 'Total payout, including stake'}</dt><dd>{solAmount(quote.payoutLamports)}</dd></div></dl>
     </div>;
 }
 
@@ -486,7 +486,7 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                 </PregameStakePicker>
                 {!inMatch && !data.queue && <PregamePlayButton variant={canPlay ? 'ready' : 'disabled'}
                     disabled={!canPlay} onClick={() => act('/queue', 'POST', { entry: freeDemo ? 'free' : 'sol', ...(!freeDemo && { stakeUsd: stake }), ...(classic && { mode: 'classic-1v1' }) })}>
-                    {freeDemo ? 'Play Demo' : quote ? 'Queue for SOL match' : data.realStakes ? 'Select an entry' : 'Select Free Demo'}
+                    {freeDemo ? 'Play Demo' : quote ? 'Play' : data.realStakes ? 'Select an entry' : 'Select Free Demo'}
                 </PregamePlayButton>}
                 {data.queue && <ClashSearchCard format={modeTitle(data.queue.mode)} elapsed={minutes(Math.max(0, Math.floor((now - +new Date(data.queue.joinedAt)) / 1000)))}
                     busy={busy} onCancel={() => act('/queue', 'DELETE')} />}
@@ -500,8 +500,8 @@ export default function ClashPlayContent({ mode = CLASH_MODE, roomId, onLeave, r
                         <div className="stat-row"><span>Entry fee</span><span>{!freeDemo && quote ? renderEntryFee(quote.stakeUsd, { solAmount: quote.stakeLamports / 1_000_000_000 }) : 'Free'}</span></div>
                         {!freeDemo && quote && <>
                             <div className="stat-row"><span>Platform fee from pot</span><span>{solAmount(quote.feeLamports)}</span></div>
-                            <div className="stat-row"><span>Winner profit</span><span>{solAmount(quote.payoutLamports - quote.stakeLamports)}</span></div>
-                            <div className="stat-row"><span>Total payout</span><span>{solAmount(quote.payoutLamports)}</span></div>
+                            <div className="stat-row"><span>Winner profit before network fees</span><span>{solAmount(quote.payoutLamports - quote.stakeLamports)}</span></div>
+                            <div className="stat-row"><span>Payout before network fee</span><span>{solAmount(quote.payoutLamports)}</span></div>
                         </>}
                         <p>Find an opponent here, then play {format} in the official Clash Royale app.</p>
                     </div></div>

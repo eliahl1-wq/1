@@ -49,6 +49,7 @@ const paidMessages = {
     awaiting_review: ['Result under review', 'The battle logs agree. An independent Arenifi admin must approve the result before SOL moves.'],
     processing: ['Settlement in progress', 'The decision is recorded. This screen updates once the transaction is final on Solana.'],
     refund_pending: ['Refund pending', 'Any confirmed stake will be returned after funding has been reconciled.'],
+    refund_fee_buffer_required: ['Refund pending', 'Your full stake is reserved. The escrow needs a network fee buffer before the refund can be sent.'],
     refunded: ['Refund complete', 'Confirmed stakes were returned. No platform fee was taken.'],
     no_funds: ['No SOL collected', 'No confirmed stake was received for this match.'],
     funding_review: ['Funding needs review', 'A transfer is not fully reconciled. Do not send a second payment.'],

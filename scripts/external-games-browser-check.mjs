@@ -281,7 +281,7 @@ try {
             await clash.locator('summary').filter({ hasText: 'Game details' }).click();
             await clash.getByText('0.0184 SOL').waitFor();
             await clash.locator('summary').filter({ hasText: 'Game details' }).click();
-            await clash.getByRole('button', { name: 'Queue for SOL match' }).click();
+            await clash.getByRole('button', { name: 'Play', exact: true }).click();
             await page.getByRole('button', { name: 'Accept match · 0.01 SOL' }).click();
             await page.waitForURL(roomUrl);
             const ready = page.getByRole('button', { name: 'Ready to play' });
