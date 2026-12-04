@@ -6,6 +6,8 @@ import { drawCashoutProgressRing, CASHOUT_HOLD_MS, getRemoteCashoutRingProgress 
 import { drawBalanceBadge } from '../balanceBadge.js';
 import { normalizeMinimapData } from '../minimap.js';
 import { getGameScreenSize, GAME_LAYOUT_CHANGE } from '../../utils/forcedLandscape.js';
+import { isTouchDevice } from '../../utils/mobile.js';
+import { attachMobilePointer, mobileSteeringCue } from '../mobilePointer.js';
 import { unlockGameAudio } from '../../audio/synthSounds.js';
 import { drawGameEmote, drawChatBubble } from '../../components/GameSocialOverlay.jsx';
 import { rebuildPathFromSegments, resetSnakeBodyTick, resetVisualGrowth, stepSnakeBody, fitSpineToArcLength, densifySpine } from './snakePath.js';
@@ -138,7 +140,7 @@ export class SlitherRenderer {
         this._lastMouseY = 0;
         this.isMobile = typeof options.forceMobile === 'boolean'
             ? options.forceMobile
-            : ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+            : isTouchDevice();
         // Opaque canvas — background is fully painted every frame, so skipping the
         // alpha channel makes page compositing cheaper with no visual change.
         this.ctx = getGameCanvasContext(canvas);
@@ -166,7 +168,7 @@ export class SlitherRenderer {
         this._cameraInit = false;
         this._holdActive = false;
         this._cashoutActive = false;
-        this.baseZoom = this.isMobile ? 2.05 : 2.88;
+        this.baseZoom = this.isMobile ? 1.83 : 2.88;
         this.zoom = this.baseZoom;
         this._playerWheelZoom = 1;
         this.snakeThickness = this.isMobile ? 1.0 : 0.9;
@@ -179,9 +181,7 @@ export class SlitherRenderer {
         this._bgPattern = null;
         this._bgPatternScale = 0;
         this._loadBgTile();
-        this._touchSteering = false;
-        this._steerTouchId = null;
-        this._boostTouchId = null;
+        this._steerCue = null;
         this.inputDx = 0;
         this.inputDy = 0;
         this.boost = false;
@@ -193,7 +193,6 @@ export class SlitherRenderer {
         this.hideNames = localStorage.getItem('hide_player_names') === 'true';
         this._inputEmitQueued = false;
         this._inputEmitTimer = null;
-        this._lastTapAt = 0;
         this.running = false;
         this._raf = null;
         this._frame = 0;
@@ -223,10 +222,13 @@ export class SlitherRenderer {
         this._lastDprChangeTime = 0;
 
         this._onResize = () => this.resize();
-        this._onLayoutChange = () => this.resize();
+        this._onLayoutChange = () => {
+            this._cachedRect = null;
+            this.resize();
+        };
         this._onMouseMove = (e) => this._handleMouse(e);
         this._onMouseDown = (e) => {
-            if (!this._inputEnabled || this.spectatorMode) return;
+            if (this.isMobile || !this._inputEnabled || this.spectatorMode) return;
             if (e.target !== this.canvas || e.button !== 0) return;
             unlockGameAudio();
             this.boost = true;
@@ -242,62 +244,22 @@ export class SlitherRenderer {
             e.preventDefault();
             this._playerWheelZoom = adjustPlayerWheelZoom(this._playerWheelZoom, e.deltaY);
         };
-        // slither.io mobile: press-and-hold steers (snake follows finger relative to
-        // the head); boost is a double-tap-and-hold or a second finger — a plain
-        // touch must NOT boost, otherwise steering bleeds mass on every turn.
-        this._onTouchMove = (e) => {
-            if (!this._inputEnabled || this.spectatorMode || this._steerTouchId == null) return;
-            const t = Array.from(e.touches || []).find(touch => touch.identifier === this._steerTouchId);
-            if (!t) return;
-            e.preventDefault();
-            this._touchSteering = true;
-            this._setInputFromScreen(t.clientX, t.clientY);
-        };
-        this._onTouchStart = (e) => {
-            if (!this._inputEnabled || this.spectatorMode || e.target !== this.canvas) return;
-            const t = Array.from(e.changedTouches || []).find(touch => touch.target === this.canvas)
-                || e.changedTouches?.[0];
-            if (!t) return;
-            e.preventDefault();
-            unlockGameAudio();
-            if (this._steerTouchId == null) this._steerTouchId = t.identifier;
-            if (t.identifier !== this._steerTouchId) {
-                this._boostTouchId = t.identifier;
-                this.boost = true;
-                this._emitInput?.();
-                return;
-            }
-            this._touchSteering = true;
-            this._setInputFromScreen(t.clientX, t.clientY);
-            const now = Date.now();
-            if ((now - this._lastTapAt) < 300) this.boost = true;
-            this._lastTapAt = now;
-            this._emitInput?.();
-        };
-        this._onTouchEnd = (e) => {
-            if (!this._inputEnabled || this.spectatorMode || this._steerTouchId == null) return;
-            const endedTouches = Array.from(e.changedTouches || []);
-            const boostEnded = this._boostTouchId != null
-                && endedTouches.some(touch => touch.identifier === this._boostTouchId);
-            if (boostEnded) {
-                this._boostTouchId = null;
-                this.boost = false;
-            }
-            const steeringEnded = endedTouches.some(touch => touch.identifier === this._steerTouchId);
-            if (boostEnded && !steeringEnded) this._emitInput?.();
-            if (!steeringEnded) return;
-            e.preventDefault();
-            this._steerTouchId = null;
-            this._boostTouchId = null;
-            this.boost = false;
-            this._touchSteering = false;
-            this._emitInput?.();
-        };
+        // Boost has its own button. Retapping to correct course must not spend mass.
+        this._mobilePointer = this.isMobile ? attachMobilePointer(this.canvas, {
+            canStart: () => this._inputEnabled && !this.spectatorMode,
+            onStart: event => {
+                unlockGameAudio();
+                this._cachedRect = null;
+                this._steerCue = null;
+                this._setInputFromScreen(event.clientX, event.clientY, true);
+                this._emitInput?.({ reliable: true });
+            },
+            onMove: event => this._setInputFromScreen(event.clientX, event.clientY, true),
+            onEnd: () => { if (this._steerCue) this._steerCue.releasedAt = performance.now(); },
+        }) : null;
         this._onInputInterruption = () => {
             this.boost = false;
-            this._steerTouchId = null;
-            this._boostTouchId = null;
-            this._touchSteering = false;
+            this._mobilePointer?.reset();
             this._emitInput?.({ reliable: true, force: true });
         };
         this._onVisibilityChange = () => {
@@ -313,10 +275,6 @@ export class SlitherRenderer {
         document.addEventListener('mousedown', this._onMouseDown);
         document.addEventListener('mouseup', this._onMouseUp);
         this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
-        document.addEventListener('touchmove', this._onTouchMove, { passive: false });
-        document.addEventListener('touchstart', this._onTouchStart, { passive: false });
-        document.addEventListener('touchend', this._onTouchEnd);
-        document.addEventListener('touchcancel', this._onTouchEnd);
         window.addEventListener('blur', this._onInputInterruption);
         document.addEventListener('visibilitychange', this._onVisibilityChange);
 
@@ -377,7 +335,7 @@ export class SlitherRenderer {
         }, 0);
     }
 
-    _setInputFromScreen(sx, sy) {
+    _setInputFromScreen(sx, sy, touch = false) {
         if (!this._inputEnabled || this.spectatorMode) return;
         const inputNow = performance.now();
         if (!this._cachedRect || inputNow - (this._cachedRectAt || 0) >= 250) {
@@ -385,10 +343,15 @@ export class SlitherRenderer {
             this._cachedRectAt = inputNow;
         }
         const rect = this._cachedRect;
-        const x = sx - rect.left - this.W / 2;
-        const y = sy - rect.top - this.H / 2;
+        const x = sx - rect.left - rect.width / 2;
+        const y = sy - rect.top - rect.height / 2;
         const mag = Math.hypot(x, y);
         if (mag < 6) return;
+        if (touch) {
+            if (!this._steerCue) this._steerCue = { gap: null, releasedAt: null };
+            this._steerCue.angle = Math.atan2(y, x);
+            this._steerCue.distance = mag;
+        }
         const ndx = (x / mag) * 4;
         const ndy = (y / mag) * 4;
         if (Math.abs(ndx - this.inputDx) < 0.02 && Math.abs(ndy - this.inputDy) < 0.02) return;
@@ -402,12 +365,14 @@ export class SlitherRenderer {
     }
 
     setBoost(active) {
+        if (active && (!this._inputEnabled || this.spectatorMode)) return;
+        if (this.boost === !!active) return;
         this.boost = !!active;
-        this._emitInput?.();
+        this._emitInput?.({ reliable: true });
     }
 
     _handleMouse(e) {
-        if (!this._inputEnabled || this.spectatorMode) return;
+        if (this.isMobile || !this._inputEnabled || this.spectatorMode) return;
         this._lastMouseX = e.clientX;
         this._lastMouseY = e.clientY;
         if (this._mouseInputTimer != null) return;
@@ -637,6 +602,14 @@ export class SlitherRenderer {
     }
 
     resetSession() {
+        this._mobilePointer?.reset();
+        this._steerCue = null;
+        this._inputEnabled = true;
+        this.spectatorMode = false;
+        this._externalCameraGetter = null;
+        this.inputDx = 0;
+        this.inputDy = 0;
+        this.boost = false;
         this.smooth.clear();
         this.worldEmotes.clear();
         this.worldChats.clear();
@@ -712,6 +685,10 @@ export class SlitherRenderer {
 
     setInputEnabled(enabled, preserveInput = false) {
         this._inputEnabled = !!enabled;
+        if (!enabled) {
+            this._mobilePointer?.reset();
+            this.setBoost(false);
+        }
         if (!enabled && !preserveInput) {
             this.inputDx = 0;
             this.inputDy = 0;
@@ -2208,35 +2185,45 @@ export class SlitherRenderer {
             }
         }
 
-        // Mobile steering arrow — only while finger is on screen, further ahead of the head.
-        if (this.isMobile && this._touchSteering) {
-            const am = Math.hypot(this.inputDx, this.inputDy);
-            if (am > 0.001) {
-                const aang = Math.atan2(this.inputDy, this.inputDx);
-                const size = Math.max(11, Math.min(22, headRadius * 0.95));
-                const gap = headRadius * 3.5 + size * 1.35;
-                const ax = hx + Math.cos(aang) * gap;
-                const ay = hy + Math.sin(aang) * gap;
-
-                ctx.save();
-                ctx.translate(ax, ay);
-                ctx.rotate(aang);
-                ctx.globalAlpha = 0.9;
-                ctx.beginPath();
-                ctx.moveTo(size, 0);
-                ctx.lineTo(-size * 0.7, size * 0.7);
-                ctx.lineTo(-size * 0.32, 0);
-                ctx.lineTo(-size * 0.7, -size * 0.7);
-                ctx.closePath();
-                ctx.fillStyle = 'rgba(255,255,255,0.92)';
-                ctx.fill();
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-                ctx.stroke();
-                ctx.restore();
-            }
+        if (snake.spawnGraceUntil > this._frameWallTime) {
+            ctx.beginPath();
+            ctx.arc(hx, hy, headRadius + 5, 0, Math.PI * 2);
+            ctx.setLineDash([3, 4]);
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = '#c9b9ff';
+            ctx.stroke();
         }
 
+        ctx.restore();
+    }
+
+    _drawMobileSteeringCue(ctx, me, toScreen, zoom, now, dt) {
+        const cue = this._steerCue;
+        if (!cue || !me?.segments?.[0] || me.id !== this.state.you || this.spectatorMode || !this._inputEnabled) return;
+        const alpha = cue.releasedAt == null ? 1 : Math.max(0, 1 - (now - cue.releasedAt) / 180);
+        if (!alpha) { this._steerCue = null; return; }
+        const { size, gap } = mobileSteeringCue(cue.distance, me.radius * zoom * this.snakeThickness);
+        const smoothing = 1 - Math.exp(-dt / 0.04);
+        cue.gap = cue.gap == null ? gap : cue.gap + (gap - cue.gap) * smoothing;
+        const delta = cue.angle - (cue.displayAngle ?? cue.angle);
+        cue.displayAngle = (cue.displayAngle ?? cue.angle) + Math.atan2(Math.sin(delta), Math.cos(delta)) * smoothing;
+        const { x, y } = toScreen(me.segments[0].x, me.segments[0].y);
+        ctx.save();
+        ctx.translate(x + Math.cos(cue.displayAngle) * cue.gap, y + Math.sin(cue.displayAngle) * cue.gap);
+        ctx.rotate(cue.displayAngle);
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.moveTo(-size * 0.45, -size * 0.61);
+        ctx.lineTo(size * 0.45, 0);
+        ctx.lineTo(-size * 0.45, size * 0.61);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(13, 9, 24, 0.78)';
+        ctx.stroke();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#e0d4ff';
+        ctx.stroke();
         ctx.restore();
     }
 
@@ -2254,6 +2241,7 @@ export class SlitherRenderer {
         const H = this.H;
 
         const now = performance.now();
+        this._frameWallTime = Date.now();
         const rawFrameMs = this._lastFrameTime ? now - this._lastFrameTime : 16.67;
         let dt = Number.isFinite(forcedDt) && forcedDt > 0
             ? forcedDt
@@ -2300,6 +2288,7 @@ export class SlitherRenderer {
             rs.sc = rs.radius / 6.2;
             rs.fam = snake.fam ?? 0;
             rs.boost = snake.boost;
+            rs.spawnGraceUntil = snake.spawnGraceUntil;
             rs.isYou = snake.isYou;
             rs.name = snake.name;
             rs.balance = snake.balance;
@@ -2336,10 +2325,12 @@ export class SlitherRenderer {
             // slither.io gsc zoom — snake shrinks on screen as sc grows
             const meR = me.radius || SLITHER_BASE_R;
             const meSc = me.sc ?? (meR / SLITHER_BASE_R);
-            const minZoom = this.isMobile ? 0.85 : 1.32;
+            const minZoom = this.isMobile ? 0.78 : 1.32;
             const slitherGsc = Math.pow(1.094 / Math.max(1.05, meSc), 0.52);
             const automaticZoom = Math.min(this.baseZoom, Math.max(minZoom, this.baseZoom * slitherGsc));
-            const targetZoom = Math.max(minZoom * PLAYER_WHEEL_ZOOM_MIN, automaticZoom * this._playerWheelZoom);
+            const targetZoom = this.isMobile
+                ? automaticZoom
+                : Math.max(minZoom * PLAYER_WHEEL_ZOOM_MIN, automaticZoom * this._playerWheelZoom);
             const za = 1 - Math.exp(-dt / 0.6);
             this.zoom += (targetZoom - this.zoom) * za;
         }
@@ -2428,6 +2419,7 @@ export class SlitherRenderer {
             }
             this._drawSnake(snake, toScreen, zoom);
         }
+        this._drawMobileSteeringCue(ctx, me, toScreen, zoom, now, dt);
         const emoteNow = performance.now();
         ctx.save();
         ctx.textAlign = 'center';
@@ -2528,10 +2520,7 @@ export class SlitherRenderer {
         document.removeEventListener('mousedown', this._onMouseDown);
         document.removeEventListener('mouseup', this._onMouseUp);
         this.canvas.removeEventListener('wheel', this._onWheel);
-        document.removeEventListener('touchmove', this._onTouchMove);
-        document.removeEventListener('touchstart', this._onTouchStart);
-        document.removeEventListener('touchend', this._onTouchEnd);
-        document.removeEventListener('touchcancel', this._onTouchEnd);
+        this._mobilePointer?.destroy();
         window.removeEventListener('blur', this._onInputInterruption);
         document.removeEventListener('visibilitychange', this._onVisibilityChange);
     }

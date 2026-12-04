@@ -43,6 +43,7 @@ export function useSpectatorCamera({
     minZoom = 0.45,
     maxZoom = 1.65,
     initialZoom = 1,
+    allowZoom = true,
 }) {
     const bounds = worldBounds || {
         minX: 120,
@@ -169,6 +170,7 @@ export function useSpectatorCamera({
 
         const onWheel = (e) => {
             e.preventDefault();
+            if (!allowZoom) return;
             const factor = e.deltaY > 0 ? 1 / WHEEL_FACTOR : WHEEL_FACTOR;
             applyZoom(factor, e.clientX, e.clientY);
         };
@@ -199,7 +201,7 @@ export function useSpectatorCamera({
                 e.preventDefault();
                 const dist = touchDistance(e.touches);
                 const center = touchCenter(e.touches);
-                if (ptr.lastPinchDist > 0 && dist > 0) {
+                if (allowZoom && ptr.lastPinchDist > 0 && dist > 0) {
                     applyZoom(dist / ptr.lastPinchDist, center.x, center.y);
                 }
                 panByScreenDelta(center.x - ptr.lastX, center.y - ptr.lastY);
@@ -262,7 +264,7 @@ export function useSpectatorCamera({
             canvas.removeEventListener('touchend', onTouchEnd);
             canvas.removeEventListener('touchcancel', onTouchEnd);
         };
-    }, [active, canvasRef, baseViewZoom, applyZoom, clampCamera]);
+    }, [active, canvasRef, baseViewZoom, applyZoom, clampCamera, allowZoom]);
 
     return { camRef, seed };
 }

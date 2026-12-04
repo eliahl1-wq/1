@@ -1,5 +1,6 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { isTouchDevice } from '../utils/mobile';
+import { listenForInputInterruption } from '../game/surviv/inputLifecycle.js';
 
 const IS_MOBILE = isTouchDevice();
 
@@ -32,34 +33,40 @@ function BoostIcon({ active }) {
 
 function MobileBtn({ children, ariaLabel, onPress, onRelease, onTap }) {
     const [active, setActive] = useState(false);
+    const pointer = useRef(null);
+    const button = useRef(null);
+    const release = useCallback((event) => {
+        const id = pointer.current;
+        if (id == null || (event && event.pointerId !== id)) return;
+        if (event) stopPointer(event);
+        pointer.current = null;
+        if (button.current?.hasPointerCapture(id)) button.current.releasePointerCapture(id);
+        setActive(false);
+        onRelease?.();
+    }, [onRelease]);
+    useEffect(() => {
+        const detach = listenForInputInterruption(window, document, () => release());
+        return () => { detach(); release(); };
+    }, [release]);
 
     return (
         <button
+            ref={button}
             type="button"
             className={`game-mobile-btn${active ? ' game-mobile-btn--active' : ''}`}
             aria-label={ariaLabel}
             onPointerDown={(e) => {
                 stopPointer(e);
+                if (pointer.current != null) return;
+                pointer.current = e.pointerId;
                 e.currentTarget.setPointerCapture(e.pointerId);
                 setActive(true);
                 if (onTap) onTap();
                 else onPress?.();
             }}
-            onPointerUp={(e) => {
-                stopPointer(e);
-                setActive(false);
-                onRelease?.();
-            }}
-            onPointerCancel={(e) => {
-                stopPointer(e);
-                setActive(false);
-                onRelease?.();
-            }}
-            onLostPointerCapture={(e) => {
-                stopPointer(e);
-                setActive(false);
-                onRelease?.();
-            }}
+            onPointerUp={release}
+            onPointerCancel={release}
+            onLostPointerCapture={release}
             onContextMenu={(e) => e.preventDefault()}
             onDragStart={(e) => e.preventDefault()}
         >
@@ -70,24 +77,24 @@ function MobileBtn({ children, ariaLabel, onPress, onRelease, onTap }) {
 
 /** Slither: hold to boost (same as mouse down on desktop). */
 export function SlitherMobileControls({ onBoostChange }) {
-    if (!IS_MOBILE) return null;
-
     const setBoost = useCallback((active) => onBoostChange?.(active), [onBoostChange]);
     const [boosting, setBoosting] = useState(false);
 
-    const press = () => {
+    const press = useCallback(() => {
         setBoosting(true);
         setBoost(true);
-    };
-    const release = () => {
+    }, [setBoost]);
+    const release = useCallback(() => {
         setBoosting(false);
         setBoost(false);
-    };
+    }, [setBoost]);
+    if (!IS_MOBILE) return null;
 
     return (
         <div className="game-mobile-controls game-mobile-controls--slither">
             <MobileBtn ariaLabel="Boost" onPress={press} onRelease={release}>
                 <BoostIcon active={boosting} />
+                <span className="game-mobile-btn-text">Boost</span>
             </MobileBtn>
         </div>
     );
@@ -100,9 +107,15 @@ export function AgarMobileControls({ onSplit, onEject }) {
     return (
         <div className="game-mobile-controls game-mobile-controls--agar">
             <MobileBtn ariaLabel="Eject" onTap={() => onEject?.()}>
+                <svg className="game-mobile-btn-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="7" cy="12" r="3" /><path d="M12 12h8m-3-3 3 3-3 3" />
+                </svg>
                 <span className="game-mobile-btn-text">Eject</span>
             </MobileBtn>
             <MobileBtn ariaLabel="Split" onTap={() => onSplit?.()}>
+                <svg className="game-mobile-btn-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                    <circle cx="8" cy="12" r="4.25" /><circle cx="17.5" cy="10" r="2.75" />
+                </svg>
                 <span className="game-mobile-btn-text">Split</span>
             </MobileBtn>
         </div>

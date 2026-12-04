@@ -191,6 +191,7 @@ export default function SlitherGame() {
     };
 
     const { camRef: specCamRef, seed: seedSpecCam } = useSpectatorCamera({
+        allowZoom: !IS_MOBILE,
         active: isSpectating,
         canvasRef,
         worldBounds: isCompetitiveMode ? {
@@ -420,7 +421,7 @@ export default function SlitherGame() {
         if (!isSpectating) {
             renderer.setSpectatorMode(false);
             renderer.setExternalCameraGetter(null);
-            renderer.setInputEnabled(!blockInputRef.current);
+            renderer.setInputEnabled(isConnected && !cashoutPending && !blockInputRef.current);
             return undefined;
         }
         renderer.setInputEnabled(false);
@@ -436,9 +437,9 @@ export default function SlitherGame() {
         return () => {
             renderer.setExternalCameraGetter(null);
             renderer.setSpectatorMode(false);
-            renderer.setInputEnabled(!blockInputRef.current);
+            renderer.setInputEnabled(isConnected && !cashoutPending && !blockInputRef.current);
         };
-    }, [isSpectating, isDead, cashedAmount, getSpectatorCamera, specCamRef]);
+    }, [isSpectating, isConnected, isDead, cashedAmount, cashoutPending, getSpectatorCamera, specCamRef]);
 
     useEffect(() => {
         if (!isSpectating) return undefined;
@@ -495,7 +496,7 @@ export default function SlitherGame() {
         let inputSender = null;
         let inputSocket = null;
         const emitInput = (options = {}) => {
-            if (blockInputRef.current) return;
+            if (blockInputRef.current || !worldUpdatesEnabledRef.current) return;
             if (!socketRef.current?.connected || !rendererRef.current) return;
             const inp = rendererRef.current.getInput();
             if (inputSocket !== socketRef.current) {
@@ -584,8 +585,11 @@ export default function SlitherGame() {
             playAgainPendingRef.current = false;
             blockAutoJoinRef.current = false;
             worldUpdatesEnabledRef.current = true;
+            cashoutActiveRef.current = false;
+            inputSender?.reset();
             setCashoutPending(false);
             setIsDead(false);
+            setIsSpectating(false);
             setCashedAmount(null);
             setCashoutRetainedForClaim(false);
             setSessionStats({ timeSurvivedMs: 0, eliminations: 0 });
@@ -981,6 +985,7 @@ export default function SlitherGame() {
         socket.on('disconnect', () => {
             setIsConnected(false);
             hasJoinedRef.current = false;
+            renderer.setInputEnabled(false);
             if (cashoutActiveRef.current) {
                 cashoutReconnectRef.current = true;
                 blockAutoJoinRef.current = true;
@@ -1063,7 +1068,7 @@ export default function SlitherGame() {
 
             <MobileGameSession containerRef={viewportRef} />
 
-            {IS_MOBILE && gameReady && isConnected && !isDead && cashedAmount === null && !isSpectating && (
+            {IS_MOBILE && gameReady && isConnected && !cashoutPending && !isDead && cashedAmount === null && !isSpectating && (
                 <SlitherMobileControls onBoostChange={handleBoostChange} />
             )}
 

@@ -17,18 +17,24 @@ function pulseHaptic(duration = 8) {
     }
 }
 
-function measureJoystick(element) {
+function measureJoystick(element, event) {
     const rect = element.getBoundingClientRect();
+    const forcedPortrait = window.matchMedia?.('(orientation: portrait)')?.matches || false;
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const offsetX = event.clientX - centerX;
+    const offsetY = event.clientY - centerY;
     return {
-        centerX: rect.left + rect.width / 2,
-        centerY: rect.top + rect.height / 2,
-        max: Math.max(30, element.clientWidth * 0.34),
-        forcedPortrait: window.matchMedia?.('(orientation: portrait)')?.matches || false,
+        centerX: event.clientX,
+        centerY: event.clientY,
+        originX: forcedPortrait ? offsetY : offsetX,
+        originY: forcedPortrait ? -offsetX : offsetY,
+        max: Math.max(23, element.clientWidth * 0.28),
+        forcedPortrait,
     };
 }
 
-function toLocalJoystickDelta(event, element, cachedGeometry = null) {
-    const geometry = cachedGeometry || measureJoystick(element);
+function toLocalJoystickDelta(event, geometry) {
     const screenDx = event.clientX - geometry.centerX;
     const screenDy = event.clientY - geometry.centerY;
     const dx = geometry.forcedPortrait ? screenDy : screenDx;
@@ -39,7 +45,7 @@ function toLocalJoystickDelta(event, element, cachedGeometry = null) {
     const knobX = dx * scale;
     const knobY = dy * scale;
     const rawMagnitude = Math.min(1, length / max);
-    const deadzone = 0.1;
+    const deadzone = 0.12;
     const magnitude = rawMagnitude <= deadzone ? 0 : (rawMagnitude - deadzone) / (1 - deadzone);
     const directionX = length > 0 ? dx / length : 0;
     const directionY = length > 0 ? dy / length : 0;
@@ -65,15 +71,21 @@ function VirtualJoystick({ label, variant, onChange }) {
     }, []);
 
     const update = useCallback((event) => {
-        const next = toLocalJoystickDelta(event, event.currentTarget, geometryRef.current);
+        const geometry = geometryRef.current;
+        if (!geometry) return;
+        const next = toLocalJoystickDelta(event, geometry);
         updateVisual(next.knobX, next.knobY, true);
         onChange?.(next.x, next.y, next.magnitude);
     }, [onChange, updateVisual]);
 
     const reset = useCallback(() => {
         if (pointerIdRef.current == null) return;
+        const id = pointerIdRef.current;
         pointerIdRef.current = null;
+        if (rootRef.current?.hasPointerCapture(id)) rootRef.current.releasePointerCapture(id);
         geometryRef.current = null;
+        rootRef.current?.style.removeProperty('--surviv-stick-origin-x');
+        rootRef.current?.style.removeProperty('--surviv-stick-origin-y');
         updateVisual(0, 0, false);
         onChange?.(0, 0, 0);
     }, [onChange, updateVisual]);
@@ -103,7 +115,10 @@ function VirtualJoystick({ label, variant, onChange }) {
                 if (pointerIdRef.current != null && pointerIdRef.current !== event.pointerId) return;
                 stopPointer(event);
                 pointerIdRef.current = event.pointerId;
-                geometryRef.current = measureJoystick(event.currentTarget);
+                const geometry = measureJoystick(event.currentTarget, event);
+                geometryRef.current = geometry;
+                event.currentTarget.style.setProperty('--surviv-stick-origin-x', `${geometry.originX}px`);
+                event.currentTarget.style.setProperty('--surviv-stick-origin-y', `${geometry.originY}px`);
                 event.currentTarget.setPointerCapture(event.pointerId);
                 pulseHaptic(6);
                 update(event);

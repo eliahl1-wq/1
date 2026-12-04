@@ -155,9 +155,11 @@ export default function GameSocialOverlay({ socket, disabled = false, mobile = f
             setMessages([]);
         };
         clear();
-        socket.on('gameChatMessage', handleChatMessage);
-        socket.on('gameKillFeed', handleKill);
-        if (surviv) socket.on('survivTick', handleSurvivTick);
+        if (!mobile) {
+            socket.on('gameChatMessage', handleChatMessage);
+            socket.on('gameKillFeed', handleKill);
+            if (surviv) socket.on('survivTick', handleSurvivTick);
+        }
         socket.on('gameEmote', handleEmoteEvent);
         socket.on('disconnect', clear);
         return () => {
@@ -167,11 +169,11 @@ export default function GameSocialOverlay({ socket, disabled = false, mobile = f
             socket.off('gameEmote', handleEmoteEvent);
             socket.off('disconnect', clear);
         };
-    }, [socket, onEmote, onChat, surviv, append]);
+    }, [socket, onEmote, onChat, surviv, append, mobile]);
 
     useEffect(() => {
-        if (chatOpen && !disabled) loadHistory(null);
-    }, [chatOpen, disabled, loadHistory]);
+        if (chatOpen && !disabled && !mobile) loadHistory(null);
+    }, [chatOpen, disabled, loadHistory, mobile]);
 
     useEffect(() => {
         if (disabled || mobile) return undefined;
@@ -233,12 +235,13 @@ export default function GameSocialOverlay({ socket, disabled = false, mobile = f
         return true;
     };
 
-    if (disabled) return null;
+    if (disabled || mobile) return null;
 
     const chatEntries = messages.map(entry => {
-        if (!entry.system) return hideNames ? { ...entry, sender: 'Player' } : entry;
-        const victim = hideNames ? 'Player' : entry.victim;
-        const killer = hideNames ? 'Player' : entry.killer;
+        const name = value => String(value ?? '').trim() || '???';
+        if (!entry.system) return { ...entry, sender: hideNames ? '???' : name(entry.sender) };
+        const victim = hideNames ? '???' : name(entry.victim);
+        const killer = hideNames ? '???' : name(entry.killer);
         const environmental = entry.environmental ?? (surviv && entry.killer === 'Zone');
         const hasKiller = entry.killer && !environmental;
         const result = hasKiller

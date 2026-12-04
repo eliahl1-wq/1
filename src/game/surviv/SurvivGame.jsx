@@ -1518,7 +1518,7 @@ export default function SurvivGame() {
 
             <MobileGameSession containerRef={viewportRef} orientation="landscape" />
 
-            {IS_MOBILE && gameReady && me && !showResultModal && !isDead && !isSpectating && !isFullMapOpen && (
+            {IS_MOBILE && isConnected && gameReady && me && !showResultModal && !isDead && !isSpectating && !isFullMapOpen && (
                 <SurvivMobileControls
                     onMove={handleMobileMove}
                     onAim={handleMobileAim}

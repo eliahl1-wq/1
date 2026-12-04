@@ -5,6 +5,8 @@
 import { drawBalanceBadge, isBalanceBadgeSolLogoReady } from '../balanceBadge.js';
 import { formatBalanceAmount } from '../../utils/displayCurrency.js';
 import { budgetedCanvasDpr, getGameCanvasContext } from '../renderBudget.js';
+import { isTouchDevice } from '../../utils/mobile.js';
+import { survivTouchFire } from '../mobilePointer.js';
 import { drawFarmerOutfit, drawFarmerHat } from '../../constants/signatureSkins.js';
 import { confirmedContactTrace, ingestAirdropTimers, ingestCombatEvents, ingestExplosionEvents } from './worldEvents.js';
 import { presentBRZone } from './brZonePresentation.js';
@@ -1936,6 +1938,7 @@ export class SurvivRenderer {
         this.zoom = 1;
         this.targetZoom = 1.82;
         this.isMobileLayout = false;
+        this.isTouchInput = isTouchDevice();
         this.reducedMotion = false;
         this.worldHalf = 10000;
         this.myId = null;
@@ -2635,7 +2638,7 @@ export class SurvivRenderer {
         // Only our pose follows the current pointer/touch aim immediately.
         // The server still owns shots, hit tests and every remote player's aim.
         const canAimLocally = this.inputEnabled && !this.spectatorMode
-            && (this._hasPointerAim || this.mobileAim.active);
+            && (this._hasPointerAim || this.isTouchInput);
         state.angle = localPresentationAim(state.angle,
             canAimLocally ? this.getInputPayload().aimAngle : NaN, canAimLocally);
         this.me.angle = state.angle;
@@ -3508,7 +3511,7 @@ export class SurvivRenderer {
         if (this.mobileAim.active) {
             this.mobileAim.angle = Math.atan2(Number(dy) || 0, Number(dx) || 0);
         }
-        this.mobileAim.shooting = strength > 0.3;
+        this.mobileAim.shooting = survivTouchFire(strength, wasShooting);
         if (this.mobileAim.shooting && !wasShooting) this._firePressId += 1;
     }
 
@@ -3568,7 +3571,10 @@ export class SurvivRenderer {
             this.mouse.worldY - aimOrigin.y,
             this.mouse.worldX - aimOrigin.x,
         );
-        const aimAngle = this.mobileAim.active ? this.mobileAim.angle : pointerAimAngle;
+        const aimAngle = this.mobileAim.active ? this.mobileAim.angle
+            : this.isTouchInput && !this._hasPointerAim
+                ? (Math.hypot(dx, dy) > 0.10 ? Math.atan2(dy, dx) : this.me?.angle ?? this.mobileAim.angle)
+                : pointerAimAngle;
         const pointerAimDistance = Math.hypot(
             this.mouse.worldX - aimOrigin.x,
             this.mouse.worldY - aimOrigin.y,
@@ -9217,17 +9223,19 @@ export class SurvivRenderer {
 
     drawMobileAimGuide(ctx) {
         if (!this.inputEnabled || this.spectatorMode || !this.mobileAim.active) return;
-        const x = this.viewW / 2;
-        const y = this.viewH / 2;
+        if (!this.me) return;
+        const x = this.viewW / 2 + (this.me.x - this.camera.x) * this.zoom;
+        const y = this.viewH / 2 + (this.me.y - this.camera.y) * this.zoom;
         const angle = this.mobileAim.angle;
-        const length = Math.min(150, Math.max(88, Math.min(this.viewW, this.viewH) * 0.3));
+        const maxLength = Math.min(134, Math.min(this.viewW, this.viewH) * 0.32);
+        const length = 39 + Math.max(0, maxLength - 39) * this.mobileAim.strength;
         const start = 24;
         const endX = x + Math.cos(angle) * length;
         const endY = y + Math.sin(angle) * length;
 
         ctx.save();
         ctx.lineCap = 'round';
-        ctx.setLineDash([8, 7]);
+        ctx.setLineDash([4, 5]);
         ctx.strokeStyle = this.mobileAim.shooting ? 'rgba(255, 116, 102, 0.82)' : 'rgba(255, 255, 255, 0.58)';
         ctx.lineWidth = 2;
         ctx.beginPath();

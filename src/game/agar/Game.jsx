@@ -35,6 +35,7 @@ import { stopSessionRecording } from '../../utils/mixpanel';
 import '../../styles/gameInGame.css';
 import { API_URL } from '../../utils/apiBase';
 import { adjustPlayerWheelZoom } from '../../utils/gameWheel.js';
+import { attachMobilePointer } from '../mobilePointer.js';
 import { isPublicFreeModeEnabled } from '../../utils/freeMode.js';
 import { formatBalanceAmount, getStoredBalanceCurrency } from '../../utils/displayCurrency.js';
 import { agarInputSignature, createLatestInputSender } from '../latestInput.js';
@@ -116,7 +117,8 @@ export default function Game() {
     const navigate = useNavigate();
     const socketRef = useRef(null);
     const inputSenderRef = useRef(null);
-    const latestInputRef = useRef({ x: 220, y: 0 });
+    const latestInputRef = useRef({ x: IS_MOBILE ? 0 : 220, y: 0 });
+    const touchSteeringRef = useRef(null);
     const inputIntervalRef = useRef(null);
     const queueSteering = useCallback((payload, options = {}) => {
         latestInputRef.current = { ...latestInputRef.current, ...payload };
@@ -239,6 +241,7 @@ export default function Game() {
 
     const baseViewZoom = getMobileViewZoom();
     const { camRef: specCamRef, seed: seedSpecCam } = useSpectatorCamera({
+        allowZoom: !IS_MOBILE,
         active: isSpectating,
         canvasRef,
         worldWidth: WORLD_SIZE,
@@ -595,6 +598,7 @@ export default function Game() {
             myIdRef.current = playerSettings.id;
             activeGameSessionIdRef.current = playerSettings.gameSessionId || null;
             gameData.current.player = playerSettings;
+            touchSteeringRef.current?.reset();
             cameraZoomRef.current = 1;
             playerWheelZoomRef.current = 1;
             cameraFrameTimeRef.current = 0;
@@ -616,7 +620,7 @@ export default function Game() {
                 const { width, height } = getGameScreenSize();
                 const viewZoom = getMobileViewZoom();
                 queueSteering({
-                    x: 220,
+                    x: IS_MOBILE ? 0 : 220,
                     y: 0,
                     screenWidth: width / viewZoom,
                     screenHeight: height / viewZoom,
@@ -1258,7 +1262,7 @@ export default function Game() {
     }, [isConnected, isDead, cashedAmount, isSpectating, baseViewZoom, getSpectatorCamera, specCamRef]);
 
     const handleMouseMove = (e) => {
-        if (!gameReadyRef.current || isSpectating || isDead || cashedAmount !== null || cashoutActiveRef.current) return;
+        if (IS_MOBILE || !gameReadyRef.current || isSpectating || isDead || cashedAmount !== null || cashoutActiveRef.current) return;
         const canvas = canvasRef.current;
         if (!canvas) return;
         const { x, y, screenWidth, screenHeight } = mapPointerToGameSpace(e.clientX, e.clientY, canvas);
@@ -1276,20 +1280,26 @@ export default function Game() {
         playerWheelZoomRef.current = adjustPlayerWheelZoom(playerWheelZoomRef.current, e.deltaY);
     };
 
-    const handleTouch = (e) => {
-        if (!gameReadyRef.current || isSpectating || isDead || cashedAmount !== null || cashoutActiveRef.current) return;
+    useEffect(() => {
         const canvas = canvasRef.current;
-        if (!canvas) return;
-        const t = e.touches?.[0];
-        if (!t) return;
-        const { x, y, screenWidth, screenHeight } = mapPointerToGameSpace(t.clientX, t.clientY, canvas);
-        queueSteering({
-            x: x / cameraZoomRef.current,
-            y: y / cameraZoomRef.current,
-            screenWidth: screenWidth / cameraZoomRef.current,
-            screenHeight: screenHeight / cameraZoomRef.current,
+        if (!IS_MOBILE || !canvas || !isConnected || !gameReady || isSpectating || isDead || cashedAmount !== null || cashoutPending) return undefined;
+        const steer = (event, reliable = false) => {
+            const { x, y, screenWidth, screenHeight } = mapPointerToGameSpace(event.clientX, event.clientY, canvas);
+            const zoom = cameraZoomRef.current;
+            queueSteering({ x: x / zoom, y: y / zoom, screenWidth: screenWidth / zoom, screenHeight: screenHeight / zoom }, { reliable });
+        };
+        const pointer = attachMobilePointer(canvas, {
+            canStart: () => gameReadyRef.current && worldUpdatesEnabledRef.current && !cashoutActiveRef.current,
+            onStart: event => steer(event, true),
+            onMove: steer,
+            onEnd: () => queueSteering({ x: 0, y: 0 }, { reliable: true }),
         });
-    };
+        touchSteeringRef.current = pointer;
+        return () => {
+            pointer.destroy();
+            touchSteeringRef.current = null;
+        };
+    }, [isConnected, gameReady, isSpectating, isDead, cashedAmount, cashoutPending, queueSteering]);
 
     const entryFeeUsd = normalizeEntryFee(localStorage.getItem('selected_entry_fee'));
 
@@ -1326,8 +1336,6 @@ export default function Game() {
                 className="gameplay-cursor-surface"
                 onMouseMove={handleMouseMove}
                 onWheel={handleWheel}
-                onTouchStart={handleTouch}
-                onTouchMove={handleTouch}
                 style={{ display: 'block', touchAction: 'none' }}
             />
             <GamePlusCursor />
