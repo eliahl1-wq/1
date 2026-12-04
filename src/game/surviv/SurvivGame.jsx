@@ -13,6 +13,7 @@ import GameSpectateHud from '../../components/GameSpectateHud';
 import GameCashoutBar from '../../components/GameCashoutBar';
 import GamePlusCursor from '../../components/GamePlusCursor';
 import GameSocialOverlay from '../../components/GameSocialOverlay';
+import ArenaLeaderboard from '../../components/ArenaLeaderboard';
 import { useSpectatorCamera } from '../../hooks/useSpectatorCamera';
 import { useSpectatorFollow } from '../../hooks/useSpectatorFollow';
 import MobileGameSession from '../../components/MobileGameSession';
@@ -25,6 +26,7 @@ import { getOrCreatePresenceId } from '../../utils/sitePresence.js';
 import { stopSessionRecording } from '../../utils/mixpanel';
 import { markGamemodePlayed } from '../../constants/gamemodes';
 import '../../styles/gameInGame.css';
+import './survivHud.css';
 import { API_URL } from '../../utils/apiBase';
 import { nextWeaponSlot } from '../../utils/gameWheel.js';
 import { isPublicFreeModeEnabled } from '../../utils/freeMode.js';
@@ -32,6 +34,7 @@ import { getSurvivWeaponFamily, getSurvivWeaponRarity, SURVIV_AMMO_CATALOG, SURV
 import { formatBalanceAmount, getStoredBalanceCurrency } from '../../utils/displayCurrency.js';
 import { createPrimaryFireInput, listenForInputInterruption } from './inputLifecycle.js';
 import { createSurvivInputTransport } from './inputTransport.js';
+import { getSurvivWaypointGuidance } from './mapWaypoint.js';
 
 const IS_MOBILE = isTouchDevice();
 const CASHOUT_SECONDS = 0;
@@ -385,6 +388,35 @@ export default function SurvivGame() {
     const [mapAirdrops, setMapAirdrops] = useState([]);
     const [mapZone, setMapZone] = useState(null);
     const [mapPlayer, setMapPlayer] = useState(null);
+    const [mapWaypoint, setMapWaypoint] = useState(null);
+    const [waypointGuidance, setWaypointGuidance] = useState(null);
+    const mapWaypointRef = useRef(null);
+    const lastWaypointUpdateRef = useRef(0);
+    const clearMapWaypoint = useCallback(() => {
+        mapWaypointRef.current = null;
+        setMapWaypoint(null);
+        setWaypointGuidance(null);
+    }, []);
+    const updateWaypointGuidance = useCallback((player) => {
+        const waypoint = mapWaypointRef.current;
+        if (!waypoint || !Number.isFinite(player?.x) || !Number.isFinite(player?.y)) return;
+        const guidance = getSurvivWaypointGuidance(player, waypoint);
+        if (!guidance) {
+            clearMapWaypoint();
+            return;
+        }
+        setWaypointGuidance(previous => previous?.angle === guidance.angle
+            && previous?.direction === guidance.direction && previous?.distance === guidance.distance ? previous : guidance);
+    }, [clearMapWaypoint]);
+    const changeMapWaypoint = useCallback((point) => {
+        if (!point) {
+            clearMapWaypoint();
+            return;
+        }
+        mapWaypointRef.current = point;
+        setMapWaypoint(point);
+        updateWaypointGuidance(rendererRef.current?.me);
+    }, [clearMapWaypoint, updateWaypointGuidance]);
     const lastMapPlayerUpdateRef = useRef(0);
     const mapActivitySignatureRef = useRef('');
     const mapAirdropSignatureRef = useRef('');
@@ -938,6 +970,8 @@ export default function SurvivGame() {
             clearPendingResult(resultKey);
             if (!isRejoin) {
                 renderer.resetSession();
+                clearMapWaypoint();
+                setFullMapData(null);
                 clearPendingActions();
                 setIsInventoryOpen(false);
                 inventoryOpenRef.current = false;
@@ -1045,6 +1079,10 @@ export default function SurvivGame() {
                 lastMapPlayerUpdateRef.current = performance.now();
                 setMapPlayer({ x: tick.you.x, y: tick.you.y });
             }
+            if (mapWaypointRef.current && tick.you && performance.now() - lastWaypointUpdateRef.current >= 140) {
+                lastWaypointUpdateRef.current = performance.now();
+                updateWaypointGuidance(tick.you);
+            }
             const nearbyInteraction = renderer.getNearbyInteraction();
             const nearbyTarget = nearbyInteraction?.target;
             const nextNearbyPickup = nearbyInteraction?.kind === 'door'
@@ -1134,6 +1172,7 @@ export default function SurvivGame() {
                 return;
             }
             hideInventoryUi();
+            clearMapWaypoint();
             cashoutActiveRef.current = false;
             worldUpdatesEnabledRef.current = false;
             setCashoutPending(false);
@@ -1162,6 +1201,7 @@ export default function SurvivGame() {
         socket.on('RIP', () => {
             if (isBR) return;
             hideInventoryUi();
+            clearMapWaypoint();
             worldUpdatesEnabledRef.current = false;
             cashoutActiveRef.current = false;
             setCashoutPending(false);
@@ -1173,6 +1213,7 @@ export default function SurvivGame() {
         socket.on('died', (data) => {
             if (isBR) return;
             hideInventoryUi();
+            clearMapWaypoint();
             worldUpdatesEnabledRef.current = false;
             hasJoinedRef.current = false;
             const survived = Date.now() - (sessionStartAtRef.current || Date.now());
@@ -1195,6 +1236,7 @@ export default function SurvivGame() {
         if (isBR) {
             const stopBRInput = () => {
                 hideInventoryUi();
+                clearMapWaypoint();
                 clearPendingActions();
                 blockAutoJoinRef.current = true;
                 worldUpdatesEnabledRef.current = false;
@@ -1398,7 +1440,7 @@ export default function SurvivGame() {
             socket.off();
             socket.disconnect();
         };
-    }, [liveSession, authToken, matchNickname, entryFeeUsd, adminFreeSurvivEntry, navigate, startCashoutCountdown, refreshUser, closeFullMap, syncFullMapVisibility, isBR]);
+    }, [liveSession, authToken, matchNickname, entryFeeUsd, adminFreeSurvivEntry, navigate, startCashoutCountdown, refreshUser, closeFullMap, syncFullMapVisibility, clearMapWaypoint, updateWaypointGuidance, isBR]);
 
     const handleHoldStart = useCallback(() => {
         const renderer = rendererRef.current;
@@ -1579,6 +1621,16 @@ export default function SurvivGame() {
                 </div>
             )}
 
+            {isConnected && gameReady && me && waypointGuidance && !isFullMapOpen && !showResultModal && !blockInputRef.current && (
+                <div className="surviv-waypoint-guide" aria-label={`Waypoint ${waypointGuidance.direction}, ${waypointGuidance.distance} meters`}>
+                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"
+                        style={{ transform: `rotate(${waypointGuidance.angle}deg)` }}>
+                        <path d="M8 1.5 14 14 8 11 2 14Z" fill="currentColor" />
+                    </svg>
+                    <span><strong>{waypointGuidance.distance} m</strong> {waypointGuidance.direction}</span>
+                </div>
+            )}
+
             {gameReady && !IS_MOBILE && !showResultModal && !isDead && !isSpectating && (
                 <div className="surviv-controls-hint" aria-label="Game controls">
                     <span><kbd>WASD</kbd> MOVE</span>
@@ -1649,28 +1701,9 @@ export default function SurvivGame() {
                 </div>
             )}
 
-            {!isBR && leaderboard.length > 0 && gameReady && !showResultModal && (
-                <div className="game-leaderboard-panel surviv-leaderboard" aria-label="Leaderboard">
-                    <h4 className="game-leaderboard-title">
-                        Leaderboard
-                    </h4>
-                    <div className="game-leaderboard-list">
-                        {leaderboard.map((entry, i) => (
-                            <div
-                                key={entry.id || `${entry.username}-${i}`}
-                                className={`game-leaderboard-row${entry.id === myIdRef.current ? ' is-me' : ''}`}
-                                aria-current={entry.id === myIdRef.current ? 'true' : undefined}
-                            >
-                                <span className="game-leaderboard-name">
-                                    {i + 1}. {(hideNames && entry.id !== myIdRef.current) ? '???' : entry.username}
-                                </span>
-                                <span className="game-leaderboard-value">
-                                    {isBR ? `${entry.kills || 0} KILLS` : formatBalanceAmount(entry.balance, gameSolPrice, balanceCurrency)}
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+            {!isBR && gameReady && !showResultModal && (
+                <ArenaLeaderboard entries={leaderboard} playerId={myIdRef.current} hideNames={hideNames}
+                    solPrice={gameSolPrice} currency={balanceCurrency} unnamedLabel="Survivor" />
             )}
 
             {/* HP and equipped vest */}
@@ -1885,11 +1918,14 @@ export default function SurvivGame() {
             {isFullMapOpen && (
                 <SurvivFullMap
                     battleRoyale={isBR}
+                    mobile={IS_MOBILE}
                     map={fullMapData}
                     activityZones={mapActivityZones}
                     airdrops={mapAirdrops}
                     player={mapPlayer}
                     zone={mapZone}
+                    waypoint={mapWaypoint}
+                    onWaypointChange={blockInputRef.current ? undefined : changeMapWaypoint}
                     onClose={closeFullMap}
                 />
             )}

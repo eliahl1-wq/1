@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { drawCraftedFurniture, drawCraftedFixtures, drawRoofCourses, drawRoofWingRelief, drawInteriorAccessories } from './architectureArt.js';
+import {
+    drawCraftedFurniture, drawCraftedFixtures, drawRoofCourses, drawRoofWingRelief,
+    drawInteriorAccessories, drawDestinationRoof, drawDestinationFloorMarkings,
+} from './architectureArt.js';
 
 function recorder() {
     const calls = [];
@@ -52,7 +55,7 @@ test('roof courses and remaining interior details have bounded, stable geometry'
 });
 
 test('crafted fixtures stay deterministic, clipped and bounded across authoritative aspect ratios', () => {
-    const variants = ['kitchenCounter', 'labBench', 'bookshelf', 'displayShelf', 'storageShelf', 'controlConsole', 'machine', 'industrial', 'generator', 'serverRack', 'bathtub', 'vanity'];
+    const variants = ['kitchenCounter', 'labBench', 'bookshelf', 'displayShelf', 'storageShelf', 'controlConsole', 'machine', 'industrial', 'generator', 'serverRack', 'bathtub', 'vanity', 'marketStall', 'pumpAssembly'];
     for (const variant of variants) {
         for (const [w, h] of [[118, 34], [34, 118], [82, 44], [24, 24]]) {
             const a = recorder(), b = recorder();
@@ -75,4 +78,26 @@ test('crafted fixtures stay deterministic, clipped and bounded across authoritat
         assert.deepEqual(a.calls, [], 'unsupported geometry preserves the fallback canvas state');
     }
     assert.equal(drawCraftedFixtures(recorder().ctx, { w: 34, h: 70 }, 'unknown'), false);
+});
+
+test('destination roofs have distinct bounded geometry and rotate with portrait buildings', () => {
+    const roofPalettes = new Set();
+    for (const variant of ['canalPump', 'rangerPost', 'marketHall']) {
+        const landscape = recorder();
+        const portrait = recorder();
+        assert.equal(drawDestinationRoof(landscape.ctx, 640, 380, variant), true);
+        assert.equal(drawDestinationRoof(portrait.ctx, 380, 640, variant), true);
+        assert.deepEqual(portrait.calls[1], ['rotate', Math.PI / 2]);
+        assert.deepEqual(portrait.calls.slice(2), landscape.calls.slice(1));
+        assert.equal(landscape.calls[0][0], 'save');
+        assert.equal(landscape.calls.at(-1)[0], 'restore');
+        assert.ok(landscape.calls.length < 450);
+        roofPalettes.add(landscape.calls.find(([key]) => key === 'fillStyle')?.[1]);
+    }
+    assert.equal(roofPalettes.size, 3);
+
+    const unaffected = recorder();
+    assert.equal(drawDestinationRoof(unaffected.ctx, 640, 380, 'cabin'), false);
+    assert.equal(drawDestinationFloorMarkings(unaffected.ctx, 640, 380, 'rangerPost'), false);
+    assert.deepEqual(unaffected.calls, []);
 });

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { getSurvivMapProjection } from '../game/surviv/mapWaypoint.js';
 
 const MAP_COLORS = {
     road: '#77766c',
@@ -54,8 +55,56 @@ function drawObstacle(ctx, obstacle, toMap, scale) {
     ctx.restore();
 }
 
-export default function SurvivFullMap({ map, activityZones = [], airdrops = [], player, zone, onClose, battleRoyale = false }) {
+const WAYPOINT_COLOR = '#ddd0ff';
+const getMapSize = rect => Math.max(240, Math.floor(Math.min(rect.width, rect.height)));
+
+function drawWaypoint(ctx, point, playerPoint) {
+    ctx.save();
+    if (playerPoint) {
+        ctx.strokeStyle = '#ddd0ffbb';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        ctx.moveTo(playerPoint.x, playerPoint.y);
+        ctx.lineTo(point.x, point.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+    ctx.translate(point.x, point.y);
+    ctx.fillStyle = WAYPOINT_COLOR;
+    ctx.strokeStyle = '#312644';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.lineTo(7, 0);
+    ctx.lineTo(0, 7);
+    ctx.lineTo(-7, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+}
+
+export default function SurvivFullMap({
+    map, activityZones = [], airdrops = [], player, zone, waypoint, onWaypointChange, onClose,
+    battleRoyale = false, mobile = false,
+}) {
     const canvasRef = useRef(null);
+    const worldHalf = Math.max(1, Number(map?.worldHalf) || 10000);
+    const canPlaceWaypoint = !!map && !!onWaypointChange;
+
+    function placeWaypoint(event) {
+        if (!canPlaceWaypoint) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const canvasSize = getMapSize(rect);
+        const { toWorld } = getSurvivMapProjection(canvasSize, worldHalf);
+        const point = toWorld(
+            (event.clientX - rect.left) / rect.width * canvasSize,
+            (event.clientY - rect.top) / rect.height * canvasSize,
+        );
+        if (point) onWaypointChange(point);
+    }
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -63,7 +112,7 @@ export default function SurvivFullMap({ map, activityZones = [], airdrops = [], 
 
         const draw = () => {
             const rect = canvas.getBoundingClientRect();
-            const cssSize = Math.max(240, Math.floor(Math.min(rect.width, rect.height)));
+            const cssSize = getMapSize(rect);
             const dpr = Math.min(2, window.devicePixelRatio || 1);
             if (canvas.width !== Math.round(cssSize * dpr) || canvas.height !== Math.round(cssSize * dpr)) {
                 canvas.width = Math.round(cssSize * dpr);
@@ -73,14 +122,7 @@ export default function SurvivFullMap({ map, activityZones = [], airdrops = [], 
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx.clearRect(0, 0, cssSize, cssSize);
 
-            const padding = 14;
-            const innerSize = cssSize - padding * 2;
-            const worldHalf = Math.max(1, Number(map?.worldHalf) || 10000);
-            const scale = innerSize / (worldHalf * 2);
-            const toMap = (x, y) => ({
-                x: padding + (x + worldHalf) * scale,
-                y: padding + (y + worldHalf) * scale,
-            });
+            const { padding, size: innerSize, scale, toMap } = getSurvivMapProjection(cssSize, worldHalf);
 
             ctx.fillStyle = '#78955e';
             ctx.fillRect(padding, padding, innerSize, innerSize);
@@ -168,8 +210,10 @@ export default function SurvivFullMap({ map, activityZones = [], airdrops = [], 
                 ctx.fillText(landmark.name.toUpperCase(), p.x, p.y);
             }
 
-            if (player?.x != null && player?.y != null) {
-                const me = toMap(player.x, player.y);
+            const me = player?.x != null && player?.y != null ? toMap(player.x, player.y) : null;
+            if (waypoint) drawWaypoint(ctx, toMap(waypoint.x, waypoint.y), me);
+
+            if (me) {
                 ctx.fillStyle = '#fffdf0';
                 ctx.strokeStyle = 'rgba(32, 35, 28, 0.95)';
                 ctx.lineWidth = 2;
@@ -189,7 +233,7 @@ export default function SurvivFullMap({ map, activityZones = [], airdrops = [], 
         const observer = new ResizeObserver(draw);
         observer.observe(canvas);
         return () => observer.disconnect();
-    }, [map, activityZones, airdrops, player?.x, player?.y, zone?.x, zone?.y, zone?.cx, zone?.cy, zone?.radius, zone?.targetX, zone?.targetY, zone?.targetRadius]);
+    }, [map, worldHalf, activityZones, airdrops, player?.x, player?.y, waypoint, zone?.x, zone?.y, zone?.cx, zone?.cy, zone?.radius, zone?.targetX, zone?.targetY, zone?.targetRadius]);
 
     return (
         <div className="surviv-full-map-overlay" role="dialog" aria-modal="true" aria-label="Full match map">
@@ -200,8 +244,18 @@ export default function SurvivFullMap({ map, activityZones = [], airdrops = [], 
                     <span className="surviv-full-map-drop-legend">◆ SUPPLY DROP</span>
                     <button type="button" onClick={onClose} aria-label="Close map">×</button>
                 </div>
-                <canvas ref={canvasRef} className="surviv-full-map-canvas" />
-                <div className="surviv-full-map-help">HOLD TAB · M TOGGLE · G DROP HELD</div>
+                <canvas
+                    ref={canvasRef}
+                    className={`surviv-full-map-canvas${canPlaceWaypoint ? ' is-waypoint-ready' : ''}`}
+                    aria-label="Island map with landmarks and nearby activity"
+                    onClick={placeWaypoint}
+                />
+                {canPlaceWaypoint && <div className="surviv-full-map-help">
+                    <span>{mobile ? 'TAP' : 'CLICK'} MAP TO {waypoint ? 'MOVE' : 'SET'} WAYPOINT</span>
+                    {waypoint && <button type="button" className="surviv-waypoint-clear" onClick={() => onWaypointChange?.(null)}>
+                        Clear waypoint
+                    </button>}
+                </div>}
             </div>
         </div>
     );

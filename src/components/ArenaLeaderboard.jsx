@@ -11,9 +11,9 @@ export default function ArenaLeaderboard({ entries, playerId, hideNames, battleR
                 {entries.map((player, index) => {
                     const isMe = player.id === playerId;
                     return (
-                        <li key={player.id ?? index} className={isMe ? 'is-me' : undefined}>
+                        <li key={player.id ?? index} className={isMe ? 'is-me' : undefined} aria-current={isMe ? 'true' : undefined}>
                             <span className="arena-leaderboard__name">
-                                {index + 1}. {hideNames && !isMe ? '???' : (player.name || unnamedLabel)}
+                                {index + 1}. {hideNames && !isMe ? '???' : ((player.name ?? player.username) || unnamedLabel)}
                             </span>
                             <span className="arena-leaderboard__value">
                                 {battleRoyale ? `${player.kills ?? 0} kills` : formatBalanceAmount(player.balance ?? 0, solPrice, currency)}

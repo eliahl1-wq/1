@@ -10,6 +10,118 @@ const line = (c, x, y, xx, yy, color, width = 1) => {
     c.beginPath(); c.moveTo(x, y); c.lineTo(xx, yy); c.stroke();
 };
 const dot = (c, x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
+
+function roofFace(c, points, color) {
+    c.beginPath();
+    c.moveTo(...points[0]);
+    for (const point of points.slice(1)) c.lineTo(...point);
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
+}
+
+// Render locally along the long axis. The caller supplies world positioning,
+// shadow and the usual roof cache, so these details never animate separately.
+export function drawDestinationRoof(c, w, h, variant) {
+    if (!['canalPump', 'rangerPost', 'marketHall'].includes(variant)) return false;
+    c.save();
+    if (h > w) c.rotate(Math.PI / 2);
+    const a = Math.max(w, h) / 2;
+    const b = Math.min(w, h) / 2;
+    if (variant === 'canalPump') {
+        rect(c, -a - 3, -b - 3, 2 * a + 6, 2 * b + 6, '#293a40', 7, '#1a282b');
+        rect(c, -a + 9, -b + 10, 2 * a - 18, 2 * b - 20, '#557582', 4, '#24383e');
+        for (let bay = 1; bay <= 7; bay++) {
+            const x = -a + a * bay / 4;
+            line(c, x, -b + 12, x, b - 12, 'rgba(27,53,60,.46)', 2);
+            line(c, x + 3, -b + 13, x + 3, b - 13, 'rgba(179,216,218,.22)');
+        }
+        // Two static industrial fan housings and short exposed roof ducts.
+        const ventRadius = Math.min(a * .13, b * .27);
+        for (const x of [-a * .42, a * .32]) {
+            const y = -b * .19;
+            rect(c, x - ventRadius * .43, y, ventRadius * .86, b * .76, '#344950', 3, '#23383a');
+            dot(c, x + 3, y + 4, ventRadius + 6, 'rgba(13,25,30,.32)');
+            dot(c, x, y, ventRadius + 4, '#819497');
+            dot(c, x, y, ventRadius, '#273e45');
+            for (const offset of [-.54, -.27, 0, .27, .54]) {
+                const half = ventRadius * Math.sqrt(1 - offset * offset) * .9;
+                line(c, x - half, y + ventRadius * offset, x + half, y + ventRadius * offset, '#60828b', 2);
+            }
+        }
+        line(c, -a + 14, -b + 10, a - 14, -b + 10, '#91aeb4', 2);
+    } else if (variant === 'rangerPost') {
+        const ridge = a - Math.min(a * .4, b * .57);
+        rect(c, -a - 3, -b - 3, 2 * a + 6, 2 * b + 6, '#26392c', 5, '#1c2b23');
+        roofFace(c, [[-a, -b], [a, -b], [ridge, 0], [-ridge, 0]], '#697e55');
+        roofFace(c, [[-a, b], [a, b], [ridge, 0], [-ridge, 0]], '#495b3f');
+        roofFace(c, [[-a, -b], [-ridge, 0], [-a, b]], '#566a46');
+        roofFace(c, [[a, -b], [ridge, 0], [a, b]], '#3c513c');
+        for (const y of [-.78, -.55, -.32, .32, .55, .78]) {
+            const edge = ridge + (a - ridge) * Math.abs(y);
+            line(c, -edge + 3, y * b, edge - 3, y * b, 'rgba(31,47,37,.25)', 1.5);
+        }
+        line(c, -ridge, 0, ridge, 0, '#293d30', 5);
+        line(c, -ridge + 3, -.9, ridge - 3, -.9, '#94a579', 2);
+        const stackW = Math.min(24, a * .19);
+        const stackH = Math.min(27, b * .28);
+        const stackX = a * .48;
+        const stackY = -b * .58;
+        rect(c, stackX + 4, stackY + 5, stackW, stackH, 'rgba(25,34,27,.38)', 2);
+        rect(c, stackX, stackY, stackW, stackH, '#976a52', 2, '#4e3e32');
+        rect(c, stackX + stackW * .25, stackY + stackH * .25, stackW * .5, stackH * .5, '#352f2b', 2);
+    } else {
+        rect(c, -a - 3, -b - 3, 2 * a + 6, 2 * b + 6, '#654438', 7, '#3c2b28');
+        const bay = 2 * a / 9;
+        for (let i = 0; i < 9; i++) {
+            const x = -a + i * bay;
+            const stripe = i % 2 === 0;
+            c.fillStyle = stripe ? '#ba7857' : '#dfc594';
+            c.fillRect(x, -b, bay, b);
+            c.fillStyle = stripe ? '#975d49' : '#b89f75';
+            c.fillRect(x, 0, bay, b);
+            line(c, x + 1, -b + 2, x + 1, b - 2, 'rgba(91,56,45,.28)');
+        }
+        line(c, -a + 3, -b + 2, a - 3, -b + 2, '#f1d9a8', 3);
+        line(c, -a + 3, b - 2, a - 3, b - 2, '#653e32', 4);
+        rect(c, -a * .72, -b * .13, a * 1.44, b * .26, '#66453a', 5, '#4e362e');
+        rect(c, -a * .7, -b * .095, a * 1.40, b * .135, '#778b82', 3);
+        for (let bay = -2; bay <= 2; bay++) {
+            const x = a * bay * .23;
+            line(c, x, -b * .09, x, b * .055, '#d7c498', 2);
+        }
+    }
+    c.restore();
+    return true;
+}
+
+export function drawDestinationFloorMarkings(c, w, h, variant) {
+    if (variant !== 'canalPump' && variant !== 'marketHall') return false;
+    c.save();
+    if (h > w) c.rotate(Math.PI / 2);
+    const a = Math.max(w, h) / 2;
+    const b = Math.min(w, h) / 2;
+    // Keep fine detail away from room furnishing and shallow enough in
+    // contrast that a floor graphic never reads as a collision obstacle.
+    if (variant === 'canalPump') {
+        for (const y of [-b * .64, b * .64]) {
+            line(c, -a + 13, y, a - 13, y, 'rgba(224,195,119,.30)', 2);
+            for (let i = 1; i < 12; i++) {
+                const x = -a + a * i / 6;
+                line(c, x, y, x + 5, y + Math.sign(y) * 7, 'rgba(224,195,119,.23)', 2);
+            }
+        }
+    } else {
+        c.fillStyle = 'rgba(221,182,117,.13)';
+        c.fillRect(-a + 14, -b * .21, 2 * a - 28, b * .42);
+        for (const y of [-b * .21, b * .21]) {
+            line(c, -a + 14, y, a - 14, y, 'rgba(227,198,144,.29)', 2);
+        }
+    }
+    c.restore();
+    return true;
+}
+
 const wood = (c, w, h) => {
     for (let i = 1; i < 4; i++) {
         const y = -h / 2 + h * i / 4;
@@ -105,7 +217,7 @@ export function drawCraftedFurniture(c, o, variant) {
 const CRAFTED_FIXTURES = new Set([
     'kitchenCounter', 'labBench', 'bookshelf', 'displayShelf', 'storageShelf',
     'controlConsole', 'machine', 'industrial', 'generator', 'serverRack',
-    'bathtub', 'vanity',
+    'bathtub', 'vanity', 'marketStall', 'pumpAssembly',
 ]);
 
 // Appliances and shelves use the same long-axis orientation as furniture.
@@ -121,7 +233,7 @@ export function drawCraftedFixtures(c, o, variant) {
     const x = -w / 2, y = -h / 2;
     c.beginPath(); c.rect(x, y, w, h); c.clip();
     const s = Math.min(1, h / 34);
-    const metal = !['bookshelf', 'displayShelf', 'bathtub', 'vanity'].includes(variant);
+    const metal = !['bookshelf', 'displayShelf', 'bathtub', 'vanity', 'marketStall'].includes(variant);
     const edge = metal ? '#25373b' : variant === 'bathtub' ? '#637c7f' : '#433226';
     const shell = variant === 'kitchenCounter' ? '#817f70' : variant === 'labBench' ? '#829e9a'
         : variant === 'bathtub' ? '#a9bcb8' : variant === 'vanity' ? '#8a7052'
@@ -129,7 +241,43 @@ export function drawCraftedFixtures(c, o, variant) {
     rect(c, x + 1, y + 3, w - 2, h - 4, edge, 3 * s);
     rect(c, x + 1, y + 1, w - 2, h - 5, shell, 3 * s, edge);
 
-    if (variant === 'kitchenCounter' || variant === 'labBench') {
+    if (variant === 'marketStall') {
+        const trayWidth = (w - 12) / 3;
+        const produceColors = ['#b77850', '#a8a466', '#76905b'];
+        for (let i = 0; i < produceColors.length; i++) {
+            const trayX = x + 5 + trayWidth * i;
+            rect(c, trayX, y + 6, trayWidth - 2, h - 15, '#776044', s, '#513625');
+            const fruitRadius = Math.min(3.9 * s, trayWidth * .12);
+            for (const [px, py] of [[.25, .42], [.50, .60], [.73, .39], [.75, .70]]) {
+                const fruitX = trayX + trayWidth * px;
+                const fruitY = y + 6 + (h - 15) * py;
+                dot(c, fruitX, fruitY, fruitRadius, produceColors[i]);
+                dot(c, fruitX - .8 * s, fruitY - 1.1 * s, fruitRadius * .37, '#dbc498');
+            }
+        }
+        line(c, x + 5, h / 2 - 7, w / 2 - 5, h / 2 - 7, '#c2a16d', 2 * s);
+    } else if (variant === 'pumpAssembly') {
+        const intake = x + w * .17;
+        const discharge = x + w * .85;
+        line(c, intake, 0, discharge, 0, '#364e50', 11 * s);
+        line(c, intake, -2 * s, discharge, -2 * s, '#b1b8a2', 4 * s);
+        for (const px of [intake, discharge]) {
+            rect(c, px - 4 * s, -8 * s, 8 * s, 16 * s, '#aab4aa', 1.6 * s, '#3c5355');
+        }
+        const housingX = x + w * .42;
+        const radius = Math.min(h * .31, w * .15);
+        dot(c, housingX, 0, radius + 1.8 * s, '#334a4c');
+        dot(c, housingX, 0, radius, '#637e80');
+        dot(c, housingX, 0, radius * .62, '#a2b3ab');
+        dot(c, housingX, 0, radius * .35, '#465b5c');
+        for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+            dot(c, housingX + Math.cos(angle) * radius * .79, Math.sin(angle) * radius * .79, 1.2 * s, '#c8caba');
+        }
+        const valveX = x + w * .69;
+        dot(c, valveX, 0, 5.2 * s, '#804d3f');
+        line(c, valveX - 3.2 * s, 0, valveX + 3.2 * s, 0, '#dca578', 1.1 * s);
+        line(c, valveX, -3.2 * s, valveX, 3.2 * s, '#dca578', 1.1 * s);
+    } else if (variant === 'kitchenCounter' || variant === 'labBench') {
         const lab = variant === 'labBench';
         rect(c, x + 3, y + 3, w - 6, h - 9, lab ? '#d5e3db' : '#d0cdbc', 2 * s, lab ? '#66827d' : '#a19c85');
         const zoneW = (w - 16) * .35, zoneH = (h - 12) * .7;

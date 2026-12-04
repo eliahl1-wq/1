@@ -1,0 +1,152 @@
+.surviv-game-page {
+    --surviv-hud-surface: rgb(26 26 33 / .91);
+    --surviv-hud-line: rgb(224 217 242 / .17);
+    --surviv-hud-text: #f0eef5;
+    --surviv-hud-muted: #bbb6c7;
+    --surviv-hud-accent: #d3c4ff;
+    --surviv-hud-shadow: 0 4px 16px rgb(0 0 0 / .26);
+}
+
+.surviv-game-page:not(.game-viewport--mobile) :is(.surviv-hud-status-bars, .surviv-match-stats),
+.surviv-game-page.game-viewport--mobile :is(.surviv-hud-status-bars, .surviv-match-stats),
+.surviv-game-page :is(.surviv-context-prompt, .sbr-zone-status, .sbr-announcement) {
+    color: var(--surviv-hud-text);
+    background: var(--surviv-hud-surface);
+    border: 1px solid var(--surviv-hud-line);
+    border-radius: 8px;
+    box-shadow: var(--surviv-hud-shadow);
+}
+
+.surviv-game-page .surviv-match-stats :is(.surviv-alive-badge, .surviv-kills-badge) {
+    color: var(--surviv-hud-text);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    animation: none;
+}
+
+.surviv-game-page .surviv-match-stats .surviv-kills-badge { color: var(--surviv-hud-accent); }
+.surviv-game-page .surviv-match-stats .surviv-alive-badge:not(:first-child) {
+    border-inline-start: 1px solid var(--surviv-hud-line);
+    border-radius: 0;
+}
+
+.surviv-game-page .surviv-context-prompt {
+    gap: 7px;
+    min-height: 28px;
+    padding: 4px 9px 4px 5px;
+    font: 650 .67rem/1.2 var(--ui);
+    letter-spacing: .045em;
+}
+.surviv-game-page .surviv-context-prompt :is(kbd, .surviv-context-key) {
+    height: 19px;
+    min-width: 20px;
+    padding: 1px 5px;
+    background: #d3c4ff18;
+    border: 1px solid #d3c4ff36;
+    box-shadow: none;
+    color: var(--surviv-hud-accent);
+}
+.surviv-game-page .surviv-context-prompt strong { color: var(--surviv-hud-text); }
+.surviv-game-page .surviv-context-prompt--confirmation .surviv-context-key {
+    color: #a3edc8;
+    background: #a3edc81a;
+    border-color: #a3edc838;
+}
+/* A confirmed pickup should never cover the next interact prompt in BR. */
+.surviv-game-page.surviv-br-page .surviv-context-prompt--confirmation { bottom: max(66px, env(safe-area-inset-bottom) + 60px); }
+.surviv-game-page.surviv-br-page.game-viewport--mobile .surviv-context-prompt--confirmation { bottom: max(100px, env(safe-area-inset-bottom) + 94px); }
+
+.surviv-game-page .surviv-zone-warning {
+    padding: 5px 10px 5px 6px;
+    border: 1px solid #f0807d72;
+    border-radius: 8px;
+    background: rgb(54 26 32 / .96);
+    color: #ffdedc;
+    box-shadow: var(--surviv-hud-shadow);
+    font: 750 .69rem/1.2 var(--ui);
+    animation: none;
+}
+.surviv-game-page .surviv-zone-warning-icon { background: #ff9a94; color: #321519; }
+.surviv-game-page .sbr-zone-status small,
+.surviv-game-page .sbr-zone-status strong span { color: var(--surviv-hud-muted); }
+.surviv-game-page .sbr-pot, .surviv-game-page .sbr-final-players { color: var(--surviv-hud-accent); }
+.surviv-game-page .sbr-zone-glyph { border-color: var(--surviv-hud-accent); box-shadow: 0 0 0 4px #d3c4ff1d; }
+.surviv-game-page .sbr-zone-status.is-closing .sbr-zone-glyph { border-color: #ff9a94; }
+.surviv-game-page .sbr-zone-status.is-closing > div:not(.sbr-survivors) > small { color: #ffb1ab; }
+
+.surviv-game-page .surviv-full-map-shell {
+    background: #1b1b22;
+    border-color: var(--surviv-hud-line);
+    color: var(--surviv-hud-text);
+    border-radius: 12px;
+    box-shadow: 0 16px 54px #0008;
+}
+.surviv-game-page .surviv-full-map-heading > strong { color: var(--surviv-hud-text); }
+.surviv-game-page .surviv-full-map-help { color: var(--surviv-hud-muted); }
+.surviv-game-page .surviv-full-map-heading > span:not(.surviv-full-map-drop-legend) { color: var(--surviv-hud-muted); }
+.surviv-game-page .surviv-full-map-heading button:focus-visible {
+    outline: 2px solid var(--surviv-hud-accent);
+    outline-offset: 2px;
+}
+
+@media (max-height: 500px) {
+    .surviv-game-page .surviv-zone-warning { font-size: .59rem; }
+    .surviv-game-page .surviv-zone-warning-icon { width: 15px; height: 15px; }
+}
+
+.surviv-game-page .surviv-full-map-canvas.is-waypoint-ready { cursor: crosshair; }
+.surviv-game-page .surviv-full-map-help {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5px 10px;
+    min-height: 34px;
+    text-align: left;
+}
+.surviv-waypoint-clear {
+    min-height: 27px;
+    padding: 3px 7px;
+    border: 1px solid var(--surviv-hud-line);
+    border-radius: 5px;
+    background: #d3c4ff15;
+    color: var(--surviv-hud-accent);
+    cursor: pointer;
+    font: 650 .65rem var(--ui, sans-serif);
+}
+.surviv-waypoint-clear:focus-visible { outline: 2px solid var(--surviv-hud-accent); outline-offset: 2px; }
+
+.surviv-game-page .surviv-waypoint-guide {
+    position: absolute;
+    z-index: 45;
+    top: 154px;
+    left: max(14px, env(safe-area-inset-left));
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 9px;
+    pointer-events: none;
+    border: 1px solid var(--surviv-hud-line);
+    border-radius: 6px;
+    background: var(--surviv-hud-surface);
+    color: var(--surviv-hud-accent);
+    box-shadow: var(--surviv-hud-shadow);
+    font: 650 .66rem/1.1 var(--ui, sans-serif);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.surviv-waypoint-guide strong { color: var(--surviv-hud-text); margin-right: 3px; }
+.game-viewport--mobile.surviv-game-page .surviv-waypoint-guide {
+    top: 90px;
+    left: max(8px, env(safe-area-inset-left));
+    gap: 4px;
+    padding: 4px 5px;
+}
+
+@media (pointer: coarse), (max-height: 560px) {
+    .surviv-game-page .surviv-full-map-shell {
+        width: min(88vmin, 620px, calc(var(--game-viewport-height, 100dvh) - 92px));
+    }
+    .surviv-waypoint-clear { min-height: 34px; }
+}

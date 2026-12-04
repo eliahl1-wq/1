@@ -10,7 +10,10 @@ import { survivTouchFire } from '../mobilePointer.js';
 import { drawFarmerOutfit, drawFarmerHat } from '../../constants/signatureSkins.js';
 import { confirmedContactTrace, ingestAirdropTimers, ingestCombatEvents, ingestExplosionEvents } from './worldEvents.js';
 import { presentBRZone } from './brZonePresentation.js';
-import { drawCraftedFurniture, drawCraftedFixtures, drawRoofCourses, drawRoofWingRelief, drawInteriorAccessories } from './architectureArt.js';
+import {
+    drawCraftedFurniture, drawCraftedFixtures, drawRoofCourses, drawRoofWingRelief,
+    drawInteriorAccessories, drawDestinationRoof, drawDestinationFloorMarkings,
+} from './architectureArt.js';
 import { drawCraftedOutdoorProp } from './outdoorPropArt.js';
 import { SURVIV_RARITY_COLORS } from './lootConfig.js';
 import { drawCashoutProgressRing, CASHOUT_HOLD_MS } from '../cashoutRing.js';
@@ -45,6 +48,7 @@ import {
     getSurvivWeaponVisualProfile,
 } from './weaponVisuals.js';
 import { stabilizeHouseSelection } from './houseTransition.js';
+import { grenadeSnapshotBounced, lootBurstPosition, projectileLeadTicks } from './physicsPresentation.js';
 import { appendHouseFootprintPath, buildVisibilityRayIndex, castVisibilityRay, getHouseBoundarySegments } from './visibilityGeometry.js';
 import { buildRenderSpatialIndex, queryRenderSpatialIndex } from './renderSpatialIndex.js';
 import { advanceWalkPose, didCompleteReload, isSameEquippedWeapon, localPresentationAim, stableActionDeadline, weaponFirePose } from './playerPresentation.js';
@@ -2928,11 +2932,13 @@ export class SurvivRenderer {
                     targetY: bullet.y,
                     vx: Number(bullet.vx) || 0,
                     vy: Number(bullet.vy) || 0,
+                    bounceCount: Number(bullet.bounceCount) || 0,
                     receivedAt,
                 });
                 continue;
             }
-            if (Math.hypot(bullet.x - previous.x, bullet.y - previous.y) > 220) {
+            if (grenadeSnapshotBounced(bullet, previous)
+                || Math.hypot(bullet.x - previous.x, bullet.y - previous.y) > 220) {
                 previous.x = bullet.x;
                 previous.y = bullet.y;
             }
@@ -2940,6 +2946,7 @@ export class SurvivRenderer {
             previous.targetY = bullet.y;
             previous.vx = Number(bullet.vx) || 0;
             previous.vy = Number(bullet.vy) || 0;
+            previous.bounceCount = Number(bullet.bounceCount) || 0;
             previous.receivedAt = receivedAt;
         }
         this._confirmedLocalShotWeaponTypes = confirmedLocalShotWeaponTypes;
@@ -2955,7 +2962,7 @@ export class SurvivRenderer {
             const state = this._interpBullets.get(bullet.id);
             if (!state) continue;
             // Bullet velocity is expressed per 40 Hz simulation step.
-            const leadTicks = clamp((now - state.receivedAt) / 25, 0, 1.15);
+            const leadTicks = projectileLeadTicks(bullet, now - state.receivedAt);
             const targetX = state.targetX + state.vx * leadTicks;
             const targetY = state.targetY + state.vy * leadTicks;
             state.x = lerp(state.x, targetX, alpha);
@@ -6344,6 +6351,9 @@ export class SurvivRenderer {
                 town: { main: '#69766c', dark: '#566259', line: 'rgba(220,234,222,0.09)' },
                 house: { main: '#6d766e', dark: '#59635b', line: 'rgba(224,236,226,0.08)' },
                 casino: { main: '#5d504d', dark: '#443a3a', line: 'rgba(232,205,155,0.10)' },
+                canalPump: { main: '#607477', dark: '#465b60', line: 'rgba(198,219,218,0.12)' },
+                rangerPost: { main: '#846b50', dark: '#675540', line: 'rgba(238,212,175,0.13)' },
+                marketHall: { main: '#8a7b65', dark: '#665b4c', line: 'rgba(248,225,172,0.14)' },
                 'residence-sage': { main: '#788174', dark: '#5b6459', line: 'rgba(232,239,218,0.11)' },
                 'residence-blue': { main: '#71808a', dark: '#53616b', line: 'rgba(220,235,240,0.11)' },
                 'residence-cream': { main: '#837d6c', dark: '#655f52', line: 'rgba(246,232,198,0.11)' },
@@ -6361,7 +6371,7 @@ export class SurvivRenderer {
             const militaryInterior = ['military', 'bunker', 'prison'].includes(o.landmarkType)
                 || ['armory', 'barracks'].includes(o.role);
             const industrialInterior = labInterior || militaryInterior
-                || ['warehouse', 'ironworks'].includes(o.variant)
+                || ['warehouse', 'ironworks', 'canalPump'].includes(o.variant)
                 || ['garage', 'utility', 'workshop', 'sawmill', 'engineShop'].includes(o.role);
             const farmInterior = ['farm', 'orchard'].includes(o.landmarkType);
             const fc = prisonInterior
@@ -6381,7 +6391,7 @@ export class SurvivRenderer {
             // homes use staggered boards so every building is not the same grid.
             ctx.strokeStyle = fc.line;
             ctx.lineWidth = 1;
-            const tiled = industrialInterior || o.variant === 'brick';
+            const tiled = industrialInterior || o.variant === 'brick' || o.variant === 'marketHall';
             const tileStep = o.variant === 'ironworks' ? 72 : o.variant === 'warehouse' ? 62 : 54;
             if (tiled) {
                 let row = 0;
@@ -6415,6 +6425,7 @@ export class SurvivRenderer {
                     }
                 }
             }
+            drawDestinationFloorMarkings(ctx, o.w, o.h, o.variant);
             // Room-specific floor treatment makes the generated plan read like
             // a house blueprint: runners connect doors, rugs anchor living and
             // sleeping rooms, while utility rooms retain hard-wearing tile.
@@ -6556,7 +6567,7 @@ export class SurvivRenderer {
                         ctx.lineTo(roomX + rugW * 0.38, roomY + stripe * rugH);
                         ctx.stroke();
                     }
-                } else if (['kitchen', 'bathroom', 'pantry', 'laundry', 'storage', 'stockroom', 'shop-front', 'workshop', 'control-room', 'loading-bay', 'factory-floor'].includes(room.variant)) {
+                } else if (['kitchen', 'bathroom', 'pantry', 'laundry', 'storage', 'stockroom', 'shop-front', 'workshop', 'control-room', 'loading-bay', 'factory-floor', 'machine-room'].includes(room.variant)) {
                     ctx.fillStyle = 'rgba(24,30,31,0.10)';
                     roundRect(ctx, roomX - insetW / 2, roomY - insetH / 2, insetW, insetH, 3);
                     ctx.fill();
@@ -6670,6 +6681,9 @@ export class SurvivRenderer {
                 brick: { main: '#835447', dark: '#5d3931', highlight: 'rgba(235,194,169,0.13)' },
                 lodge: { main: '#53614b', dark: '#354137', highlight: 'rgba(203,220,177,0.12)' },
                 casino: { main: '#5a343d', dark: '#38242b', highlight: 'rgba(230,194,109,0.18)' },
+                canalPump: { main: '#526b71', dark: '#374c53', highlight: 'rgba(194,226,223,0.18)' },
+                rangerPost: { main: '#745c44', dark: '#4d4034', highlight: 'rgba(236,212,167,0.18)' },
+                marketHall: { main: '#916d54', dark: '#624d3e', highlight: 'rgba(242,211,153,0.18)' },
                 'residence-sage': { main: '#71806b', dark: '#4f5e4d', highlight: 'rgba(224,239,210,0.16)' },
                 'residence-blue': { main: '#637987', dark: '#465b67', highlight: 'rgba(216,238,246,0.16)' },
                 'residence-cream': { main: '#93866d', dark: '#6b604d', highlight: 'rgba(252,235,196,0.17)' },
@@ -6782,7 +6796,7 @@ export class SurvivRenderer {
             ctx.shadowColor = 'transparent';
             ctx.shadowOffsetX = 0;
             ctx.shadowOffsetY = 0;
-            const furnitureVariant = kind === 'machine' ? 'machine' : o.variant;
+            const furnitureVariant = kind === 'machine' && o.variant !== 'pumpAssembly' ? 'machine' : o.variant;
             drawFurnitureTopDown(ctx, o, furnitureVariant);
         } else if (kind === 'tree') {
             const r = Math.max(o.w, o.h) / 2;
@@ -8209,11 +8223,9 @@ export class SurvivRenderer {
             ? clamp((this._frameNow - l._burstStartedAt) / burstDuration, 0, 1)
             : 1;
         const burstEase = 1 - Math.pow(1 - burstT, 3);
-        const arcHeight = l.type === 'weapon' ? 44 : 32;
-        const drawX = isBursting ? lerp(l.spawnX, l.x, burstEase) : l.x;
-        const drawY = isBursting
-            ? lerp(l.spawnY, l.y, burstEase) - Math.sin(burstT * Math.PI) * arcHeight
-            : l.y;
+        const burstPosition = isBursting ? lootBurstPosition(l, burstT) : l;
+        const drawX = burstPosition.x;
+        const drawY = burstPosition.y;
         const landingBounce = burstT > 0.72
             ? Math.sin(((burstT - 0.72) / 0.28) * Math.PI) * 0.16
             : 0;
@@ -9504,6 +9516,11 @@ export class SurvivRenderer {
         roundRect(ctx, -hw - 7, -hh - 7, o.w + 14, o.h + 14, 9);
         ctx.fill();
         ctx.restore();
+
+        if (drawDestinationRoof(ctx, o.w, o.h, variant)) {
+            ctx.restore();
+            return;
+        }
 
         if (variant === 'greenhouse') {
             const glass = ctx.createLinearGradient(-hw, -hh, hw, hh);

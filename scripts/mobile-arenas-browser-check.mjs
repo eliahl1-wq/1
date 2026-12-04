@@ -1,7 +1,7 @@
 // Real React + Socket.IO + isolated guest-demo server. No accounts or funds.
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const origin = 'http://127.0.0.1:5176';
+const origin = process.env.MOBILE_ARENA_TEST_ORIGIN || 'http://127.0.0.1:5176';
 const api = 'http://127.0.0.1:5071';
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE
     ? { executablePath: process.env.CHROME_EXECUTABLE } : {}) });
@@ -50,6 +50,18 @@ try {
         const { sent, received } = wireMessages(page);
         await page.goto(origin + path);
         await until(() => received.some(([event]) => event === 'welcome'), `${mode} did not join`);
+        const leaderboard = page.getByRole('region', { name: 'Leaderboard' });
+        await leaderboard.waitFor();
+        assert.equal(await leaderboard.getAttribute('class'), 'arena-leaderboard');
+        assert.ok(await leaderboard.locator('li:visible').count() <= 4, `${mode} mobile leaderboard is compact`);
+        if (mode === 'surviv') {
+            const map = page.getByRole('dialog', { name: 'Full match map' });
+            await page.getByRole('button', { name: 'Map', exact: true }).click();
+            await map.waitFor();
+            assert.equal(await map.locator('.surviv-full-map-shell').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(27, 27, 34)');
+            await map.getByRole('button', { name: 'Close map' }).click();
+            await map.waitFor({ state: 'hidden' });
+        }
         assert.equal(await page.getByRole('region', { name: 'Match chat' }).count(), 0);
         const cdp = await context.newCDPSession(page);
         const touch = (type, touchPoints = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });

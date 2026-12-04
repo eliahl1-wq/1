@@ -114,7 +114,8 @@ export default function GameResultModal({
 }) {
     const isWin = type === 'cashout';
     const titleId = useId();
-    const title = isWin ? (demoRound ? 'Demo complete' : retainedForClaim ? 'Cashout Saved!' : 'Cashout Successful!') : 'Game over';
+    const savedForClaim = !demoRound && retainedForClaim;
+    const title = isWin ? (savedForClaim ? 'Cashout Saved!' : 'Cashout Successful!') : 'Game over';
     const [currency] = useBalanceCurrency();
     const [fallbackSolPrice, setFallbackSolPrice] = useState(0);
     const providedPrice = Number(solPrice);
@@ -192,13 +193,13 @@ export default function GameResultModal({
 
                 <header className="game-result-heading">
                     <MatchSignal icon={isWin ? 'crown' : 'flag'} motion={isWin ? 'celebrate' : 'settle'} />
-                    <div><span className="match-scene__eyebrow">{modeLabel} · {demoRound ? 'Free Demo' : isWin ? 'Cashout' : 'Eliminated'}</span>
+                    <div><span className="match-scene__eyebrow">{modeLabel} · {isWin ? 'Cashout' : demoRound ? 'Free Demo' : 'Eliminated'}</span>
                         <h2 id={titleId} className="game-result-title">{title}</h2></div>
                 </header>
 
                 {isWin ? (
                     <>
-                        <p className="game-result-label">{demoRound ? 'Simulated cashout' : retainedForClaim ? 'Available in Rewards' : 'Amount Received'}</p>
+                        <p className="game-result-label">{savedForClaim ? 'Available in Rewards' : 'Amount Received'}</p>
                         <div className="game-result-amount">
                             {showSol ? <><SolLogo size={28} />{formattedAmountSol}</> : `$${displayAmount.toFixed(2)}`}
                         </div>
@@ -207,7 +208,7 @@ export default function GameResultModal({
                                 ? `$${displayAmount.toFixed(2)}`
                                 : <><SolLogo size={12} />{formattedAmountSol}</>}
                         </p>}
-                        {retainedForClaim && (
+                        {savedForClaim && (
                             <p className="game-result-caption">House liquidity was temporarily low, so the full amount was saved for claim instead of being reduced.</p>
                         )}
 
@@ -234,7 +235,7 @@ export default function GameResultModal({
                             </div>
                         </div>
 
-                        {!demoRound && <div className="game-result-wallet">
+                        {demoRound ? <p className="game-result-caption">Free Demo · No SOL transferred</p> : <div className="game-result-wallet">
                             <WalletIcon />
                             <span>
                                 {showSol
