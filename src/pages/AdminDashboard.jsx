@@ -11,6 +11,7 @@ import AdminGrowthPanel from '../components/AdminGrowthPanel';
 import AdminWalletsPanel from '../components/AdminWalletsPanel';
 import '../styles/ui.css';
 import OverviewBreakdownChart from '../components/OverviewBreakdownChart';
+import { AdminAccountBehavior, AdminDevice, AdminLiveVisitors } from '../components/AdminPlayerInsights';
 import { API_URL } from '../utils/apiBase';
 
 const API_BASE = API_URL;
@@ -1080,6 +1081,7 @@ function UserDetailModal({ userId, fetchAdmin, onClose, onExclude, onRestore, on
                         <div className="admin-user-modal-body">
                             {subTab === 'overview' && (
                                 <div style={{ display: 'grid', gap: '16px', fontSize: '0.82rem' }}>
+                                    <AdminAccountBehavior behavior={detail.behavior} modeLabel={overviewModeLabel} />
                                     <section style={{ padding: '16px', border: '1px solid rgba(99,102,241,.35)', borderRadius: 'var(--r-xl)', background: 'rgba(99,102,241,.07)' }}>
                                         <p className="label" style={{ marginBottom: '8px' }}>Visual wallet balance</p>
                                         <p style={{ margin: '0 0 12px', color: 'var(--text-2)', fontSize: '0.76rem', lineHeight: 1.5 }}>
@@ -1357,6 +1359,7 @@ export default function AdminDashboard() {
     const [selectedTxIds, setSelectedTxIds] = useState(new Set());
     const [selectedUserIds, setSelectedUserIds] = useState(new Set());
     const [splTokenScan, setSplTokenScan] = useState(null);
+    const [splExpanded, setSplExpanded] = useState(false);
     const [splTokenScanning, setSplTokenScanning] = useState(false);
     const [splTokenTransferring, setSplTokenTransferring] = useState(false);
     const [splTokenSelection, setSplTokenSelection] = useState(new Set());
@@ -1387,6 +1390,7 @@ export default function AdminDashboard() {
     const [adminIssueSummary, setAdminIssueSummary] = useState({ totalOpen: 0, critical: 0, error: 0, warning: 0, byCategory: {} });
     const [adminIssuesLoading, setAdminIssuesLoading] = useState(false);
     const [adminIssueStatus, setAdminIssueStatus] = useState('open');
+    const [adminIssueSeverity, setAdminIssueSeverity] = useState('all');
     const [adminIssueCategory, setAdminIssueCategory] = useState('all');
     const [adminIssuesCompatibilityNotice, setAdminIssuesCompatibilityNotice] = useState('');
     const [adminIssueSearch, setAdminIssueSearch] = useState('');
@@ -1597,6 +1601,7 @@ export default function AdminDashboard() {
         if (!silent) setAdminIssuesLoading(true);
         try {
             const params = new URLSearchParams({ status: adminIssueStatus, limit: '200' });
+            if (adminIssueSeverity !== 'all') params.set('severity', adminIssueSeverity);
             if (adminIssueCategory !== 'all') params.set('category', adminIssueCategory);
             let data;
             try {
@@ -1641,7 +1646,7 @@ export default function AdminDashboard() {
         } finally {
             if (!silent) setAdminIssuesLoading(false);
         }
-    }, [fetchAdmin, adminIssueStatus, adminIssueCategory]);
+    }, [fetchAdmin, adminIssueStatus, adminIssueCategory, adminIssueSeverity]);
 
     const fetchRewardOwnership = useCallback(async () => {
         setRewardOwnershipLoading(true);
@@ -2280,9 +2285,9 @@ export default function AdminDashboard() {
     splManualScanRef.current = scanAllSplTokens;
     splAutoRefreshRef.current = () => scanAllSplTokens({ silent: true, cachedOnly: true });
     useEffect(() => {
-        if (tab !== 'users') return;
+        if (tab !== 'users' || !splExpanded) return;
         if (!splTokenScan && !splScanRunningRef.current) splAutoRefreshRef.current?.();
-    }, [tab]);
+    }, [tab, splExpanded]);
 
     const transferSelectedSplTokens = async () => {
         const positions = (splTokenScan?.accounts || []).flatMap(account => (account.tokens || []).map(tokenBalance => ({
@@ -2397,8 +2402,8 @@ export default function AdminDashboard() {
     const issueNeedle = adminIssueSearch.trim().toLowerCase();
     const issueMatches = item => !issueNeedle || [item.title, item.message, item.code, item.username, item.category, item.sourceWallet]
         .some(value => String(value || '').toLowerCase().includes(issueNeedle));
-    const matchingRewardAlerts = rewardAlerts.filter(issueMatches);
-    const matchingAdminIssues = adminIssues.filter(issueMatches);
+    const matchingRewardAlerts = adminIssueSeverity === 'all' || adminIssueSeverity === 'warning' ? rewardAlerts.filter(issueMatches) : [];
+    const matchingAdminIssues = adminIssues.filter(issue => (adminIssueSeverity === 'all' || issue.severity === adminIssueSeverity) && issueMatches(issue));
     const ISSUE_PAGE_SIZE = 20;
     const issueTotal = matchingRewardAlerts.length + matchingAdminIssues.length;
     const issueTotalPages = Math.max(1, Math.ceil(issueTotal / ISSUE_PAGE_SIZE));
@@ -2552,12 +2557,18 @@ export default function AdminDashboard() {
                     </div>
                 )}
 
-                <div className="admin-tabs">
+                <label className="admin-section-picker">Dashboard section
+                    <select className="input" value={tab} onChange={event => setTab(event.target.value)}>
+                        {TABS.map(t => <option key={t.id} value={t.id}>{t.label}{t.id === 'issues' && adminIssueSummary.totalOpen > 0 ? ` (${adminIssueSummary.totalOpen})` : ''}</option>)}
+                    </select>
+                </label>
+                <div className="admin-tabs admin-tabs--main" aria-label="Dashboard sections">
                     {TABS.map(t => (
                         <button
                             key={t.id}
                             type="button"
                             className={`tab-btn${tab === t.id ? ' active' : ''}`}
+                            aria-pressed={tab === t.id}
                             onClick={() => setTab(t.id)}
 
                         >
@@ -2768,8 +2779,8 @@ export default function AdminDashboard() {
                             </div>
                             <div className="admin-issues__actions">
                                 <div className="admin-issues__view-toggle" role="group" aria-label="Issue view">
-                                    <button type="button" className={adminIssueStatus === 'open' ? 'is-active' : ''} onClick={() => { setAdminIssueStatus('open'); setAdminIssuePage(1); }}>Open</button>
-                                    <button type="button" className={adminIssueStatus === 'all' ? 'is-active' : ''} onClick={() => { setAdminIssueStatus('all'); setAdminIssuePage(1); }}>History</button>
+                                    <button type="button" className={adminIssueStatus === 'open' ? 'is-active' : ''} onClick={() => { setAdminIssueStatus('open'); setAdminIssueSeverity('all'); setAdminIssuePage(1); }}>Open</button>
+                                    <button type="button" className={adminIssueStatus === 'all' ? 'is-active' : ''} onClick={() => { setAdminIssueStatus('all'); setAdminIssueSeverity('all'); setAdminIssuePage(1); }}>History</button>
                                 </div>
                                 <button type="button" className="btn btn-ghost" disabled={adminIssuesLoading} onClick={() => fetchAdminIssues(false).catch(err => setError(err.message))}>
                                     {adminIssuesLoading ? 'Loading…' : 'Refresh'}
@@ -2778,10 +2789,12 @@ export default function AdminDashboard() {
                         </div>
 
                         <div className="admin-issues__summary">
-                            <article className="is-total"><span>Open</span><strong>{adminIssueSummary.totalOpen}</strong></article>
-                            <article className="is-critical"><span>Critical</span><strong>{adminIssueSummary.critical}</strong></article>
-                            <article className="is-error"><span>Errors</span><strong>{adminIssueSummary.error}</strong></article>
-                            <article className="is-warning"><span>Warnings</span><strong>{adminIssueSummary.warning}</strong></article>
+                            {[['all', 'Open', 'totalOpen'], ['critical', 'Critical', 'critical'], ['error', 'Errors', 'error'], ['warning', 'Warnings', 'warning']].map(([key, label, countKey]) =>
+                                <button key={key} type="button" className={`is-${key === 'all' ? 'total' : key}${adminIssueStatus === 'open' && adminIssueSeverity === key ? ' is-selected' : ''}`}
+                                    aria-pressed={adminIssueStatus === 'open' && adminIssueSeverity === key}
+                                    onClick={() => { setAdminIssueStatus('open'); setAdminIssueSeverity(key); setAdminIssuePage(1); }}>
+                                    <span>{label}</span><strong>{adminIssueSummary[countKey]}</strong>
+                                </button>)}
                         </div>
 
                         <div className="admin-issues__category-tabs" role="tablist" aria-label="Issue category">
@@ -2816,7 +2829,7 @@ export default function AdminDashboard() {
                         {adminIssuesLoading && adminIssues.length === 0 && rewardAlerts.length === 0 ? (
                             <div className="admin-issues__empty">Loading issues…</div>
                         ) : issueTotal === 0 ? (
-                            <div className="admin-issues__empty">{adminIssueSearch ? 'No issues match this search.' : adminIssueStatus === 'open' ? 'No open issues.' : 'No issues have been recorded yet.'}</div>
+                            <div className="admin-issues__empty">{(adminIssueSearch || adminIssueSeverity !== 'all') ? 'No issues match these filters.' : adminIssueStatus === 'open' ? 'No open issues.' : 'No issues have been recorded yet.'}</div>
                         ) : (
                             <div className="admin-issues__list">
                                 {visibleRewardAlerts.map(alert => (
@@ -3052,7 +3065,7 @@ export default function AdminDashboard() {
                             <StatCard
                                 label="Active last 24h"
                                 value={activeUsers?.activeLast24h ?? '—'}
-                                sub="Unique users active today"
+                                sub="Accounts with reported activity in the last 24 hours"
                             />
                         </div>
 
@@ -3095,24 +3108,8 @@ export default function AdminDashboard() {
                             />
                         </Panel>
 
-                        <Panel
-                            title={`Site Visitors (${activeUsers?.sitePresence?.length ?? 0} total)`}
-                            sub={activeUsers?.sitePresence?.length ? 'Users currently active on the website' : 'No recent visitors'}
-                        >
-                            <DataTable
-                                columns={[
-                                    { key: 'username', label: 'Account', render: r => r.username || 'Guest' },
-                                    { key: 'ip', label: 'IP', render: r => <span className="mono">{r.ip}</span> },
-                                    { key: 'country', label: 'Country', render: r => r.country },
-                                    { key: 'page', label: 'Page', render: r => <span className="mono">{r.page}</span> },
-                                    { key: 'gamemode', label: 'Game Mode', render: r => r.gamemode },
-                                    { key: 'userAgent', label: 'Device / Browser', render: r => <span style={{ fontSize: '0.65rem', color: 'var(--text-3)', display: 'block', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.userAgent}>{r.userAgent}</span> },
-                                    { key: 'lastSeen', label: 'Last Seen', render: r => formatRelativeTime(r.lastSeen) },
-                                ]}
-                                rows={activeUsers?.sitePresence || []}
-                                loading={false}
-                                emptyMessage="No site visitors"
-                            />
+                        <Panel title="Live visitors" sub="Recent website presence, grouped by signed-in account or guest browser.">
+                            <AdminLiveVisitors rows={activeUsers?.sitePresence || []} openUser={openUserFromFeed} relativeTime={formatRelativeTime} />
                         </Panel>
 
                         <Panel
@@ -3677,6 +3674,8 @@ export default function AdminDashboard() {
 
                 {tab === 'users' && (
                     <div className="admin-users-stack">
+                    <details className="admin-spl-disclosure" open={splExpanded} onToggle={event => setSplExpanded(event.currentTarget.open)}>
+                        <summary><strong>Token recovery</strong> · Scan and manage SPL balances</summary>
                     <section className="admin-spl-manager">
                         <header className="admin-spl-manager__header">
                             <div>
@@ -3774,6 +3773,7 @@ export default function AdminDashboard() {
                             </>
                         )}
                     </section>
+                    </details>
                     <Panel
                         title={`${userMeta.total} registered accounts`}
                         sub="25 accounts per page · search and filters run on the server for faster loading."
@@ -3847,7 +3847,23 @@ export default function AdminDashboard() {
                         ) : filteredUsers.length === 0 ? (
                             <div style={{ padding: '60px', textAlign: 'center', color: 'var(--text-2)' }}>No users match your search</div>
                         ) : (
-                            <div style={{ overflowX: 'auto' }}>
+                            <>
+                            <ul className="admin-user-mobile" aria-label="Accounts">
+                                {filteredUsers.map(u => {
+                                    const id = String(u.id);
+                                    return <li key={id}>
+                                        <input aria-label={`Select ${u.username}`} type="checkbox" checked={selectedUserIds.has(id)} onChange={() => toggleUserSelection(id)} />
+                                        <div className="admin-user-mobile__account">
+                                            <button type="button" className="admin-link-btn" onClick={() => setSelectedUserId(id)}>{u.username}</button>
+                                            <UserActivityBadge status={u.activityStatus} />
+                                            {u.currentDevice ? <AdminDevice device={u.currentDevice} /> : <small>Last active {formatRelativeTime(u.lastActiveAt)}</small>}
+                                        </div>
+                                        <div className="admin-user-mobile__detail"><strong>{formatUsd(u.balanceUsd)}</strong>
+                                            <small>{u.depositCount || 0} deposits</small>{u.isOwnerAccount && <small>Your account</small>}</div>
+                                    </li>;
+                                })}
+                            </ul>
+                            <div className="admin-user-desktop" style={{ overflowX: 'auto' }}>
                                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
                                     <thead>
                                         <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -3896,7 +3912,7 @@ export default function AdminDashboard() {
                                                         />
                                                     </td>
                                                     <td style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-h)' }}>
-                                                        {u.username}
+                                                        <button type="button" className="admin-link-btn" onClick={event => { event.stopPropagation(); setSelectedUserId(id); }}>{u.username}</button>
                                                         {u.email ? (
                                                             <div style={{ marginTop: '3px', color: 'var(--text-3)', fontSize: '0.68rem', fontWeight: 400 }}>
                                                                 {u.email}
@@ -3931,6 +3947,7 @@ export default function AdminDashboard() {
                                                         ) : u.activityStatus === 'active' ? (
                                                             <span className="mono" style={{ fontSize: '0.68rem' }}>{u.currentPage || 'Website'}</span>
                                                         ) : '—'}
+                                                        {u.currentDevice && <AdminDevice device={u.currentDevice} />}
                                                     </td>
                                                     <td style={{ padding: '12px 16px', color: 'var(--text-2)', fontSize: '0.78rem' }}>{u.createdAt ? formatDate(u.createdAt) : '—'}</td>
                                                     <td style={{ padding: '12px 16px' }}>{formatUsd(u.balanceUsd)}<div style={{ color: 'var(--text-3)', fontSize: '0.68rem' }}>{formatSol(u.balanceSol)}</div></td>
@@ -3947,6 +3964,7 @@ export default function AdminDashboard() {
                                     </tbody>
                                 </table>
                             </div>
+                            </>
                         )}
                         <AdminPager
                             page={userMeta.page}

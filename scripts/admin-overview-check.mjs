@@ -8,6 +8,11 @@ await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true,
     ...(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : {}) });
 const errors = [];
+let requestedSeverity = null;
+let recoveryScans = 0;
+const fixtureUser = { id: 'user-a', username: 'RiverPlayer', email: 'fixture@example.invalid', balanceUsd: 21, balanceSol: .21,
+    activityStatus: 'active', currentDevice: { kind: 'phone', os: 'iOS', browser: 'Chrome' }, depositCount: 2,
+    createdAt: '2026-11-08T14:00:00Z', lastActiveAt: '2026-11-12T14:00:00Z' };
 let legacy = false;
 function overview(days) {
     const daily = Array.from({ length: days }, (_, i) => ({ date: new Date(Date.UTC(2026, 10, 12 - days + 1 + i)).toISOString().slice(0, 10),
@@ -57,7 +62,22 @@ try {
             let data = {};
             if (url.pathname === '/api/me') data = { id: 'fixture', username: 'eli', isAdmin: true, balanceSol: .1, balanceUsd: 10, solPrice: 100 };
             if (url.pathname.endsWith('/overview')) data = overview(Number(url.searchParams.get('days')) || 30);
-            if (url.pathname.endsWith('/active-users')) data = { sitePresence: [{ username: 'Guest' }], currentlyInGame: 3 };
+            if (url.pathname.endsWith('/active-users')) data = { sitePresence: [
+                { id: 'phone', userId: 'user-a', username: 'RiverPlayer', page: '/pre-game', country: 'SE', ip: '192.0.2.1', lastSeen: '2026-11-12T14:00:00Z', device: fixtureUser.currentDevice },
+                { id: 'desktop', username: 'Guest', page: '/shop', country: 'GB', ip: '192.0.2.2', lastSeen: '2026-11-12T14:00:00Z', device: { kind: 'desktop', os: 'Windows', browser: 'Edge' } },
+            ], currentlyInGame: 3 };
+            if (url.pathname.endsWith('/dashboard/users')) data = { users: [fixtureUser], meta: { total: 1, page: 1, totalPages: 1, limit: 25 } };
+            if (url.pathname.endsWith('/dashboard/users/user-a')) data = { user: fixtureUser, stats: {}, rewards: {}, transactions: [], gameHistory: [],
+                behavior: { days: 30, paidEntries: 4, freeEntries: 3, deposits: 2, gameDays: 3, observedDays: 4, mobileDays: 4, desktopDays: 1, topModes: [{ mode: 'agar', entries: 7 }] } };
+            if (url.pathname.includes('/spl-token')) recoveryScans++;
+            if (url.pathname === '/api/admin/issues') {
+                requestedSeverity = url.searchParams.get('severity');
+                data = { summary: { totalOpen: 3, critical: 1, error: 1, warning: 1, byCategory: {} },
+                    issues: [
+                        { _id: 'critical-fixture', title: 'Cashout needs attention', severity: 'critical', status: 'open', category: 'cashout', code: 'fixture_critical' },
+                        ...(requestedSeverity === 'critical' ? [] : [{ _id: 'warning-fixture', title: 'Review advisory', severity: 'warning', status: 'open', category: 'system', code: 'fixture_warning' }]),
+                    ] };
+            }
             return route.fulfill({ json: data });
         }
         return url.origin === origin ? route.continue() : route.abort();
@@ -101,6 +121,28 @@ try {
     await page.screenshot({ path: `${output}/mobile.png`, fullPage: true });
     const overflow = await page.locator('.admin-overview-dashboard').evaluate(el => el.scrollWidth - el.clientWidth);
     assert.ok(overflow <= 1, `dashboard overflows by ${overflow}px`);
+    const sections = page.getByRole('combobox', { name: 'Dashboard section' });
+    await sections.selectOption('users');
+    const accounts = page.getByRole('list', { name: 'Accounts' });
+    await accounts.getByRole('button', { name: 'RiverPlayer' }).waitFor();
+    assert.equal(await page.locator('.admin-spl-disclosure').evaluate(el => el.open), false);
+    assert.equal(recoveryScans, 0);
+    await accounts.getByRole('button', { name: 'RiverPlayer' }).click();
+    await page.getByRole('heading', { name: 'Behavior & devices' }).waitFor();
+    await page.getByText('Mobile/tablet 4 · Desktop 1', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await sections.selectOption('activity');
+    const presence = page.locator('.admin-live-visitors');
+    await presence.getByText('Windows · Edge', { exact: false }).waitFor();
+    assert.equal(await presence.getByText('192.0.2.1', { exact: false }).count(), 0);
+    await presence.getByRole('combobox', { name: 'Device' }).selectOption('phone');
+    assert.equal(await presence.getByText('Windows · Edge', { exact: false }).count(), 0);
+    await presence.getByRole('checkbox', { name: 'Show IPs' }).check();
+    await presence.getByText('192.0.2.1', { exact: false }).waitFor();
+    await sections.selectOption('issues');
+    await Promise.all([page.waitForRequest(request => request.url().includes('severity=critical')), page.getByRole('button', { name: /Critical 1/ }).click()]);
+    await page.getByRole('heading', { name: 'Cashout needs attention' }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Review advisory' }).count(), 0);
     legacy = true;
     await page.evaluate(() => sessionStorage.clear());
     await page.reload();
