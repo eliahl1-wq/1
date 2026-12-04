@@ -1,0 +1,8 @@
+/* Real game help and public links in the guest lobby. */
+.guest-banner-guide { margin-top: 7px; color: var(--text-main, #c0c6d4); font-size: .79rem; line-height: 1.5; }
+.guest-banner-guide summary { cursor: pointer; color: var(--text-h); width: fit-content; }
+.guest-banner-guide h2 { font-size: .86rem; margin: .65rem 0 .1rem; color: var(--text-h); }
+.guest-banner-guide p { margin: 0; }
+.guest-banner-guide nav { display: flex; flex-wrap: wrap; gap: .35rem .85rem; margin-top: .55rem; }
+.guest-banner-guide a, .public-guide-links a { color: var(--text-h); text-decoration: underline; text-underline-offset: .15em; }
+.public-guide-links { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: 1.25rem 0; font-size: .85rem; }

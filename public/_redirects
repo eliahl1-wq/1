@@ -1,0 +1,5 @@
+# The 404 page disables Cloudflare Pages' implicit SPA fallback.
+# Only real app route families may use the private React shell.
+# Cloudflare placeholders support exactly one dynamic path component here.
+/tournaments/:tournamentId/lobby /private-app-shell 200
+/external-games/room/:roomId /private-app-shell 200

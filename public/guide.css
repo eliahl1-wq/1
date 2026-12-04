@@ -1,0 +1,17 @@
+html:has(body > .public-reading) {
+    color-scheme: dark;
+    font-family: system-ui, sans-serif;
+    background: #101117;
+    color: #eef0f6;
+}
+body:has(> .public-reading) { margin: 0; }
+.public-reading { max-width: 46rem; margin: 0 auto; padding: 1.5rem clamp(1.05rem, 5vw, 2.75rem) 2.5rem; line-height: 1.65; color: #eef0f6; background: #101117; }
+.public-reading header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1rem; border-bottom: 1px solid #393b47; padding-bottom: .85rem; }
+.public-reading header a:first-child { font-weight: 750; color: #fff; }
+.public-reading main { padding-block: .8rem 1rem; }
+.public-reading h1 { font-size: clamp(1.85rem, 6vw, 3rem); line-height: 1.17; letter-spacing: -.025em; }
+.public-reading h2 { font-size: 1.2rem; line-height: 1.35; margin: 1.5rem 0 .4rem; }
+.public-reading p { color: #d3d6e0; margin: .55rem 0 1rem; }
+.public-reading a { color: #a7e8d0; text-underline-offset: .19em; }
+.public-reading a:focus-visible { outline: 2px solid #a7e8d0; outline-offset: 3px; }
+.public-reading footer { border-top: 1px solid #393b47; padding-top: 1rem; display: flex; gap: .45rem 1rem; flex-wrap: wrap; }

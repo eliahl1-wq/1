@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "build": "vite build && node scripts/build-search-pages.mjs",
+    "preview": "vite preview",
+    "test:search": "node --test scripts/search-pages.test.mjs"
   },
   "dependencies": {
     "@solana/pay": "^0.2.6",

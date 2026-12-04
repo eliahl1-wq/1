@@ -108,3 +108,14 @@
 /external-games/*
   Cache-Control: no-store
   X-Robots-Tag: noindex, nofollow, noarchive
+
+/private-app-shell
+  Cache-Control: no-store, no-cache, must-revalidate
+  X-Robots-Tag: noindex, nofollow
+
+/surviv-battle-royale
+  Cache-Control: no-store, no-cache, must-revalidate
+  X-Robots-Tag: noindex, nofollow
+
+/guides/*
+  Cache-Control: public, max-age=300
