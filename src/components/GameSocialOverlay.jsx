@@ -240,8 +240,11 @@ export default function GameSocialOverlay({ socket, disabled = false, mobile = f
     const chatEntries = messages.map(entry => {
         const name = value => String(value ?? '').trim() || '???';
         if (!entry.system) return { ...entry, sender: hideNames ? '???' : name(entry.sender) };
-        const victim = hideNames ? '???' : name(entry.victim);
-        const killer = hideNames ? '???' : name(entry.killer);
+        // A running older server and its chat history can still send "Bot"
+        // instead of the anonymous label used by the current server.
+        const killName = value => /^bot$/i.test(name(value)) ? '???' : name(value);
+        const victim = hideNames ? '???' : killName(entry.victim);
+        const killer = hideNames ? '???' : killName(entry.killer);
         const environmental = entry.environmental ?? (surviv && entry.killer === 'Zone');
         const hasKiller = entry.killer && !environmental;
         const result = hasKiller
