@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import '../styles/adminWallets.css';
+import { clashMatchPath } from '../constants/modeCatalog';
 
 const base = '/api/admin/dashboard';
 const sol = value => value == null ? '—' : `${(value / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })} SOL`;
@@ -7,6 +8,14 @@ const usd = value => value == null ? '—' : `$${Number(value).toFixed(2)}`;
 const stamp = value => value ? new Date(value).toLocaleString() : '—';
 const short = value => value ? `${value.slice(0, 5)}…${value.slice(-4)}` : '—';
 const readable = value => value?.replaceAll('_', ' ') || '—';
+const resetBlockers = {
+    test_reset_already_run: 'The one-time reset has already run.',
+    matches_outside_confirmed_test_window: 'There are matches outside the original test window.',
+    escrow_withdrawal_pending: 'An escrow withdrawal is still pending.',
+    match_not_finished: 'A match is still active.',
+    escrow_not_reconciled: 'The original deposits or an earlier settlement could not be verified.',
+    too_many_matches_for_one_reset: 'There are too many matches for a single reset.',
+};
 const txLink = signature => `https://explorer.solana.com/tx/${encodeURIComponent(signature)}`;
 
 function Rows({ values, empty = 'Nothing to show.' }) {
@@ -52,17 +61,55 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
     const detailState = detail?.selected === selected ? detail : null;
     const activityState = activity?.selected === selected && activity.cursor === cursor ? activity : null;
     const escrow = selected === 'clash' ? detailState?.data?.escrow : null;
+    const reconcilingMatches = escrow?.matches?.filter(match => match.reconcilingReset) || [];
+    const visibleClashMatches = escrow?.matches?.filter(match => !match.reconcilingReset) || [];
+    const archivedPendingCount = escrow?.archivedPendingCount ?? reconcilingMatches.length;
+    const activeClashCount = Math.max(0, (escrow?.openCount || 0) - archivedPendingCount);
+    const archivedHeld = escrow?.archivedHeldLamports ?? (archivedPendingCount && activeClashCount === 0 ? escrow?.heldLamports : null);
     const tournament = selected === 'tournament' ? detailState?.data : null;
     const rewards = selected === 'reward' ? detailState?.data : null;
     const reload = () => { setRefresh(n => n + 1); onRefreshBalances(); };
-    async function submit(path, body) {
+    async function submit(path, body, external = false) {
         setBusy(true);
         setAction('');
         try {
-            const data = await fetchAdmin(`${base}/clash-escrow/${path}`, { method: 'POST', body: JSON.stringify(body) });
-            setAction(data.signature ? `Withdrawal queued. Refresh for final status. Signature: ${short(data.signature)}` : 'Refund requested. Funds go back to the original players.');
+            const data = await fetchAdmin(external ? path : `${base}/clash-escrow/${path}`, { method: 'POST', body: JSON.stringify(body) });
+            setAction(data.signature ? `Withdrawal queued. Refresh for final status. Signature: ${short(data.signature)}`
+                : data.recovery === 'owner_test_vault' ? 'Owner test transfer queued. Wait for on-chain confirmation.'
+                : data.recovery === 'recheck' ? 'Match recheck queued. Funds stay reserved until Solana confirms the outcome.'
+                    : data.recovery === 'payout' ? 'Verified payout queued to the recorded winner.'
+                        : data.recovery === 'refund' ? 'Refund queued to the wallets that paid the original stakes.'
+                            : 'Refund requested. Funds go back to the original players.');
         } catch (error) { setAction(error.message); }
         finally { setBusy(false); reload(); }
+    }
+
+    async function resetTestHistory() {
+        const path = '/api/external-games/admin/test-history/reset';
+        const request = body => fetchAdmin(path, { method: 'POST', body: JSON.stringify(body) });
+        setBusy(true);
+        setAction('');
+        let refreshAfter = false;
+        try {
+            const preview = await request({ phase: 'preview' });
+            if (!preview.reviewToken) {
+                const reasons = [...new Set((preview.blockers || []).map(blocker => resetBlockers[blocker.reason] || readable(blocker.reason)))];
+                setAction(reasons.length ? `Test reset blocked: ${reasons.join(' ')}` : 'No Clash test matches to reset.');
+                return;
+            }
+            const pendingEscrow = Number(preview.escrowChecksPending || 0);
+            const summary = pendingEscrow ? ' Any existing Solana transaction is checked separately and is not resent.' : '';
+            if (!window.confirm(`Archive ${preview.count} Clash test match(es) and stop any new match payouts?${summary}
+
+Confirm only if all of these are your tests. This does not send any SOL.`)) return;
+            refreshAfter = true;
+            const result = await request({ phase: 'apply', reviewToken: preview.reviewToken, confirmation: 'RESET OWNER CLASH TESTS' });
+            const escrowNote = result.escrowChecksPending
+                ? ' Escrow reservations are checked separately; refresh the wallet for the available balance.'
+                : result.releasedLamports > 0 ? ` ${sol(result.releasedLamports)} released in the same wallet.` : '';
+            setAction(`Archived ${result.archived} Clash test match(es). No SOL was sent.${escrowNote}`);
+        } catch (error) { setAction(error.message); }
+        finally { setBusy(false); if (refreshAfter) reload(); }
     }
 
     function withdraw() {
@@ -71,8 +118,18 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
         submit('withdraw', { amountLamports: amount, confirmation: 'WITHDRAW CLASH SURPLUS' });
     }
     function refund(match) {
-        const note = window.prompt('Refunds go only to the original players. Enter a reason (at least 8 characters):');
-        if (note?.trim().length >= 8) submit(`matches/${match.id}/refund`, { note: note.trim() });
+        if (!window.confirm('Refund each confirmed stake to the wallet that paid it? Nothing will go to Owner Vault.')) return;
+        submit(`/api/external-games/admin/matches/${encodeURIComponent(match.id)}/recover`,
+            { action: 'refund_original', confirmation: 'REFUND ORIGINAL CLASH STAKES' }, true);
+    }
+
+    function recover(match, action) {
+        if (action === 'approve_verified' && !window.confirm(match.verifiedDecision === 'payout'
+            ? 'Approve the verified payout to the recorded winner? This is not a withdrawal to Owner Vault.'
+            : 'Approve the verified refund to the original players?')) return;
+        if (action === 'owner_test_vault' && !window.confirm('Send these two confirmed owner test stakes to Owner Vault?')) return;
+        submit(`/api/external-games/admin/matches/${encodeURIComponent(match.id)}/recover`,
+            { action, ...(action === 'owner_test_vault' && { confirmation: 'RETURN OWNER TEST STAKES' }) }, true);
     }
 
     return <section className="wallet-admin" aria-label="Wallets">
@@ -92,7 +149,7 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
         {detailsPath && !detailState && <p className="wallet-admin-muted">Loading ownership…</p>}
         {escrow && <div className="wallet-admin-card">
             <div className="wallet-admin-toolbar">
-                <div><h3>Escrow ownership</h3><span className="wallet-admin-muted">{escrow.openCount} unresolved SOL match{escrow.openCount === 1 ? '' : 'es'} ·{' '}
+                <div><h3>Escrow ownership</h3><span className="wallet-admin-muted">{activeClashCount} unresolved SOL match{activeClashCount === 1 ? '' : 'es'} ·{' '}
                     {sol(escrow.heldLamports)} in confirmed stakes · Available: {escrow.availableLamports == null ? 'Locked' : sol(escrow.availableLamports)}</span></div>
                 <button type="button" className="btn btn-ghost" onClick={withdraw} disabled={busy || !detailState.data.dedicated || !(escrow.availableLamports > 0) || escrow.pendingWithdrawal}>
                     Withdraw surplus to Owner Vault
@@ -100,20 +157,45 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
             </div>
             {!detailState.data.dedicated ? <p className="wallet-admin-muted">Withdrawal requires a dedicated Clash Escrow and Owner Vault.</p>
                 : escrow.pendingWithdrawal ? <p className="wallet-admin-muted">Withdrawal pending. Paid matchmaking resumes after reconciliation.</p>
-                    : escrow.availableLamports == null && escrow.openCount > 0 ? <p className="wallet-admin-muted">Surplus is locked while match funding or settlement is uncertain. Verified matches settle automatically; eligible unresolved matches can be refunded below.</p>
+                    : escrow.availableLamports == null && activeClashCount > 0 ? <p className="wallet-admin-muted">Surplus is locked while match funding or settlement is uncertain. Verified matches settle automatically; eligible unresolved matches can be refunded below.</p>
                         : escrow.retainedLamports != null && <p className="wallet-admin-muted">
                             {sol(escrow.retainedLamports)} stays for rent and the refund buffer.
                             {escrow.reservedMatchLamports > 0 && ` An additional ${sol(escrow.reservedMatchLamports)} stays reserved for unresolved matches.`}
                         </p>}
+            {escrow.testResetAvailable === true && detailState.data.dedicated && (
+                <button type="button" className="btn btn-ghost" onClick={resetTestHistory} disabled={busy}>
+                    Reset Clash test history
+                </button>
+            )}
             {action && <p role="status">{action}</p>}
-            {escrow.openCount > 0 && <Rows values={escrow.matches.map(match => <li key={match.id}>
+            {archivedPendingCount > 0 && <p className="wallet-admin-muted">
+                Archived test history is cleared. {archivedHeld == null ? 'A test escrow reservation' : sol(archivedHeld)} remains reserved
+                while an earlier transaction is checked. No new match payment will be sent.
+            </p>}
+            {visibleClashMatches.length > 0 && <Rows values={visibleClashMatches.map(match => <li key={match.id}>
                 <div><strong>{match.players.map(player => player.username || player.name).join(' vs ')}</strong>
                     <small>{match.mode === 'classic-1v1' ? 'Classic 1v1' : 'Triple Draft'} · {readable(match.status)} · {match.players.map(p => `${p.username || p.name}: ${p.funding}`).join(' / ')}</small></div>
                 <span>{sol(match.stakeLamports)} / player</span>
                 <small className="mono">Match ID: {match.id}</small>
-                {match.status === 'awaiting_review' && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => refund(match)}>Refund</button>}
+                <div>
+                    {match.ownerTest && <div>
+                        <small>Owner test consents: {match.ownerTest.confirmations}/2</small>
+                        {match.ownerTest.confirmations < 2 && <a href={clashMatchPath(match.id)} target="_blank" rel="noreferrer">Open match for consent on both accounts</a>}
+                        <button className="btn btn-ghost" type="button" disabled={busy || match.ownerTest.confirmations !== 2 || escrow.pendingWithdrawal}
+                            onClick={() => recover(match, 'owner_test_vault')}>Return test stakes to Owner Vault</button>
+                    </div>}
+                    {match.verifiedDecision && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => recover(match, 'approve_verified')}>
+                        {match.verifiedDecision === 'payout' ? 'Approve verified payout' : 'Approve verified refund'}
+                    </button>}
+                    {match.canRecheck && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => recover(match, 'recheck')}>Recheck locked match</button>}
+                    <button className="btn btn-ghost" type="button" disabled={busy || !match.canRecheck || match.verifiedDecision === 'payout' || escrow.pendingWithdrawal}
+                        onClick={() => refund(match)}>Refund original stakes</button>
+                    {match.status === 'funding_review' && <small>Funding is not confirmed. Recheck before any payout.</small>}
+                    {match.status === 'settlement_review' && <small>Previous payout needs confirmation. Recheck will not create a replacement transfer.</small>}
+                    {match.status === 'refund_fee_buffer_required' && <small>Escrow does not have enough spare SOL for the refund network fee.</small>}
+                </div>
             </li>)} />}
-            {escrow.openCount > escrow.matches.length && <small className="wallet-admin-muted">Showing the latest {escrow.matches.length} unresolved matches.</small>}
+            {activeClashCount > visibleClashMatches.length && <small className="wallet-admin-muted">Showing the latest {visibleClashMatches.length} unresolved matches.</small>}
             {!!escrow.withdrawals.length && <details className="wallet-admin-details"><summary>Owner withdrawal history</summary>
                 <Rows values={escrow.withdrawals.map(row => <li key={row._id}>
                     <div><strong>{sol(row.amount)}</strong><small>{[row.username, stamp(row.createdAt), readable(row.status)].filter(Boolean).join(' · ')}</small></div>

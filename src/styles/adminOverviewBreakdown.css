@@ -1,0 +1,28 @@
+.admin-overview-chart-controls{display:flex;flex-direction:column;align-items:flex-end;gap:7px;min-width:0}
+.admin-overview-chart-controls .admin-overview-segmented{flex-wrap:wrap}
+.admin-overview-chart-controls button:focus-visible,.admin-breakdown select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.admin-breakdown{padding:10px 18px 17px;min-width:0}
+.admin-breakdown__intro{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 12px}
+.admin-breakdown__intro h3{margin:0;color:var(--text-h);font-size:.92rem}
+.admin-breakdown__intro p{margin:5px 0 0;color:var(--text-muted);font-size:.75rem;line-height:1.55}
+.admin-breakdown__intro label{flex-shrink:0;display:grid;gap:4px;color:var(--text-muted);font-size:.73rem}
+.admin-breakdown__intro select{min-height:36px;font-size:.81rem;padding:3px 8px;max-width:100%}
+.admin-breakdown__head{display:flex;flex-wrap:wrap;gap:8px 18px;padding:8px 0;border-block:1px solid var(--border);color:var(--text-muted);font-size:.76rem}
+.admin-breakdown__head strong{color:var(--text-h)}
+.admin-breakdown__rows{display:grid;gap:12px;margin:14px 0 0;padding:0;list-style:none}
+.admin-breakdown__rows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;align-items:center}
+.admin-breakdown__label{overflow-wrap:anywhere;color:var(--text-h);font-size:.8rem;font-weight:650}
+.admin-breakdown__value{display:flex;align-items:baseline;gap:7px;color:var(--text-muted);font-size:.72rem;font-variant-numeric:tabular-nums}
+.admin-breakdown__value strong{color:var(--text-h);font-size:.82rem}
+.admin-breakdown__bar{grid-column:1/-1;height:9px;overflow:hidden;border-radius:20px;background:var(--bg-3)}
+.admin-breakdown__bar i{display:block;height:100%;border-radius:inherit}
+.admin-breakdown__meta{grid-column:1/-1;color:var(--text-muted);font-size:.7rem;text-align:right}
+.admin-breakdown-empty{padding:22px 18px;color:var(--text-muted);font-size:.82rem}
+@media(max-width:680px){
+  .admin-overview-chart-controls{width:100%;align-items:flex-start}
+  .admin-overview-chart-controls button{min-height:34px}
+  .admin-breakdown{padding-inline:14px}
+  .admin-breakdown__intro{flex-direction:column}
+  .admin-breakdown__intro label{width:100%}
+  .admin-breakdown__intro select{min-height:42px}
+}
