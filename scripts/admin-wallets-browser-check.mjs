@@ -23,10 +23,10 @@ try {
             signature, reason: 'Tournament reward claim', username: 'Prize Winner', deltaLamports: -100_000, peers: [],
         }] } });
         if (path.endsWith('/dashboard/clash-escrow')) return route.fulfill({ json: { dedicated: true, escrow: {
-            availableLamports: uncertain || submitted ? null : 77_104_120, heldLamports: resetDone ? 0 : 20_000_000, openCount: resetDone ? 0 : 1, testResetAvailable: !resetDone,
+            availableLamports: uncertain || submitted ? null : 77_104_120, heldLamports: resetDone ? 0 : 20_000_000, openCount: 1, testResetAvailable: !resetDone,
             reservedMatchLamports: uncertain || submitted ? null : 20_000_000,
             destination: address, pendingWithdrawal: submitted, retainedLamports: 2_890_880, withdrawals: submitted ? [{ _id: 'withdrawal', amount: 77_104_120, status: 'pending', signature }] : [],
-            matches: [{ id: 'match', mode: 'classic-1v1', status: uncertain ? 'processing' : 'awaiting_review', stakeLamports: 10_000_000, canRecheck: true, verifiedDecision: uncertain ? null : verifiedDecision, ownerTest: { confirmations: ownerConfirmations }, players: [
+            matches: [{ id: 'match', reconcilingReset: resetDone, mode: 'classic-1v1', status: uncertain ? 'processing' : 'awaiting_review', stakeLamports: 10_000_000, canRecheck: true, verifiedDecision: uncertain ? null : verifiedDecision, ownerTest: { confirmations: ownerConfirmations }, players: [
                 { name: 'Clash Player', funding: 'confirmed' }, { name: 'Rival', funding: 'confirmed' },
             ] }],
         } } });
@@ -40,12 +40,12 @@ try {
             if (payload.phase === 'preview') {
                 resetPreviews++;
                 assert.deepEqual(payload, { phase: 'preview' });
-                return route.fulfill({ json: { count: 2, reviewToken, release: { amountLamports: 20_000_000 } } });
+                return route.fulfill({ json: { count: 2, reviewToken, escrowChecksPending: 1 } });
             }
             resetApplies++;
             assert.deepEqual(payload, { phase: 'apply', reviewToken, confirmation: 'RESET OWNER CLASH TESTS' });
             resetDone = true;
-            return route.fulfill({ json: { archived: 2, releasedLamports: 20_000_000 } });
+            return route.fulfill({ json: { archived: 2, escrowChecksPending: 1 } });
         }
         if (path.endsWith('/clash-escrow/withdraw')) {
             assert.deepEqual(request.postDataJSON(), { confirmation: 'WITHDRAW CLASH SURPLUS', amountLamports: 77_104_120 });
@@ -95,13 +95,15 @@ try {
     assert.equal(recoverCalls, 4);
     const reset = panel.getByRole('button', { name: 'Reset Clash test history' });
     await Promise.all([page.waitForEvent('dialog').then(async dialog => {
-        assert.match(dialog.message(), /2 Clash test match.*0.02 SOL.*same escrow wallet/s);
+        assert.match(dialog.message(), /2 Clash test match.*stop any new match payouts.*not resent/s);
         await dialog.dismiss();
     }), reset.click()]);
     assert.equal(resetApplies, 0);
     await Promise.all([page.waitForEvent('dialog').then(dialog => dialog.accept()), reset.click()]);
-    await panel.getByText('Archived 2 Clash test match(es). 0.02 SOL released', { exact: false }).waitFor();
+    await panel.getByText('Archived 2 Clash test match(es). No SOL was sent.', { exact: false }).waitFor();
     await reset.waitFor({ state: 'hidden' });
+    await panel.getByText('Test history archived. Escrow check only;', { exact: false }).waitFor();
+    assert.equal(await panel.getByRole('button', { name: 'Refund original stakes' }).count(), 0);
     assert.equal(resetPreviews, 2);
     assert.equal(resetApplies, 1);
     page.once('dialog', dialog => dialog.accept());

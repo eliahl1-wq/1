@@ -92,13 +92,17 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
                 setAction(reasons.length ? `Test reset blocked: ${reasons.join(' ')}` : 'No Clash test matches to reset.');
                 return;
             }
-            const amount = sol(preview.release?.amountLamports ?? 0);
-            if (!window.confirm(`Archive ${preview.count} Clash test match(es) and release ${amount} in the same escrow wallet?
+            const pendingEscrow = Number(preview.escrowChecksPending || 0);
+            const summary = pendingEscrow ? ' Any existing Solana transaction is checked separately and is not resent.' : '';
+            if (!window.confirm(`Archive ${preview.count} Clash test match(es) and stop any new match payouts?${summary}
 
 Confirm only if all of these are your tests. This does not send any SOL.`)) return;
             refreshAfter = true;
             const result = await request({ phase: 'apply', reviewToken: preview.reviewToken, confirmation: 'RESET OWNER CLASH TESTS' });
-            setAction(`Archived ${result.archived} Clash test match(es). ${sol(result.releasedLamports ?? 0)} released in the same escrow wallet. No SOL was sent.`);
+            const escrowNote = result.escrowChecksPending
+                ? ' Escrow reservations are checked separately; refresh the wallet for the available balance.'
+                : result.releasedLamports > 0 ? ` ${sol(result.releasedLamports)} released in the same wallet.` : '';
+            setAction(`Archived ${result.archived} Clash test match(es). No SOL was sent.${escrowNote}`);
         } catch (error) { setAction(error.message); }
         finally { setBusy(false); if (refreshAfter) reload(); }
     }
@@ -154,7 +158,7 @@ Confirm only if all of these are your tests. This does not send any SOL.`)) retu
                             {escrow.reservedMatchLamports > 0 && ` An additional ${sol(escrow.reservedMatchLamports)} stays reserved for unresolved matches.`}
                         </p>}
             {escrow.testResetAvailable === true && detailState.data.dedicated && (
-                <button type="button" className="btn btn-ghost" onClick={resetTestHistory} disabled={busy || escrow.pendingWithdrawal}>
+                <button type="button" className="btn btn-ghost" onClick={resetTestHistory} disabled={busy}>
                     Reset Clash test history
                 </button>
             )}
@@ -164,7 +168,7 @@ Confirm only if all of these are your tests. This does not send any SOL.`)) retu
                     <small>{match.mode === 'classic-1v1' ? 'Classic 1v1' : 'Triple Draft'} · {readable(match.status)} · {match.players.map(p => `${p.username || p.name}: ${p.funding}`).join(' / ')}</small></div>
                 <span>{sol(match.stakeLamports)} / player</span>
                 <small className="mono">Match ID: {match.id}</small>
-                <div>
+                {match.reconcilingReset ? <small>Test history archived. Escrow check only; no new match payment will be sent.</small> : <div>
                     {match.ownerTest && <div>
                         <small>Owner test consents: {match.ownerTest.confirmations}/2</small>
                         {match.ownerTest.confirmations < 2 && <a href={clashMatchPath(match.id)} target="_blank" rel="noreferrer">Open match for consent on both accounts</a>}
@@ -180,7 +184,7 @@ Confirm only if all of these are your tests. This does not send any SOL.`)) retu
                     {match.status === 'funding_review' && <small>Funding is not confirmed. Recheck before any payout.</small>}
                     {match.status === 'settlement_review' && <small>Previous payout needs confirmation. Recheck will not create a replacement transfer.</small>}
                     {match.status === 'refund_fee_buffer_required' && <small>Escrow does not have enough spare SOL for the refund network fee.</small>}
-                </div>
+                </div>}
             </li>)} />}
             {escrow.openCount > escrow.matches.length && <small className="wallet-admin-muted">Showing the latest {escrow.matches.length} unresolved matches.</small>}
             {!!escrow.withdrawals.length && <details className="wallet-admin-details"><summary>Owner withdrawal history</summary>
