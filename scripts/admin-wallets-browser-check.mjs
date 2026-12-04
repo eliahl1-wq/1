@@ -102,8 +102,9 @@ try {
     await Promise.all([page.waitForEvent('dialog').then(dialog => dialog.accept()), reset.click()]);
     await panel.getByText('Archived 2 Clash test match(es). No SOL was sent.', { exact: false }).waitFor();
     await reset.waitFor({ state: 'hidden' });
-    await panel.getByText('Test history archived. Escrow check only;', { exact: false }).waitFor();
+    await panel.getByText('Archived test history is cleared.', { exact: false }).waitFor();
     assert.equal(await panel.getByRole('button', { name: 'Refund original stakes' }).count(), 0);
+    assert.equal(await panel.getByText('Clash Player vs Rival', { exact: true }).count(), 0);
     assert.equal(resetPreviews, 2);
     assert.equal(resetApplies, 1);
     page.once('dialog', dialog => dialog.accept());

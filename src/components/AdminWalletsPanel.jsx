@@ -61,6 +61,11 @@ export default function AdminWalletsPanel({ fetchAdmin, balances, selected, onSe
     const detailState = detail?.selected === selected ? detail : null;
     const activityState = activity?.selected === selected && activity.cursor === cursor ? activity : null;
     const escrow = selected === 'clash' ? detailState?.data?.escrow : null;
+    const reconcilingMatches = escrow?.matches?.filter(match => match.reconcilingReset) || [];
+    const visibleClashMatches = escrow?.matches?.filter(match => !match.reconcilingReset) || [];
+    const archivedPendingCount = escrow?.archivedPendingCount ?? reconcilingMatches.length;
+    const activeClashCount = Math.max(0, (escrow?.openCount || 0) - archivedPendingCount);
+    const archivedHeld = escrow?.archivedHeldLamports ?? (archivedPendingCount && activeClashCount === 0 ? escrow?.heldLamports : null);
     const tournament = selected === 'tournament' ? detailState?.data : null;
     const rewards = selected === 'reward' ? detailState?.data : null;
     const reload = () => { setRefresh(n => n + 1); onRefreshBalances(); };
@@ -144,7 +149,7 @@ Confirm only if all of these are your tests. This does not send any SOL.`)) retu
         {detailsPath && !detailState && <p className="wallet-admin-muted">Loading ownership…</p>}
         {escrow && <div className="wallet-admin-card">
             <div className="wallet-admin-toolbar">
-                <div><h3>Escrow ownership</h3><span className="wallet-admin-muted">{escrow.openCount} unresolved SOL match{escrow.openCount === 1 ? '' : 'es'} ·{' '}
+                <div><h3>Escrow ownership</h3><span className="wallet-admin-muted">{activeClashCount} unresolved SOL match{activeClashCount === 1 ? '' : 'es'} ·{' '}
                     {sol(escrow.heldLamports)} in confirmed stakes · Available: {escrow.availableLamports == null ? 'Locked' : sol(escrow.availableLamports)}</span></div>
                 <button type="button" className="btn btn-ghost" onClick={withdraw} disabled={busy || !detailState.data.dedicated || !(escrow.availableLamports > 0) || escrow.pendingWithdrawal}>
                     Withdraw surplus to Owner Vault
@@ -152,7 +157,7 @@ Confirm only if all of these are your tests. This does not send any SOL.`)) retu
             </div>
             {!detailState.data.dedicated ? <p className="wallet-admin-muted">Withdrawal requires a dedicated Clash Escrow and Owner Vault.</p>
                 : escrow.pendingWithdrawal ? <p className="wallet-admin-muted">Withdrawal pending. Paid matchmaking resumes after reconciliation.</p>
-                    : escrow.availableLamports == null && escrow.openCount > 0 ? <p className="wallet-admin-muted">Surplus is locked while match funding or settlement is uncertain. Verified matches settle automatically; eligible unresolved matches can be refunded below.</p>
+                    : escrow.availableLamports == null && activeClashCount > 0 ? <p className="wallet-admin-muted">Surplus is locked while match funding or settlement is uncertain. Verified matches settle automatically; eligible unresolved matches can be refunded below.</p>
                         : escrow.retainedLamports != null && <p className="wallet-admin-muted">
                             {sol(escrow.retainedLamports)} stays for rent and the refund buffer.
                             {escrow.reservedMatchLamports > 0 && ` An additional ${sol(escrow.reservedMatchLamports)} stays reserved for unresolved matches.`}
@@ -163,12 +168,16 @@ Confirm only if all of these are your tests. This does not send any SOL.`)) retu
                 </button>
             )}
             {action && <p role="status">{action}</p>}
-            {escrow.openCount > 0 && <Rows values={escrow.matches.map(match => <li key={match.id}>
+            {archivedPendingCount > 0 && <p className="wallet-admin-muted">
+                Archived test history is cleared. {archivedHeld == null ? 'A test escrow reservation' : sol(archivedHeld)} remains reserved
+                while an earlier transaction is checked. No new match payment will be sent.
+            </p>}
+            {visibleClashMatches.length > 0 && <Rows values={visibleClashMatches.map(match => <li key={match.id}>
                 <div><strong>{match.players.map(player => player.username || player.name).join(' vs ')}</strong>
                     <small>{match.mode === 'classic-1v1' ? 'Classic 1v1' : 'Triple Draft'} · {readable(match.status)} · {match.players.map(p => `${p.username || p.name}: ${p.funding}`).join(' / ')}</small></div>
                 <span>{sol(match.stakeLamports)} / player</span>
                 <small className="mono">Match ID: {match.id}</small>
-                {match.reconcilingReset ? <small>Test history archived. Escrow check only; no new match payment will be sent.</small> : <div>
+                <div>
                     {match.ownerTest && <div>
                         <small>Owner test consents: {match.ownerTest.confirmations}/2</small>
                         {match.ownerTest.confirmations < 2 && <a href={clashMatchPath(match.id)} target="_blank" rel="noreferrer">Open match for consent on both accounts</a>}
@@ -184,9 +193,9 @@ Confirm only if all of these are your tests. This does not send any SOL.`)) retu
                     {match.status === 'funding_review' && <small>Funding is not confirmed. Recheck before any payout.</small>}
                     {match.status === 'settlement_review' && <small>Previous payout needs confirmation. Recheck will not create a replacement transfer.</small>}
                     {match.status === 'refund_fee_buffer_required' && <small>Escrow does not have enough spare SOL for the refund network fee.</small>}
-                </div>}
+                </div>
             </li>)} />}
-            {escrow.openCount > escrow.matches.length && <small className="wallet-admin-muted">Showing the latest {escrow.matches.length} unresolved matches.</small>}
+            {activeClashCount > visibleClashMatches.length && <small className="wallet-admin-muted">Showing the latest {visibleClashMatches.length} unresolved matches.</small>}
             {!!escrow.withdrawals.length && <details className="wallet-admin-details"><summary>Owner withdrawal history</summary>
                 <Rows values={escrow.withdrawals.map(row => <li key={row._id}>
                     <div><strong>{sol(row.amount)}</strong><small>{[row.username, stamp(row.createdAt), readable(row.status)].filter(Boolean).join(' · ')}</small></div>
