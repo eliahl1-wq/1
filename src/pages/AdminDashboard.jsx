@@ -428,7 +428,7 @@ const OVERVIEW_CHART_METRICS = {
     },
     games: {
         label: 'Games',
-        description: 'Recorded game entries split between real-money entries and free play / free tickets.',
+        description: 'Recorded player entries from arenas and completed Clash matches, split into paid and free play.',
         series: [
             { key: 'paidGames', label: 'Real money', color: '#35d69f' },
             { key: 'freeGames', label: 'Free play', color: '#8f78ff' },
@@ -437,7 +437,7 @@ const OVERVIEW_CHART_METRICS = {
     },
     money: {
         label: 'Money',
-        description: 'Daily USD movement. Free play is excluded from played volume.',
+        description: 'Daily USD movement. Free play is excluded from played volume. Clash payouts use their recorded settlement date.',
         series: [
             { key: 'paidVolumeUsd', label: 'Played', color: '#8f78ff' },
             { key: 'cashoutUsd', label: 'Cashed out', color: '#35d69f' },
@@ -597,8 +597,13 @@ function overviewModeLabel(mode) {
         'competitive-slither': 'Slither · Arena',
         'br-agar': 'Agar · Battle Royale',
         'br-slither': 'Slither · Battle Royale',
+        'br-surviv': 'Surviv · Battle Royale',
+        'clash-royale': 'Clash Royale · Triple Draft',
+        'clash-royale-classic': 'Clash Royale · Classic 1v1',
+        unknown: 'Mode not recorded',
+        unrecorded: 'Mode not recorded',
     };
-    return labels[mode] || String(mode || 'Unknown').replace(/-/g, ' ');
+    return labels[mode] || String(mode || 'Mode not recorded').replace(/-/g, ' ');
 }
 
 function OverviewModeBreakdown({ modes = [], onOpenActivity }) {
@@ -606,7 +611,7 @@ function OverviewModeBreakdown({ modes = [], onOpenActivity }) {
     return (
         <section className="admin-overview-card admin-overview-modes">
             <header className="admin-overview-card-header">
-                <div><span>Game mix</span><h2>Most played modes</h2><p>Real-money and free-play sessions stay separated.</p></div>
+                <div><span>Game mix</span><h2>Most played modes</h2><p>Paid and free player entries are shown separately, including completed Clash matches.</p></div>
             </header>
             <div className="admin-overview-mode-list">
                 {modes.length === 0 && <p className="admin-overview-empty">No matches in this period.</p>}
