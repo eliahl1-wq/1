@@ -184,6 +184,7 @@ export default function Game() {
         pendingAtMount?.type === 'cashout' ? pendingAtMount.cashedAmount : null
     ));
     const [cashoutRetainedForClaim, setCashoutRetainedForClaim] = useState(() => !!pendingAtMount?.retainedForClaim);
+    const [cashoutBreakdown, setCashoutBreakdown] = useState(() => pendingAtMount?.breakdown ?? null);
     const [showResultModal, setShowResultModal] = useState(() => !!pendingAtMount);
     const [isSpectating, setIsSpectating] = useState(false);
     const [isRejoining, setIsRejoining] = useState(false);
@@ -745,7 +746,7 @@ export default function Game() {
             })));
         });
 
-        socket.on('cashOutSuccess', ({ amount, gameSessionId, retainedForClaim = false }) => {
+        socket.on('cashOutSuccess', ({ amount, gameSessionId, retainedForClaim = false, breakdown = null }) => {
             if (gameSessionId && activeGameSessionIdRef.current && gameSessionId !== activeGameSessionIdRef.current) {
                 console.warn('Ignored stale cashout result from another game session.');
                 return;
@@ -774,6 +775,7 @@ export default function Game() {
             setSessionStats(stats);
             setCashedAmount(amount);
             setCashoutRetainedForClaim(retainedForClaim);
+            setCashoutBreakdown(breakdown);
             setShowResultModal(true);
             setIsSpectating(false);
             savePendingResult(resultKey, {
@@ -781,6 +783,7 @@ export default function Game() {
                 type: 'cashout',
                 cashedAmount: amount,
                 retainedForClaim,
+                breakdown,
                 ...stats,
             });
             refreshUser?.();
@@ -1367,11 +1370,12 @@ export default function Game() {
                     type={cashedAmount !== null ? 'cashout' : 'death'}
                     amount={cashedAmount ?? undefined}
                     retainedForClaim={cashoutRetainedForClaim}
+                    breakdown={cashoutBreakdown}
                     timeSurvivedMs={sessionStats.timeSurvivedMs}
                     eliminations={sessionStats.eliminations}
                     walletBalanceUsd={user?.balanceUsd ?? (user?.balanceSol ?? 0) * (user?.solPrice ?? 0)}
                     walletBalanceSol={user?.balanceSol ?? user?.balance ?? 0}
-                    solPrice={user?.solPrice || gameSolPrice}
+                    solPrice={gameSolPrice}
                     isJoining={isRejoining}
                     onPlayAgain={handlePlayAgain}
                     onHome={handleLobby}

@@ -251,7 +251,8 @@ export default function SurvivGame() {
     const [brActive, setBRActive] = useState(!isBR);
     const [brResult, setBRResult] = useState(null);
     const balanceCurrency = getStoredBalanceCurrency();
-    const gameSolPrice = Number(user?.solPrice) || 0;
+    const [serverSolPrice, setServerSolPrice] = useState(0);
+    const gameSolPrice = serverSolPrice || Number(user?.solPrice) || 0;
 
     const pendingAtMount = isBR ? null : loadPendingResult(resultKey);
     const demoResultRef = useRef(!!guestDemo || !!pendingAtMount?.demoRound);
@@ -319,6 +320,7 @@ export default function SurvivGame() {
         pendingAtMount?.type === 'cashout' ? pendingAtMount.cashedAmount : null
     ));
     const [cashoutRetainedForClaim, setCashoutRetainedForClaim] = useState(() => !!pendingAtMount?.retainedForClaim);
+    const [cashoutBreakdown, setCashoutBreakdown] = useState(() => pendingAtMount?.breakdown ?? null);
     const [showResultModal, setShowResultModal] = useState(() => !!pendingAtMount);
     const [isSpectating, setIsSpectating] = useState(false);
     const [inventoryDrag, setInventoryDrag] = useState(null);
@@ -956,6 +958,7 @@ export default function SurvivGame() {
 
         socket.on('welcome', (player, world) => {
             if (isBR && world?.mode !== 'br-surviv') return;
+            if (Number(world?.solPrice) > 0) setServerSolPrice(Number(world.solPrice));
             trackArenaWelcome(player, world);
             demoResultRef.current = !!world?.guestDemo || !!(player?.personalFreePlay && !world?.adminFreeSurvivEntry && !world?.tournament);
             const isRejoin = !!world?.rejoin || (isBR && hasJoinedRef.current);
@@ -1166,7 +1169,7 @@ export default function SurvivGame() {
             renderer.setHud({ cashoutEndAt: 0, cashoutSeconds: 0 });
         });
 
-        socket.on('cashOutSuccess', ({ amount, gameSessionId, retainedForClaim = false }) => {
+        socket.on('cashOutSuccess', ({ amount, gameSessionId, retainedForClaim = false, breakdown = null }) => {
             if (gameSessionId && activeGameSessionIdRef.current && gameSessionId !== activeGameSessionIdRef.current) {
                 console.warn('Ignored stale Surviv cashout result from another game session.');
                 return;
@@ -1182,6 +1185,7 @@ export default function SurvivGame() {
             setSessionStats({ timeSurvivedMs: survived, eliminations });
             setCashedAmount(amount);
             setCashoutRetainedForClaim(retainedForClaim);
+            setCashoutBreakdown(breakdown);
             setShowResultModal(true);
             setIsDead(false);
             renderer.clearInput();
@@ -1191,6 +1195,7 @@ export default function SurvivGame() {
                 type: 'cashout',
                 cashedAmount: amount,
                 retainedForClaim,
+                breakdown,
                 timeSurvivedMs: survived,
                 eliminations,
             });
@@ -1896,11 +1901,12 @@ export default function SurvivGame() {
                     type={cashedAmount != null ? 'cashout' : 'death'}
                     amount={cashedAmount}
                     retainedForClaim={cashoutRetainedForClaim}
+                    breakdown={cashoutBreakdown}
                     timeSurvivedMs={sessionStats.timeSurvivedMs}
                     eliminations={sessionStats.eliminations}
                     walletBalanceUsd={user?.balanceUsd ?? 0}
                     walletBalanceSol={user?.balanceSol ?? 0}
-                    solPrice={user?.solPrice ?? 57}
+                    solPrice={gameSolPrice}
                     onPlayAgain={handlePlayAgain}
                     onHome={handleLobby}
                     onSpectate={!cashedAmount && isDead && liveSession ? enterSpectate : undefined}

@@ -776,6 +776,17 @@ body.game-session-active #root {
     flex-shrink: 0;
 }
 
+.game-result-fees {
+    display: grid;
+    gap: 5px;
+    margin: 12px 0 0;
+    padding: 8px 0 0;
+    border-top: 1px solid rgb(255 255 255 / .09);
+    font-size: .73rem;
+    color: var(--text-2);
+}
+.game-result-fees > div { display: flex; justify-content: space-between; gap: 12px; }
+.game-result-fees dd { margin: 0; color: var(--text-h); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .game-result-caption {
     margin: 0 0 22px;
     color: rgba(255, 255, 255, 0.45);

@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { formatGameSolAmount, formatWalletBalanceAmount } from '../utils/displayCurrency.js';
+import { formatBalanceAmount, formatGameSolAmount, formatWalletBalanceAmount } from '../utils/displayCurrency.js';
 import useBalanceCurrency from '../hooks/useBalanceCurrency';
 import { API_URL } from '../utils/apiBase';
 import { playCashoutCountTick } from '../audio/synthSounds.js';
@@ -100,6 +100,7 @@ export default function GameResultModal({
     modeLabel = 'Arenifi arena',
     demoRound = false,
     retainedForClaim = false,
+    breakdown = null,
     timeSurvivedMs = 0,
     eliminations = 0,
     walletBalanceUsd = 0,
@@ -118,7 +119,7 @@ export default function GameResultModal({
     const title = isWin ? (savedForClaim ? 'Cashout Saved!' : 'Cashout Successful!') : 'Game over';
     const [currency] = useBalanceCurrency();
     const [fallbackSolPrice, setFallbackSolPrice] = useState(0);
-    const providedPrice = Number(solPrice);
+    const providedPrice = Number(breakdown?.solPriceUsd || solPrice);
     const hasProvidedPrice = Number.isFinite(providedPrice) && providedPrice > 0;
     const conversionPrice = hasProvidedPrice ? providedPrice : fallbackSolPrice;
     const showSol = currency === 'SOL' && conversionPrice > 0;
@@ -177,11 +178,14 @@ export default function GameResultModal({
         return () => cancelAnimationFrame(frameId);
     }, [isWin, amount]);
 
-    const amountSol = conversionPrice > 0 ? displayAmount / conversionPrice : 0;
+    const amountSol = Number.isFinite(breakdown?.payoutSol)
+        ? (Number(amount) > 0 ? breakdown.payoutSol * Math.min(1, displayAmount / Number(amount)) : 0)
+        : conversionPrice > 0 ? displayAmount / conversionPrice : 0;
     const formattedAmountSol = showSol
         ? formatWalletBalanceAmount(amountSol)
         : formatGameSolAmount(amountSol);
     const formattedWalletSol = formatWalletBalanceAmount(walletBalanceSol);
+    const formatLine = usd => formatBalanceAmount(usd, conversionPrice, currency);
 
     return (
         <div className="game-result-backdrop">
@@ -211,6 +215,12 @@ export default function GameResultModal({
                         {savedForClaim && (
                             <p className="game-result-caption">House liquidity was temporarily low, so the full amount was saved for claim instead of being reduced.</p>
                         )}
+                        {breakdown && <dl className="game-result-fees" aria-label="Cashout breakdown">
+                            <div><dt>Balance before fees</dt><dd>{formatLine(breakdown.grossUsd)}</dd></div>
+                            <div><dt>Cashout fee ({breakdown.feeBps / 100}%)</dt><dd>{breakdown.feeUsd > 0 && '−'}{formatLine(breakdown.feeUsd)}</dd></div>
+                            {breakdown.ledgerShortfallUsd > 0 && <div><dt>Room funding adjustment</dt><dd>−{formatLine(breakdown.ledgerShortfallUsd)}</dd></div>}
+                            {breakdown.liquidityShortfallUsd > 0 && <div><dt>Wallet liquidity adjustment</dt><dd>−{formatLine(breakdown.liquidityShortfallUsd)}</dd></div>}
+                        </dl>}
 
                         <div className="game-result-divider" />
 
