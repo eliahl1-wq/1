@@ -13,6 +13,7 @@ export const lobbyCopy = {
         sections: [
             ['Choose a game', 'In Agar you grow a cell by eating pellets and smaller cells. In Slither you steer a snake and cut off rivals. In Surviv you collect equipment and fight from a top-down view. None of these browser games requires an installation.'],
             ['Free demo vs. SOL matches', 'The demo lets you try the controls without a wallet, account or deposit. Demo balances are not withdrawable. Optional SOL matches are separate and only available in eligible modes.'],
+            ['Which game should I try first?', 'Start with Agar if you prefer a slower build-up and decisions about when to split. Try Slither if you like quick turns and close calls, or Surviv Normal if you want to practice moving between cover and picking up supplies. Use the game links to go straight to the lobby for that mode.'],
         ],
     },
     '/agar': {
@@ -43,6 +44,16 @@ export const lobbyCopy = {
         ],
     },
 };
+
+export const tournamentSummary = [
+    ['Check an event before joining', 'A scheduled event shows a countdown. A live event shows how much time is left, while ended events remain in the list. Use an event’s Rules & Info button to check the fee per attempt, the attempt limit and the prize split.'],
+    ['How the leaderboard works', 'The leaderboard adds the amounts banked across your attempts rather than showing only your best run. A run that ends in death banks nothing for that attempt. Free demos in the main game lobbies are separate and do not count toward tournament standings.'],
+];
+
+export const modeSelectionHelp = [
+    ['Start in a free demo', 'Use the links below to visit the Agar, Slither or Surviv lobby directly. Choose Start Playing in the guest welcome panel to try the controls without a deposit. The Battle Royale queue is separate from the Surviv Normal demo.'],
+    ['Choose by pace', 'Agar rewards picking when to split a cell. In Slither Normal the key is controlling space with a single snake; Slither Arena adds a boundary that closes before reset. Surviv switches to top-down movement, equipment and cover.'],
+];
 
 export const gameModeSummary = [
     ['Agar Normal', 'Collect pellets and absorb smaller cells while avoiding larger ones.'],

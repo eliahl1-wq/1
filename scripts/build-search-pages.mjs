@@ -1,6 +1,6 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { canonicalUrl, SEO, PUBLIC_SEO, breadcrumbSchema } from '../src/utils/seoRoutes.js';
-import { browseGames, gameModeSummary, lobbyCopy, snakeGuide, snakeGuidePath, survivGuide, survivGuidePath } from '../src/utils/searchContent.js';
+import { browseGames, gameModeSummary, modeSelectionHelp, tournamentSummary, lobbyCopy, snakeGuide, snakeGuidePath, survivGuide, survivGuidePath } from '../src/utils/searchContent.js';
 import { FAQ_ITEMS, STEPS, MODES } from '../src/utils/helpContent.js';
 
 const out = new URL('../dist/', import.meta.url);
@@ -39,11 +39,12 @@ function getPublicBody(page) {
     }
     if (path === SEO.gamemodes.path) {
         return heading('Game modes', 'Compare the browser games available on Arenifi.')
-            + sections(gameModeSummary);
+            + sections(gameModeSummary) + sections(modeSelectionHelp);
     }
     if (path === SEO.tournaments.path) {
         return heading('Tournaments', 'Timed competitions with a shared prize pool, limited attempts and live standings.')
-            + '<p>Open the interactive tournament list to see current schedules, entry fees and rules. JavaScript is required to load the live list.</p>';
+            + '<noscript><p>JavaScript is required to load the live event list.</p></noscript>'
+            + sections(tournamentSummary);
     }
     if (path === SEO.howItWorks.path) {
         return heading('How Arenifi works', 'Try a free demo without signing up or depositing. The five steps below explain optional SOL-staked play.')

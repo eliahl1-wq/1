@@ -99,7 +99,7 @@ export const SEO = {
         path: '/guides/surviv-io-alternatives',
     },
     snakeGuide: {
-        tabTitle: 'Games Like Slither.io: 3 Browser Snake Games Compared | Arenifi',
+        tabTitle: 'Games Like Slither.io: 3 Browser Alternatives | Arenifi',
         description: 'Compare Arenifi Slither, Snake.io and Wormate.io. Find out how each browser snake game changes boosting, growth and survival.',
         path: '/guides/games-like-slither-io',
     },

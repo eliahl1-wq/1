@@ -8,6 +8,8 @@ import ProductPageHeader from '../components/ProductPageHeader';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../utils/apiBase';
 import { markActiveTournamentsSeen } from '../utils/tournamentNotifications';
+import { tournamentSummary } from '../utils/searchContent.js';
+import '../styles/searchHelp.css';
 import { setPageSeo, SEO } from '../utils/seo';
 import '../styles/ui.css';
 import '../styles/tournaments.css';
@@ -199,6 +201,10 @@ export default function Tournaments() {
                             </div>
                         </article>
                     ))}
+                </section>
+                <section className="public-page-help" aria-labelledby="tournament-help">
+                    <h2 id="tournament-help">Tournament rules at a glance</h2>
+                    {tournamentSummary.map(([title, copy]) => <div key={title}><h3>{title}</h3><p>{copy}</p></div>)}
                 </section>
             </main>
 
