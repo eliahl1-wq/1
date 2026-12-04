@@ -5,58 +5,8 @@ import AppTopbar from '../components/AppTopbar';
 import AppFooter from '../components/AppFooter';
 import '../styles/ui.css';
 import { setPageSeo, SEO } from '../utils/seo';
-import { ENTRY_TIERS } from '../constants/economy';
 
-const STEPS = [
-    {
-        num: '01',
-        title: 'Create your account',
-        desc: 'Sign up in seconds with email or Google. Your wallet is generated automatically — no seed phrase needed.',
-        icon: '👤',
-    },
-    {
-        num: '02',
-        title: 'Deposit Solana',
-        desc: 'Send SOL to your personal deposit address by copying it or scanning the QR code. Funds appear after Solana confirmation.',
-        icon: '◎',
-    },
-    {
-        num: '03',
-        title: 'Pick a mode & stake',
-        desc: `Choose a game mode, then select free play or an available entry tier ($${ENTRY_TIERS.join(' / $')} for supported normal arenas).`,
-        icon: '⚔',
-    },
-    {
-        num: '04',
-        title: 'Grow & dominate',
-        desc: 'Collect resources, outplay opponents and grow your arena balance. Some modes also use server-controlled bots to keep matches active.',
-        icon: '🎯',
-    },
-    {
-        num: '05',
-        title: 'Cash out anytime',
-        desc: 'In supported modes, hold the cash-out button when you\'re ready. After server confirmation and the displayed fee, the balance is credited to your Arenifi account for withdrawal.',
-        icon: '💰',
-    },
-];
-
-const MODES = [
-    {
-        name: 'Agar Normal',
-        desc: 'Classic blob arena. Grow by eating pellets and other players. Golden blobs are worth extra.',
-        stakes: `$${ENTRY_TIERS.join(' / $')}`,
-    },
-    {
-        name: 'Slither Normal',
-        desc: 'High-stakes snake battles. Trap opponents, grow longer, and cash out your dollar balance.',
-        stakes: `$${ENTRY_TIERS.join(' / $')}`,
-    },
-    {
-        name: 'Slither Arena',
-        desc: 'Competitive mode with shrinking zones and separate stake pools.',
-        stakes: '$2 / $5',
-    },
-];
+import { STEPS, MODES } from '../utils/helpContent.js';
 
 export default function HowItWorks() {
     const navigate = useNavigate();
@@ -75,7 +25,7 @@ export default function HowItWorks() {
                     <p className="label">Guide</p>
                     <h1 className="info-hero-title">How Arenifi works</h1>
                     <p className="info-hero-sub">
-                        Free-play and eligible SOL-staked browser arenas. Five steps from signup to cashout.
+                        Try a free demo without signing up or depositing. The five steps below explain optional SOL-staked play.
                     </p>
                 </div>
 

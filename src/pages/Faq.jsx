@@ -5,48 +5,7 @@ import AppFooter from '../components/AppFooter';
 import '../styles/ui.css';
 import { setPageSeo, SEO, SITE_URL } from '../utils/seo';
 
-const FAQ_ITEMS = [
-    {
-        q: 'Does Arenifi support real-money matches?',
-        a: 'Yes, where staked play is available. You deposit Solana (SOL), choose an eligible entry option and play for an arena balance. Successful cashouts credit your Arenifi account balance, which can then be withdrawn as SOL.',
-    },
-    {
-        q: 'How do I deposit?',
-        a: 'After creating an account, go to the lobby and send SOL to your personal deposit address by copying the address or scanning its QR code.',
-    },
-    {
-        q: 'How does cashing out work?',
-        a: 'While in a supported game, hold the cash-out button for a few seconds. After the server confirms it, your arena balance minus the displayed fee is credited to your Arenifi account. You can then request a withdrawal to a Solana address.',
-    },
-    {
-        q: 'What happens if I die?',
-        a: 'Your arena balance drops on the map as loot for other players to collect. You can re-enter with a new stake, but your previous balance is gone unless someone doesn\'t pick it up before the round resets.',
-    },
-    {
-        q: 'What are the entry tiers?',
-        a: 'Agar and Slither Normal support $5, $10, and $20 entry tiers — each tier has its own player pool. Slither Arena uses $2 and $5 tiers with separate matchmaking.',
-    },
-    {
-        q: 'Do games use bots?',
-        a: 'Some Arenifi modes use server-controlled bots to keep the arena active. Live player counts are shown separately in the mode selector when available.',
-    },
-    {
-        q: 'How are deposits held?',
-        a: 'Arenifi uses custodial deposit wallets and processes withdrawals on Solana. Crypto and custodial services involve risk. Never share your password or wallet secret with anyone claiming to be support.',
-    },
-    {
-        q: 'Which wallets can I deposit from?',
-        a: 'You can send SOL from any Solana wallet to your personal deposit address. No wallet connection is required.',
-    },
-    {
-        q: 'Can I play on mobile?',
-        a: 'Yes. Arenifi works in mobile browsers with touch controls for movement and actions. For the best experience, use landscape mode on larger phones.',
-    },
-    {
-        q: 'How do I contact support?',
-        a: 'Email support@arenifi.fun with your username and a description of the issue, or use the Report bug button for technical problems.',
-    },
-];
+import { FAQ_ITEMS } from '../utils/helpContent.js';
 
 export default function Faq() {
     const [openIndex, setOpenIndex] = useState(0);

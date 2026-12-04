@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Background from '../components/Background';
 import AppTopbar from '../components/AppTopbar';
 import AppFooter from '../components/AppFooter';
@@ -8,6 +8,8 @@ import { useAuth } from '../context/AuthContext';
 import { isBattleRoyaleAvailable } from '../constants/features';
 import { clearClashPregame } from '../constants/modeCatalog';
 import { setPageSeo, SEO } from '../utils/seo';
+import { browseGames, modeSelectionHelp, snakeGuidePath, survivGuidePath } from '../utils/searchContent.js';
+import '../styles/searchHelp.css';
 import { API_URL } from '../utils/apiBase';
 
 export default function Gamemodes() {
@@ -46,6 +48,15 @@ export default function Gamemodes() {
         <main className="page-content mode-catalog-page">
             <ModeCatalog brAvailable={isBattleRoyaleAvailable(!!user?.isAdmin)} externalAccess={user?.externalGamesAccess}
                 externalPublicDemo={user?.externalGamesPublicDemo} players={players} selectedMode={selectedMode} onSelect={select} />
+            <section className="public-page-help" aria-labelledby="game-mode-help">
+                <h2 id="game-mode-help">Which game should I play?</h2>
+                {modeSelectionHelp.map(([title, copy]) => <div key={title}><h3>{title}</h3><p>{copy}</p></div>)}
+            </section>
+            <nav className="public-guide-links" aria-label="Game guides">
+                {browseGames.map(([url, label]) => <Link key={url} to={url}>{label}</Link>)}
+                <a href={snakeGuidePath}>Games like Slither.io</a>
+                <a href={survivGuidePath}>Surviv.io alternatives</a>
+            </nav>
         </main>
         <AppFooter />
     </div>;
