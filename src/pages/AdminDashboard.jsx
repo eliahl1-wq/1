@@ -10,6 +10,7 @@ import TokenLaunchAdminPanel from '../components/TokenLaunchAdminPanel';
 import AdminGrowthPanel from '../components/AdminGrowthPanel';
 import AdminWalletsPanel from '../components/AdminWalletsPanel';
 import '../styles/ui.css';
+import OverviewBreakdownChart from '../components/OverviewBreakdownChart';
 import { API_URL } from '../utils/apiBase';
 
 const API_BASE = API_URL;
@@ -27,7 +28,7 @@ const EMPTY_PREGAME_PLAYING = Object.freeze(Object.fromEntries(PREGAME_PLAYING_M
 
 const ADMIN_OVERVIEW_RANGES = [1, 7, 30, 90];
 const ADMIN_OVERVIEW_RANGE_KEY = 'arenifi.admin.overview.range';
-const ADMIN_OVERVIEW_CACHE_KEY = 'arenifi.admin.overview.cache.v4';
+const ADMIN_OVERVIEW_CACHE_KEY = 'arenifi.admin.overview.cache.v5';
 const ADMIN_OVERVIEW_CACHE_MAX_AGE_MS = 30_000;
 
 function getSavedOverviewRange() {
@@ -452,7 +453,8 @@ const OVERVIEW_CHART_METRICS = {
     },
 };
 
-function OverviewTrendChart({ daily = [], metric = 'games', onMetricChange, rangeDays = 30, refreshing = false }) {
+function OverviewTrendChart({ daily = [], breakdowns, breakdownKey, onBreakdownChange, metric = 'games', onMetricChange, rangeDays = 30, refreshing = false }) {
+    const [view, setView] = useState('timeline');
     const [hoverIndex, setHoverIndex] = useState(null);
     const config = OVERVIEW_CHART_METRICS[metric] || OVERVIEW_CHART_METRICS.games;
     const width = 760;
@@ -496,16 +498,28 @@ function OverviewTrendChart({ daily = [], metric = 'games', onMetricChange, rang
         <section className="admin-overview-chart-card">
             <header className="admin-overview-card-header">
                 <div>
-                    <span>Trend</span>
+                    <span>{view === 'distribution' ? 'Breakdown' : 'Trend'}</span>
                     <h2>Platform activity</h2>
-                    <p>{config.description} {rangeDays === 1 ? 'Today is shown in UTC.' : 'Hover or tap for exact values.'}</p>
+                    <p>{view === 'distribution' ? 'See what makes up the selected period, not how it changes day to day.'
+                        : <>{config.description} {rangeDays === 1 ? 'Today is shown in UTC.' : 'Hover or tap for exact values.'}</>}</p>
                 </div>
-                <div className="admin-overview-segmented" role="group" aria-label="Chart metric">
-                    {Object.entries(OVERVIEW_CHART_METRICS).map(([key, option]) => (
-                        <button key={key} type="button" className={metric === key ? 'is-active' : ''} onClick={() => onMetricChange?.(key)}>{option.label}</button>
-                    ))}
+                <div className="admin-overview-chart-controls">
+                    <div className="admin-overview-segmented" role="group" aria-label="Chart view">
+                        {[['timeline', 'Timeline'], ['distribution', 'Breakdown']].map(([key, label]) => (
+                            <button key={key} type="button" aria-pressed={view === key} className={view === key ? 'is-active' : ''}
+                                onClick={() => { setView(key); setHoverIndex(null); }}>{label}</button>
+                        ))}
+                    </div>
+                    <div className="admin-overview-segmented" role="group" aria-label="Chart metric">
+                        {Object.entries(OVERVIEW_CHART_METRICS).map(([key, option]) => (
+                            <button key={key} type="button" aria-pressed={metric === key} className={metric === key ? 'is-active' : ''}
+                                onClick={() => { setHoverIndex(null); onMetricChange?.(key); onBreakdownChange(null); }}>{option.label}</button>
+                        ))}
+                    </div>
                 </div>
             </header>
+            {view === 'distribution' ? <OverviewBreakdownChart options={breakdowns?.[metric]} selected={breakdownKey}
+                onSelect={onBreakdownChange} refreshing={refreshing} /> : <>
             <div className="admin-overview-chart-summary">
                 {summary.map(series => <span key={series.key}><i style={{ background: series.color }} /><small>{series.label}</small><strong>{series.total == null ? '—' : config.format(series.total)}</strong></span>)}
                 {refreshing && <em>Updating…</em>}
@@ -569,6 +583,7 @@ function OverviewTrendChart({ daily = [], metric = 'games', onMetricChange, rang
                 )}
             </div>
             {daily.length === 0 && <p className="admin-overview-empty">No activity in this period yet.</p>}
+            </>}
         </section>
     );
 }
@@ -1306,6 +1321,12 @@ export default function AdminDashboard() {
     const [overviewRefreshing, setOverviewRefreshing] = useState(false);
     const [overviewUpdatedAt, setOverviewUpdatedAt] = useState(initialOverviewCache?.storedAt || null);
     const [overviewChartMetric, setOverviewChartMetric] = useState('games');
+    const [overviewBreakdownKey, setOverviewBreakdownKey] = useState(null);
+    const selectOverviewMetric = (metric, breakdown) => {
+        setOverviewChartMetric(metric);
+        setOverviewBreakdownKey(breakdown);
+    };
+
     const [activeUsers, setActiveUsers] = useState(null);
     const [users, setUsers] = useState([]);
     const [wallets, setWallets] = useState(null);
@@ -2582,7 +2603,7 @@ export default function AdminDashboard() {
                                     : overviewGrowth ? 'Waiting for the first tracked visit' : 'Starts collecting after the backend update'}
                                 accent="cyan"
                                 selected={overviewChartMetric === 'audience'}
-                                onClick={() => setOverviewChartMetric('audience')}
+                                onClick={() => selectOverviewMetric('audience', 'visitors')}
                             />
                             <OverviewKpiCard
                                 label={`New registrations ${overviewPeriodSuffix}`}
@@ -2594,7 +2615,7 @@ export default function AdminDashboard() {
                                 previousLabel={overviewPreviousLabel}
                                 accent="violet"
                                 selected={overviewChartMetric === 'audience'}
-                                onClick={() => setOverviewChartMetric('audience')}
+                                onClick={() => selectOverviewMetric('audience', 'registrations')}
                             />
                             <OverviewKpiCard
                                 label={`Unique depositors ${overviewPeriodSuffix}`}
@@ -2604,7 +2625,7 @@ export default function AdminDashboard() {
                                 previousLabel={overviewPreviousLabel}
                                 accent="blue"
                                 selected={overviewChartMetric === 'audience'}
-                                onClick={() => setOverviewChartMetric('audience')}
+                                onClick={() => selectOverviewMetric('audience', 'depositors')}
                             />
                             <OverviewKpiCard
                                 label={`First-time depositors ${overviewPeriodSuffix}`}
@@ -2614,7 +2635,7 @@ export default function AdminDashboard() {
                                 previousLabel={overviewPreviousLabel}
                                 accent="pink"
                                 selected={overviewChartMetric === 'audience'}
-                                onClick={() => setOverviewChartMetric('audience')}
+                                onClick={() => selectOverviewMetric('audience', 'firstDepositors')}
                             />
                             <OverviewKpiCard
                                 label={`Games played ${overviewPeriodSuffix}`}
@@ -2625,7 +2646,7 @@ export default function AdminDashboard() {
                                 previousLabel={overviewPreviousLabel}
                                 accent="green"
                                 selected={overviewChartMetric === 'games'}
-                                onClick={() => setOverviewChartMetric('games')}
+                                onClick={() => selectOverviewMetric('games', 'mode')}
                             />
                             <OverviewKpiCard
                                 label={`Played volume ${overviewPeriodSuffix}`}
@@ -2636,7 +2657,7 @@ export default function AdminDashboard() {
                                 previousLabel={overviewPreviousLabel}
                                 accent="amber"
                                 selected={overviewChartMetric === 'money'}
-                                onClick={() => setOverviewChartMetric('money')}
+                                onClick={() => selectOverviewMetric('money', 'played')}
                             />
                             <OverviewKpiCard
                                 label={`Deposits ${overviewPeriodSuffix}`}
@@ -2650,7 +2671,7 @@ export default function AdminDashboard() {
                                 previousLabel={overviewPreviousLabel}
                                 accent="cyan"
                                 selected={overviewChartMetric === 'money'}
-                                onClick={() => setOverviewChartMetric('money')}
+                                onClick={() => selectOverviewMetric('money', 'deposits')}
                             />
                             <OverviewKpiCard
                                 label={`Sweep earnings ${overviewPeriodSuffix}`}
@@ -2661,13 +2682,16 @@ export default function AdminDashboard() {
                                 previousLabel={overviewPreviousLabel}
                                 accent="green"
                                 selected={overviewChartMetric === 'earnings'}
-                                onClick={() => setOverviewChartMetric('earnings')}
+                                onClick={() => selectOverviewMetric('earnings', 'source')}
                             />
                         </div>
 
                         <div className="admin-overview-primary-grid">
                             <OverviewTrendChart
                                 daily={overviewAnalytics.daily || []}
+                                breakdowns={overviewAnalytics.breakdowns}
+                                breakdownKey={overviewBreakdownKey}
+                                onBreakdownChange={setOverviewBreakdownKey}
                                 metric={overviewChartMetric}
                                 onMetricChange={setOverviewChartMetric}
                                 rangeDays={overviewRangeDays}
