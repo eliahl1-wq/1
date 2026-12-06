@@ -6,6 +6,7 @@
 .guest-banner-guide nav { display: flex; flex-wrap: wrap; gap: .35rem .85rem; margin-top: .55rem; }
 .guest-banner-guide a, .public-guide-links a { color: var(--text-h); text-decoration: underline; text-underline-offset: .15em; }
 .public-guide-links { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: 1.25rem 0; font-size: .85rem; }
+.guest-banner-game-links { margin: .55rem 0 .25rem; }
 .public-page-help { max-width: 46rem; margin: 1.5rem 0 1rem; line-height: 1.55; color: var(--text-2); }
 .public-page-help h2 { font-size: 1.1rem; margin: 0 0 .75rem; color: var(--text-h); }
 .public-page-help h3 { font-size: .92rem; margin: .65rem 0 .2rem; color: var(--text-h); }

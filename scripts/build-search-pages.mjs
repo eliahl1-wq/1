@@ -1,6 +1,6 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { canonicalUrl, SEO, PUBLIC_SEO, breadcrumbSchema } from '../src/utils/seoRoutes.js';
-import { browseGames, gameModeSummary, modeSelectionHelp, tournamentSummary, lobbyCopy, snakeGuide, snakeGuidePath, survivGuide, survivGuidePath } from '../src/utils/searchContent.js';
+import { browseGames, clashRoyaleInfo, gameModeSummary, modeSelectionHelp, tournamentSummary, lobbyCopy, snakeGuide, snakeGuidePath, survivGuide, survivGuidePath } from '../src/utils/searchContent.js';
 import { FAQ_ITEMS, STEPS, MODES } from '../src/utils/helpContent.js';
 
 const out = new URL('../dist/', import.meta.url);
@@ -10,6 +10,7 @@ const escape = value => String(value).replace(/[&<>"']/g, char => (
 ));
 const textLink = ([url, label]) => `<a href="${escape(url)}">${escape(label)}</a>`;
 const nav = [
+    ['/login', 'Log in'],
     ['/gamemodes', 'Game modes'],
     ['/tournaments', 'Tournaments'],
     ['/how-it-works', 'How it works'],
@@ -31,6 +32,16 @@ const cleanJson = value => JSON.stringify(value).replaceAll('<', '\\u003c');
 
 function getPublicBody(page) {
     const path = page.path;
+    if (path === SEO.login.path) {
+        return heading('Log in to Arenifi', SEO.login.description)
+            + '<p>Enable JavaScript to sign in with your Arenifi account or Google.</p>'
+            + `<p>New to Arenifi? ${textLink(['/register', 'Create an account'])}.</p>`;
+    }
+    if (path === SEO.clashRoyale.path) {
+        return heading(clashRoyaleInfo.title, clashRoyaleInfo.subtitle)
+            + `<p>${textLink(['/pre-game?mode=clash-royale', 'Open Clash Royale matchmaking'])}</p>`
+            + sections(clashRoyaleInfo.sections);
+    }
     if (lobbyCopy[path]) {
         const { title, subtitle, sections: details } = lobbyCopy[path];
         return heading(title, subtitle)
@@ -124,15 +135,15 @@ const privateShell = {
     path: '/private-app-shell',
 };
 const privatePaths = [
-    '/login', '/register', '/verify-email', '/lobby', '/pre-game',
+    '/register', '/verify-email', '/lobby', '/pre-game',
     '/game', '/slither-game', '/surviv-game', '/transactions', '/profile',
     '/rewards', '/shop', '/br-lobby', '/surviv-battle-royale', '/admin',
     '/admin/sandbox', '/studio/slither', '/studio/slither/render',
-    '/clash-royale', '/external-games', '/affiliate', '/affiliate-program',
+    '/external-games', '/affiliate', '/affiliate-program',
     privateShell.path,
 ];
 for (const path of privatePaths) {
-    const page = [SEO.login, SEO.register, SEO.profile, SEO.transactions, SEO.lobby].find(item => item.path === path);
+    const page = [SEO.register, SEO.profile, SEO.transactions, SEO.lobby].find(item => item.path === path);
     await emit(path, renderPage({ ...privateShell, ...page, path }, '', { privatePage: true }));
 }
 

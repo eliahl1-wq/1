@@ -16,6 +16,9 @@ export default function GuestWelcomeBanner({
                 <p className="guest-banner-tag">Free Demo &amp; SOL arenas</p>
                 <h1 id="guest-welcome-title" className="guest-banner-title">{copy?.title ?? title}</h1>
                 <p className="guest-banner-sub">{copy?.subtitle ?? subtitle}</p>
+                {publicPath === '/' && <nav className="public-guide-links guest-banner-game-links" aria-label="Game lobbies">
+                    {browseGames.map(([url, label]) => <Link key={url} to={url}>{label.split(':', 1)[0]}</Link>)}
+                </nav>}
                 {copy && (
                     <details className="guest-banner-guide">
                         <summary>{publicPath === '/' ? 'Explore the games' : 'Rules and tips'}</summary>
@@ -23,7 +26,7 @@ export default function GuestWelcomeBanner({
                             <div key={heading}><h2>{heading}</h2><p>{copy}</p></div>
                         ))}
                         <nav aria-label="More games and guides">
-                            {browseGames.filter(([url]) => url !== publicPath).map(([url, label]) => (
+                            {publicPath !== '/' && browseGames.filter(([url]) => url !== publicPath).map(([url, label]) => (
                                 <Link key={url} to={url}>{label}</Link>
                             ))}
                             {(publicPath === '/slither' || publicPath === '/') &&
@@ -41,6 +44,7 @@ export default function GuestWelcomeBanner({
                 <Link className="guest-banner-register" to={{ pathname: '/register', search }} onClick={onRegister}>
                     Create Account
                 </Link>
+                <Link className="guest-banner-register" to={{ pathname: '/login', search }}>Log in</Link>
             </div>
         </section>
     );

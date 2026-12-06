@@ -74,6 +74,7 @@ export default function LoginPage() {
             <Background />
             <main className="auth-card">
                 <AuthBrand subtitle="Welcome back." />
+                <h1 className="auth-page-title">Log in to Arenifi</h1>
                 <AuthPanel>
                     <AuthAlert>{error}</AuthAlert>
                     <AuthForm onSubmit={handleLogin}>

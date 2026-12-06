@@ -4,12 +4,23 @@ export const browseGames = [
     ['/agar', 'Agar: grow a cell'],
     ['/slither', 'Slither: grow a snake'],
     ['/surviv', 'Surviv: top-down shooter'],
+    ['/clash-royale', 'Clash Royale: 1v1 matchmaking'],
 ];
+
+export const clashRoyaleInfo = {
+    title: 'Clash Royale 1v1 matchmaking on Arenifi',
+    subtitle: 'Find an opponent on Arenifi, then play the battle in the official Clash Royale app. Choose Classic 1v1 or Triple Draft.',
+    sections: [
+        ['Choose a format', 'Classic 1v1 uses your own deck. Triple Draft has both players select cards before the battle. You need a Clash Royale player tag and the official app; Arenifi does not run the battle in your browser.'],
+        ['How SOL-staked matches work', 'Where paid entry is available, choose a stake in the lobby and accept the match. Both stakes must be confirmed before play. The winner receives the pot less the fee shown for that entry and applicable network fees. Free Demo matches have no stake or withdrawable prize.'],
+        ['How a result is verified', 'Confirm the start with your opponent in the match room and play one friendly battle. Arenifi compares both official battle logs for the players, format and score. Conflicting results do not trigger an automatic winner payout.'],
+    ],
+};
 
 export const lobbyCopy = {
     '/': {
         title: 'Multiplayer browser games on Arenifi',
-        subtitle: 'Play Agar, Slither or Surviv in your browser. Start a free demo without an account or deposit.',
+        subtitle: 'Play Agar, Slither or Surviv in your browser, or find a Clash Royale opponent. Try a browser-game demo without an account or deposit.',
         sections: [
             ['Choose a game', 'In Agar you grow a cell by eating pellets and smaller cells. In Slither you steer a snake and cut off rivals. In Surviv you collect equipment and fight from a top-down view. None of these browser games requires an installation.'],
             ['Free demo vs. SOL matches', 'The demo lets you try the controls without a wallet, account or deposit. Demo balances are not withdrawable. Optional SOL matches are separate and only available in eligible modes.'],
@@ -61,6 +72,7 @@ export const gameModeSummary = [
     ['Slither Arena', 'Play in a circular arena with a shrinking boundary before the round resets.'],
     ['Surviv Normal', 'Loot equipment and fight for position in a top-down arena.'],
     ['Surviv Battle Royale', 'A separate last-player-standing mode. One life and no mid-match cashout.'],
+    ['Clash Royale', 'Find a Classic 1v1 or Triple Draft opponent, then play in the official mobile app.'],
 ];
 
 export const snakeGuide = {

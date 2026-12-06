@@ -14,6 +14,7 @@ const SurvivGame = lazy(loadSurvivGame);
 const SlitherStudio = lazy(() => import('./game/slither/studio/SlitherStudio'));
 const SlitherStudioRender = lazy(() => import('./game/slither/studio/SlitherStudioRender'));
 const Gamemodes = lazy(() => import('./pages/Gamemodes'));
+const ClashRoyaleInfo = lazy(() => import('./pages/ClashRoyaleInfo'));
 const BRLobby = lazy(() => import('./pages/BRLobby'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard.jsx'));
 const HowItWorks = lazy(() => import('./pages/HowItWorks'));
@@ -187,7 +188,7 @@ function App() {
                 <Route path="/br-lobby" element={<PrivateRoute><LazyPage><BRLobby /></LazyPage></PrivateRoute>} />
                 <Route path="/surviv-battle-royale" element={<PreGame />} />
                 <Route path="/admin" element={<AdminRoute><Suspense fallback={<AppLoadingScreen />}><AdminDashboard /></Suspense></AdminRoute>} />
-                <Route path="/clash-royale" element={<LegacyClashRedirect />} />
+                <Route path="/clash-royale" element={<LazyPage><ClashRoyaleInfo /></LazyPage>} />
                 <Route path="/external-games" element={<LegacyClashRedirect />} />
                 <Route path="/external-games/room/:roomId" element={<ClashPrivateRoute><LazyPage><ClashMatchPage /></LazyPage></ClashPrivateRoute>} />
                 <Route path="/how-it-works" element={<LazyPage><HowItWorks /></LazyPage>} />

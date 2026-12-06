@@ -607,6 +607,9 @@ function overviewModeLabel(mode) {
 }
 
 function OverviewModeBreakdown({ modes = [], onOpenActivity }) {
+    const trackedModes = ['clash-royale', 'clash-royale-classic', 'br-surviv', 'br-slither', 'br-agar'];
+    const rows = [...modes, ...trackedModes.filter(key => !modes.some(mode => mode.mode === key))
+        .map(mode => ({ mode, games: 0, paidGames: 0, freeGames: 0, uniquePlayers: 0 }))];
     const maxGames = Math.max(1, ...modes.map(mode => Number(mode.games) || 0));
     return (
         <section className="admin-overview-card admin-overview-modes">
@@ -615,7 +618,7 @@ function OverviewModeBreakdown({ modes = [], onOpenActivity }) {
             </header>
             <div className="admin-overview-mode-list">
                 {modes.length === 0 && <p className="admin-overview-empty">No matches in this period.</p>}
-                {modes.map(mode => (
+                {rows.map(mode => (
                     <button key={mode.mode} type="button" className="admin-overview-mode-row" onClick={onOpenActivity}>
                         <span className="admin-overview-mode-row__name">{overviewModeLabel(mode.mode)}<small>{mode.uniquePlayers} player{mode.uniquePlayers === 1 ? '' : 's'}</small></span>
                         <span className="admin-overview-mode-row__bar"><i style={{ width: `${(mode.games / maxGames) * 100}%` }} /></span>
@@ -626,6 +629,50 @@ function OverviewModeBreakdown({ modes = [], onOpenActivity }) {
             </div>
         </section>
     );
+}
+
+function OverviewMatchActivity({ fetchAdmin, days }) {
+    const [feed, setFeed] = useState(null);
+    const [game, setGame] = useState('clash');
+    const [expanded, setExpanded] = useState(false);
+    const [revision, setRevision] = useState(0);
+    useEffect(() => {
+        let cancelled = false;
+        const abort = new AbortController();
+        const load = () => fetchAdmin(`/api/admin/dashboard/match-activity?days=${days}`, { signal: abort.signal })
+            .then(data => { if (!cancelled) setFeed({ days, data }); })
+            .catch(error => { if (!cancelled) setFeed({ days, error: error.message }); });
+        load();
+        const interval = setInterval(() => { if (!document.hidden) load(); }, 30_000);
+        return () => { cancelled = true; abort.abort(); clearInterval(interval); };
+    }, [days, revision, fetchAdmin]);
+    const current = feed?.days === days ? feed : null;
+    const rows = current?.data?.[game] || [];
+    return <section className="admin-overview-card admin-overview-match-history">
+        <header className="admin-overview-card-header">
+            <div><span>Match history</span><h2>Clash Royale &amp; Battle Royale</h2>
+                <p>Actual match activity, including owner accounts. Separate from the customer statistics above.</p></div>
+            <button type="button" className="admin-overview-refresh" aria-label="Refresh match history" onClick={() => setRevision(n => n + 1)}>↻</button>
+        </header>
+        <div className="admin-overview-segmented admin-overview-match-history__tabs" aria-label="Match history mode">
+            {[['clash', 'Clash Royale'], ['battleRoyale', 'Battle Royale']].map(([key, title]) =>
+                <button key={key} type="button" className={game === key ? 'is-active' : ''} aria-pressed={game === key}
+                    onClick={() => { setGame(key); setExpanded(false); }}>{title}</button>)}
+        </div>
+        <DataTable loading={!current} rows={rows.slice(0, expanded ? 12 : 5)}
+            emptyMessage={current?.error || 'No match activity in this period.'}
+            columns={[
+                { key: 'mode', label: 'Mode', render: row => overviewModeLabel(row.mode) },
+                { key: 'players', label: 'Players', render: row => row.players.join(', ') || '—' },
+                { key: 'status', label: 'Result', render: row => <div className="admin-reward-progress-cell">
+                    <strong>{row.status}</strong><small>{row.winner ? `Winner: ${row.winner} · ` : ''}{row.entry}</small>
+                </div> },
+                { key: 'at', label: 'Time', render: row => formatDate(row.at) },
+            ]} />
+        {rows.length > 5 && <button type="button" className="btn btn-ghost" onClick={() => setExpanded(value => !value)}>
+            {expanded ? 'Show less' : 'Show more matches'}
+        </button>}
+    </section>;
 }
 
 function DataTable({ columns, rows, loading, emptyMessage }) {
@@ -2730,6 +2777,8 @@ export default function AdminDashboard() {
                                 </div>
                             </section>
                         </div>
+
+                        <OverviewMatchActivity fetchAdmin={fetchAdmin} days={overviewRangeDays} />
 
                         <details className="admin-overview-details admin-growth-definitions">
                             <summary><span><strong>How these numbers are counted</strong><small>Data coverage, unique people and money definitions · UTC periods</small></span><i>›</i></summary>

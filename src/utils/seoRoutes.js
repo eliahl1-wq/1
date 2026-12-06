@@ -4,7 +4,6 @@ export const DEFAULT_SOCIAL_IMAGE = `${SITE_URL}/arenifi-logo.png`;
 
 
 const NOINDEX_EXACT_PATHS = new Set([
-    '/login',
     '/register',
     '/verify-email',
     '/lobby',
@@ -33,7 +32,6 @@ export function isNoIndexPath(pathname = '/') {
     return NOINDEX_EXACT_PATHS.has(path)
         || path === '/admin'
         || path === '/studio'
-        || path === '/clash-royale'
         || path === '/external-games'
         || path.startsWith('/external-games/')
         || path.startsWith('/admin/')
@@ -87,7 +85,7 @@ function gameSchema(name, description, path) {
     };
 }
 
-const HOME_DESCRIPTION = 'Play Agar, Slither and Surviv-style multiplayer games on Arenifi. Choose free play or enter SOL-staked matches where available.';
+const HOME_DESCRIPTION = 'Play Agar, Slither and Surviv in your browser, or find a Clash Royale opponent on Arenifi. SOL-staked matches are available in eligible modes.';
 const AGAR_DESCRIPTION = 'Play a free Agar-style cell game in your browser. Eat pellets, grow your cell and use splits to outmaneuver bigger opponents.';
 const SLITHER_DESCRIPTION = 'Play Slither online in a free browser demo. Collect food, boost past rivals and cut across their path without crashing into another snake.';
 const SURVIV_DESCRIPTION = 'Try a free demo of Arenifi Surviv, a top-down browser shooter, and see how Surviv Normal differs from the last-player-standing Battle Royale mode.';
@@ -104,7 +102,7 @@ export const SEO = {
         path: '/guides/games-like-slither-io',
     },
     home: {
-        tabTitle: 'Play Agar & Slither for Money or Free | Arenifi',
+        tabTitle: 'Arenifi | Agar, Slither & Clash Royale with SOL Stakes',
         description: HOME_DESCRIPTION,
         path: '/',
         structuredData: {
@@ -134,9 +132,18 @@ export const SEO = {
         path: '/surviv',
         structuredData: gameSchema('Arenifi Surviv', SURVIV_DESCRIPTION, '/surviv'),
     },
+    clashRoyale: {
+        tabTitle: 'Clash Royale 1v1 with SOL Stakes | Arenifi',
+        description: 'Find a Clash Royale Classic 1v1 or Triple Draft opponent on Arenifi. Learn how optional SOL stakes and match verification work.',
+        path: '/clash-royale',
+        structuredData: {
+            '@context': 'https://schema.org',
+            '@graph': [breadcrumbSchema('Clash Royale', '/clash-royale')],
+        },
+    },
     gamemodes: {
-        tabTitle: 'Arenifi Game Modes | Agar, Slither & Surviv',
-        description: 'Compare Arenifi game modes, live player counts and entry options for Agar, Slither and Surviv.',
+        tabTitle: 'Arenifi Game Modes | Agar, Slither, Surviv & Clash Royale',
+        description: 'Compare Agar, Slither, Surviv and Clash Royale modes on Arenifi. Find lobbies, live player counts and available entry options.',
         path: '/gamemodes',
         structuredData: {
             '@context': 'https://schema.org',
@@ -145,7 +152,7 @@ export const SEO = {
                     '@type': 'CollectionPage',
                     name: 'Arenifi game modes',
                     url: `${SITE_URL}/gamemodes`,
-                    description: 'A catalog of the playable Agar, Slither and Surviv modes on Arenifi.',
+                    description: 'A catalog of Arenifi game modes and Clash Royale matchmaking formats.',
                 },
                 breadcrumbSchema('Game modes', '/gamemodes'),
             ],
@@ -193,7 +200,10 @@ export const SEO = {
         tabTitle: 'Log In | Arenifi',
         description: 'Log in securely to your Arenifi account.',
         path: '/login',
-        noindex: true,
+        structuredData: {
+            '@context': 'https://schema.org',
+            '@graph': [breadcrumbSchema('Log in', '/login')],
+        },
     },
     register: {
         tabTitle: 'Create an Account | Arenifi',
@@ -243,4 +253,4 @@ export const SEO = {
     },
 };
 
-export const PUBLIC_SEO = [SEO.home, SEO.agar, SEO.slither, SEO.surviv, SEO.gamemodes, SEO.tournaments, SEO.howItWorks, SEO.faq, SEO.snakeGuide, SEO.survivGuide];
+export const PUBLIC_SEO = [SEO.home, SEO.login, SEO.agar, SEO.slither, SEO.surviv, SEO.clashRoyale, SEO.gamemodes, SEO.tournaments, SEO.howItWorks, SEO.faq, SEO.snakeGuide, SEO.survivGuide];
