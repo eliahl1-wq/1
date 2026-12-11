@@ -1,0 +1,57 @@
+.game-highlights {
+    position: absolute;
+    z-index: 20;
+    top: max(14px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    pointer-events: none;
+    color: #f4f1f8;
+    font: 600 12px/1.35 system-ui, sans-serif;
+}
+
+.game-highlights button, .game-highlights select, .highlight-preview button,
+.highlight-preview a, button.game-highlights__result {
+    pointer-events: auto;
+    cursor: pointer;
+    background: #222027;
+    color: #eee8ff;
+    border: 1px solid #494052;
+    border-radius: 7px;
+    font: 650 12px/1.2 system-ui, sans-serif;
+    padding: 8px 11px;
+}
+
+.game-highlights button:hover, .highlight-preview a:hover, button.game-highlights__result:hover { background: #322942; }
+.game-highlights button:disabled { opacity: .55; cursor: default; }
+.game-highlights__dot { display: inline-block; border-radius: 50%; width: 7px; height: 7px; margin-right: 4px; background: #ff6078; }
+.game-highlights__menu, .game-highlights__notice {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(250px, 90vw);
+    padding: 12px;
+    background: #1b1920;
+    border: 1px solid #4d405d;
+    border-radius: 9px;
+    box-shadow: 0 8px 32px #0007;
+    pointer-events: auto;
+}
+.game-highlights__menu p, .highlight-preview p { margin: 8px 0; color: #c8c0d0; font-size: 12px; }
+.game-highlights__menu button { margin: 6px 6px 0 0; }
+.game-highlights__fields { display: flex; gap: 10px; }
+.game-highlights__fields label { display: grid; gap: 4px; color: #e0d9eb; }
+.game-highlights__notice { padding: 8px; pointer-events: none; }
+button.game-highlights__result { display: block; margin: 12px auto 0; }
+.highlight-preview { width: min(560px, calc(100vw - 24px)); max-height: 94dvh; padding: 14px; color: #eee8ff; background: #1b1920; border: 1px solid #4d405d; border-radius: 12px; }
+.highlight-preview::backdrop { background: #000a; }
+.highlight-preview header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.highlight-preview video { display: block; object-fit: contain; width: 100%; max-height: 66dvh; background: #101014; margin: 12px 0; }
+.highlight-preview a { display: inline-block; text-decoration: none; }
+@media (pointer: coarse) {
+    .game-highlights { top: max(6px, env(safe-area-inset-top)); }
+    .game-highlights__button { min-height: 36px; }
+}

@@ -1,111 +1,65 @@
+import { analyticsAllowed, analyticsPayload, browserBlocksAnalytics, CONSENT_KEY } from './analyticsPrivacy.js';
+
 const TOKEN = import.meta.env.VITE_MIXPANEL_TOKEN?.trim() || '';
 const API_HOST = import.meta.env.VITE_MIXPANEL_API_HOST?.trim() || '';
-const RECORD_SESSIONS_PERCENT = (() => {
-    const raw = import.meta.env.VITE_MIXPANEL_RECORD_SESSIONS_PERCENT;
-    if (raw === undefined || raw === '') return 0;
-    const n = parseInt(raw, 10);
-    return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;
-})();
-const DEBUG = import.meta.env.DEV || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('mp_debug'));
-
-let initialized = false;
-let mixpanelInstance = null;
 let initializationPromise = null;
+let instance = null;
 
-function logStatus(message, ...args) {
-    if (DEBUG || !TOKEN) {
-        console.log(`[Mixpanel] ${message}`, ...args);
-    }
-}
+export function isMixpanelConfigured() { return Boolean(TOKEN); }
+export function isAnalyticsAllowed() { return analyticsAllowed(globalThis); }
+export function isAnalyticsBlocked() { return browserBlocksAnalytics(globalThis); }
 
-export function isMixpanelConfigured() {
-    return Boolean(TOKEN);
+export function setAnalyticsConsent(enabled) {
+    try { globalThis.localStorage.setItem(CONSENT_KEY, enabled && !isAnalyticsBlocked() ? 'on' : 'off'); } catch { /* fail closed */ }
+    const permitted = isAnalyticsAllowed();
+    if (permitted) void initMixpanel();
+    else instance?.reset();
+    return permitted;
 }
 
 export function initMixpanel() {
-    if (initializationPromise) return initializationPromise;
-    if (!TOKEN) {
-        console.warn('[Mixpanel] VITE_MIXPANEL_TOKEN is missing — analytics events are disabled. Set it in the production frontend environment and redeploy.');
-        return Promise.resolve(null);
-    }
-    initializationPromise = import('mixpanel-browser').then(({ default: mixpanel }) => {
-        const config = {
-            debug: DEBUG,
-            track_pageview: true,
-            persistence: 'localStorage',
-            ignore_dnt: true,
-            batch_requests: true,
-            record_sessions_percent: RECORD_SESSIONS_PERCENT,
-        };
-        if (API_HOST) config.api_host = API_HOST;
-        mixpanel.init(TOKEN, config);
-        mixpanel.register({ platform: 'web' });
-        mixpanelInstance = mixpanel;
-        initialized = true;
-        logStatus('init OK', API_HOST ? `(api_host: ${API_HOST})` : '(US default)', `replay: ${RECORD_SESSIONS_PERCENT}%`);
-        mixpanel.track('app_opened', {
-            platform: 'web',
-            path: typeof window !== 'undefined' ? window.location.pathname : undefined,
+    if (!TOKEN || !isAnalyticsAllowed()) return Promise.resolve(null);
+    if (!initializationPromise) {
+        initializationPromise = import('mixpanel-browser').then(({ default: mixpanel }) => {
+            if (!isAnalyticsAllowed()) {
+                initializationPromise = null;
+                return null;
+            }
+            mixpanel.init(TOKEN, {
+                ...(API_HOST && { api_host: API_HOST }),
+                debug: false,
+                track_pageview: false,
+                autocapture: false,
+                ignore_dnt: false,
+                disable_persistence: true,
+                batch_requests: false,
+                record_sessions_percent: 0,
+                store_google: false,
+                save_referrer: false,
+                ip: false,
+                property_blacklist: [
+                    '$current_url', '$referrer', '$referring_domain', '$initial_referrer', '$initial_referring_domain',
+                    '$browser_version', '$screen_height', '$screen_width', '$device',
+                    'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term',
+                    'gclid', 'dclid', 'fbclid', 'msclkid', 'ttclid',
+                ],
+            });
+            instance = mixpanel;
+            instance.track('app_opened', { platform: 'web' });
+            return instance;
+        }).catch(() => {
+            initializationPromise = null;
+            return null;
         });
-        return mixpanel;
-    }).catch(error => {
-        initializationPromise = null;
-        console.warn('[Mixpanel] SDK failed to load:', error?.message || error);
-        return null;
-    });
+    }
     return initializationPromise;
 }
 
 export function trackMixpanelEvent(eventName, properties = {}) {
-    if (!TOKEN) return;
-    logStatus('track', eventName, properties);
-    void initMixpanel().then(mixpanel => mixpanel?.track(eventName, { platform: 'web', ...properties }));
-}
-
-export function identifyMixpanelUser(userId, traits = {}) {
-    if (!TOKEN || !userId) return;
-    logStatus('identify', userId);
+    if (!TOKEN || !isAnalyticsAllowed()) return;
+    const payload = analyticsPayload(eventName, properties);
+    if (!payload) return;
     void initMixpanel().then(mixpanel => {
-        if (!mixpanel) return;
-        mixpanel.identify(String(userId));
-        if (Object.keys(traits).length > 0) mixpanel.people.set({ platform: 'web', ...traits });
-    });
-}
-
-export function syncMixpanelUser(user) {
-    if (!user) return;
-    const userId = user.id || user._id;
-    if (!userId) return;
-    identifyMixpanelUser(userId, {
-        $name: user.username,
-        username: user.username,
-        ...(user.isAdmin != null ? { is_admin: user.isAdmin } : {}),
-    });
-}
-
-export function startSessionRecording() {
-    if (!TOKEN) return;
-    void initMixpanel().then(mixpanel => {
-        if (typeof mixpanel?.start_session_recording !== 'function') return;
-        mixpanel.start_session_recording();
-        logStatus('session recording started manually');
-    });
-}
-
-export function stopSessionRecording() {
-    if (!TOKEN) return;
-    if (!initialized || !mixpanelInstance) return;
-    if (typeof mixpanelInstance.stop_session_recording === 'function') {
-        mixpanelInstance.stop_session_recording();
-        logStatus('session recording stopped');
-    }
-}
-
-export function resetMixpanel() {
-    if (!TOKEN) return;
-    void initMixpanel().then(mixpanel => {
-        if (!mixpanel) return;
-        mixpanel.reset();
-        logStatus('reset');
+        if (isAnalyticsAllowed()) mixpanel?.track(eventName, payload);
     });
 }

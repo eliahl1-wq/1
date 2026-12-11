@@ -11,6 +11,8 @@ import * as renderUtils from './render.js';
 import { DEFAULT_ENTRY_FEE, normalizeEntryFee, normalizeBREntryFee } from '../../constants/economy';
 import { BRIntroOverlay, BRVictoryOverlay } from '../../components/BRGameOverlays';
 import GameResultModal from '../../components/GameResultModal';
+import useHighlights from '../highlights/useHighlights.jsx';
+import { isHighlightWorld, submitHighlightFrame } from '../highlights/capture.js';
 import GameSpectateHud from '../../components/GameSpectateHud';
 import GameCashoutBar from '../../components/GameCashoutBar';
 import GamePlusCursor from '../../components/GamePlusCursor';
@@ -31,7 +33,6 @@ import { getGameScreenSize, mapPointerToGameSpace, GAME_LAYOUT_CHANGE, getMobile
 import { normalizeMinimapData } from '../minimap.js';
 import { GameMinimapCache } from '../minimapCache.js';
 import { playFoodEatSound, unlockGameAudio } from '../../audio/synthSounds.js';
-import { stopSessionRecording } from '../../utils/mixpanel';
 import '../../styles/gameInGame.css';
 import { API_URL } from '../../utils/apiBase';
 import { adjustPlayerWheelZoom } from '../../utils/gameWheel.js';
@@ -420,7 +421,6 @@ export default function Game() {
     }, []);
 
     useEffect(() => {
-        stopSessionRecording();
         const itv = setInterval(() => setCurrentTime(Date.now()), 1000);
         document.title = isBattleRoyale ? 'Battle Royale | Arenifi' : 'In Game | Arenifi';
         global.battleRoyale = isBattleRoyale;
@@ -1114,24 +1114,32 @@ export default function Game() {
                 const myCells = users.find(u => u.id === myIdRef.current)?.cells || [];
                 const batchedFood = foodDrawBufferRef.current;
                 const foodPool = foodDrawPoolRef.current;
+                const individualFood = { radius: 0, hue: 0, golden: false };
                 batchedFood.length = 0;
                 for (const f of foodCacheRef.current.values()) {
                     if (Math.abs(f.x - camX) > halfW || Math.abs(f.y - camY) > halfH) continue;
                     const fr = (f.radius || 5);
-                    const underMe = myCells.some((c) => {
+                    let underMe = false;
+                    for (let i = 0; i < myCells.length; i++) {
+                        const c = myCells[i];
                         const dx = c.x - f.x, dy = c.y - f.y;
                         const radius = Math.max((c.radius || 0) - fr * 0.15, fr * 0.25);
-                        return dx * dx + dy * dy < radius * radius;
-                    });
+                        if (dx * dx + dy * dy < radius * radius) { underMe = true; break; }
+                    }
                     if (underMe) continue;
                     const point = worldToScreen(f.x, f.y);
-                    const index = batchedFood.length;
-                    const screenFood = foodPool[index] || (foodPool[index] = {});
-                    screenFood.x = point.x; screenFood.y = point.y;
-                    screenFood.radius = fr * viewZoom; screenFood.hue = f.hue;
-                    if (f.golden || IS_MOBILE) {
-                        renderUtils.drawFood(point, { ...f, radius: screenFood.radius }, graph, IS_MOBILE);
+                    const radius = fr * viewZoom;
+                    if (f.golden || (IS_MOBILE && radius >= 3)) {
+                        individualFood.radius = radius;
+                        individualFood.golden = f.golden;
+                        individualFood.hue = f.hue;
+                        renderUtils.drawFood(point, individualFood, graph, IS_MOBILE);
                     } else {
+                        const index = batchedFood.length;
+                        const screenFood = foodPool[index] || (foodPool[index] = {});
+                        screenFood.x = IS_MOBILE ? Math.round(point.x) : point.x;
+                        screenFood.y = IS_MOBILE ? Math.round(point.y) : point.y;
+                        screenFood.radius = radius; screenFood.hue = f.hue;
                         batchedFood.push(screenFood);
                     }
                 }
@@ -1180,7 +1188,11 @@ export default function Game() {
                     }
                 }
                 
-                renderUtils.drawCells(cellsToDraw, { border: 6 * viewZoom, textBorderSize: 3 * viewZoom, textColor: '#fff', textBorder: '#000' }, 1, borders, graph, IS_MOBILE, hideNames);
+                const privateWorld = isHighlightWorld(graph.canvas);
+                renderUtils.drawCells(cellsToDraw, { border: 6 * viewZoom, textBorderSize: 3 * viewZoom, textColor: '#fff', textBorder: '#000' }, 1, borders, graph, IS_MOBILE, hideNames, privateWorld);
+                if (privateWorld && hasPlayer && !isSpectating && !isDead && cashedAmount === null) {
+                    submitHighlightFrame(graph.canvas);
+                }
                 const emoteNow = performance.now();
                 graph.save();
                 graph.textAlign = 'center';
@@ -1323,6 +1335,11 @@ export default function Game() {
         return `ARENA RESET IN: ${timeStr}`;
     };
 
+    const highlights = useHighlights({
+        canvasRef, mode: 'Agar', mobile: IS_MOBILE,
+        canRecord: gameReady && isConnected && !isDead && cashedAmount === null && !isSpectating,
+        canPreviewResult: !isBattleRoyale && showResultModal && (cashedAmount !== null || isDead),
+    });
     return (
         <div ref={viewportRef} className={`game-viewport${IS_MOBILE ? ' game-viewport--mobile' : ''}`} style={{ 
             width: 'var(--game-viewport-width, 100dvw)',
@@ -1342,6 +1359,7 @@ export default function Game() {
                 style={{ display: 'block', touchAction: 'none' }}
             />
             <GamePlusCursor />
+            {highlights.controls}
 
             <MobileGameSession containerRef={viewportRef} />
 
@@ -1366,6 +1384,7 @@ export default function Game() {
             {!isBattleRoyale && (cashedAmount !== null || isDead) && showResultModal && (
                 <GameResultModal
                     modeLabel="Agar"
+                    highlightAction={highlights.resultAction}
                     demoRound={demoResultRef.current}
                     type={cashedAmount !== null ? 'cashout' : 'death'}
                     amount={cashedAmount ?? undefined}

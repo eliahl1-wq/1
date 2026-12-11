@@ -228,9 +228,33 @@ function drawPlayerCashoutRing(graph, cell) {
     drawCashoutProgressRing(graph, cell.x, cell.y, ringR, progress, { counterClockwise: true });
 }
 
-const drawCells = (cells, playerConfig, toggleMassState, borders, graph, highQuality = false, hideNames = false) => {
-    for (let cell of cells) {
-        const name = String(cell.name || '');
+const drawCellLabels = (graph, cell, playerConfig, hideNames) => {
+    const name = String(cell.name || '');
+    const lengthMultiplier = name.length > 12 ? 0.35 : name.length > 7 ? 0.5 : name.length > 3 ? 0.7 : 1;
+    const fontSize = Math.max(cell.radius / 1.8 * lengthMultiplier, 14);
+    graph.lineWidth = playerConfig.textBorderSize;
+    graph.shadowBlur = 0;
+    graph.fillStyle = playerConfig.textColor;
+    graph.strokeStyle = playerConfig.textBorder;
+    graph.miterLimit = 1;
+    graph.lineJoin = 'round';
+    graph.textAlign = 'center';
+    graph.textBaseline = 'middle';
+    graph.font = 'bold ' + fontSize + 'px sans-serif';
+
+    const nameY = cell.y - (cell.radius * 0.1);
+    if (!hideNames || cell.isMe) {
+        graph.strokeText(name, cell.x, nameY);
+        graph.fillText(name, cell.x, nameY);
+    }
+
+    if (!global.battleRoyale && cell.radius >= 22) {
+        drawBalanceBadge(graph, cell, nameY, fontSize);
+    }
+};
+
+const drawCells = (cells, playerConfig, toggleMassState, borders, graph, highQuality = false, hideNames = false, privateWorld = false) => {
+    for (const cell of cells) {
         const flagCode = parseFlagSkin(cell.color);
         if (cell.color === 'prism') {
             graph.fillStyle = '#252052';
@@ -255,35 +279,7 @@ const drawCells = (cells, playerConfig, toggleMassState, borders, graph, highQua
         // Använd den organiska ritningen för slimy-effekt
         drawOrganicCell(cell, borders, graph, cells, highQuality);
 
-        // Draw the name of the player
-        // Dynamisk fontstorlek: aggressivare skalning för korta namn (som 'eli')
-        let fontSize = cell.radius / 1.8;
-        let lengthMultiplier = 1;
-        if (name.length > 3) lengthMultiplier = 0.7;
-        if (name.length > 7) lengthMultiplier = 0.5;
-        if (name.length > 12) lengthMultiplier = 0.35;
-        fontSize = Math.max(fontSize * lengthMultiplier, 14);
-        
-        graph.lineWidth = playerConfig.textBorderSize;
-        graph.shadowBlur = 0;
-        
-        graph.fillStyle = playerConfig.textColor;
-        graph.strokeStyle = playerConfig.textBorder;
-        graph.miterLimit = 1;
-        graph.lineJoin = 'round';
-        graph.textAlign = 'center';
-        graph.textBaseline = 'middle';
-        graph.font = 'bold ' + fontSize + 'px sans-serif';
-        
-        const nameY = cell.y - (cell.radius * 0.1);
-        if (!hideNames || cell.isMe) {
-            graph.strokeText(name, cell.x, nameY);
-            graph.fillText(name, cell.x, nameY);
-        }
-
-        if (!global.battleRoyale && cell.radius >= 22) {
-            drawBalanceBadge(graph, cell, nameY, fontSize);
-        }
+        if (!privateWorld) drawCellLabels(graph, cell, playerConfig, hideNames);
 
         if (cell.cashoutHoldActive || cell.isCashingOut || (cell.isMe && global.holdStartAt)) {
             graph.shadowBlur = 0;

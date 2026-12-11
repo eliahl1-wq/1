@@ -8,6 +8,7 @@ import { normalizeSurvivEntryFee } from '../../constants/economy';
 import SurvivBRHud from './SurvivBRHud.jsx';
 import { normalizeBREntryFee } from '../../constants/economy';
 import GameResultModal from '../../components/GameResultModal';
+import useHighlights from '../highlights/useHighlights.jsx';
 import GameConnectionOverlay from '../../components/GameConnectionOverlay';
 import GameSpectateHud from '../../components/GameSpectateHud';
 import GameCashoutBar from '../../components/GameCashoutBar';
@@ -23,7 +24,6 @@ import SurvivWeaponIcon from './SurvivWeaponIcon.jsx';
 import { isTouchDevice } from '../../utils/mobile';
 import { clearPendingResult, loadPendingResult, savePendingResult } from '../../utils/gamePendingResult.js';
 import { getOrCreatePresenceId } from '../../utils/sitePresence.js';
-import { stopSessionRecording } from '../../utils/mixpanel';
 import { markGamemodePlayed } from '../../constants/gamemodes';
 import '../../styles/gameInGame.css';
 import './survivHud.css';
@@ -640,7 +640,6 @@ export default function SurvivGame() {
         const previousTitle = document.title;
         document.body.style.backgroundColor = '#0a0a0c';
         document.title = 'Surviv | Arenifi';
-        stopSessionRecording();
         return () => {
             document.body.style.backgroundColor = previousBackground;
             document.title = previousTitle;
@@ -1539,6 +1538,11 @@ export default function SurvivGame() {
         && (Number(me.inventory?.medkits) || 0) > 0
         && (Number(me.hp) || 0) < (Number(me.maxHp) || 100)
         && medkitRemainingMs <= 0;
+    const highlights = useHighlights({
+        canvasRef, mode: isBR ? 'Surviv BR' : 'Surviv', mobile: IS_MOBILE,
+        canRecord: gameReady && isConnected && !isDead && cashedAmount == null && !isSpectating && brActive && !brResult && !isFullMapOpen,
+        canPreviewResult: showResultModal && !isBR || Boolean(brResult),
+    });
     return (
         <div ref={viewportRef} className={`game-viewport surviv-game-page${isBR ? ' surviv-br-page' : ''}${IS_MOBILE ? ' game-viewport--mobile game-viewport--force-landscape' : ''}${isFullMapOpen ? ' surviv-map-open' : ''}`} style={{
             width: 'var(--game-viewport-width, 100dvw)',
@@ -1552,6 +1556,7 @@ export default function SurvivGame() {
         }}>
             <canvas ref={canvasRef} className="gameplay-cursor-surface" style={{ display: 'block', position: 'absolute', top: 0, left: 0, zIndex: 1, touchAction: 'none' }} />
             <GamePlusCursor />
+            {highlights.controls}
             <canvas ref={balanceCanvasRef} aria-hidden="true" style={{
                 display: 'block',
                 position: 'absolute',
@@ -1897,6 +1902,7 @@ export default function SurvivGame() {
             {showResultModal && !isBR && (
                 <GameResultModal
                     modeLabel="Surviv"
+                    highlightAction={highlights.resultAction}
                     demoRound={demoResultRef.current}
                     type={cashedAmount != null ? 'cashout' : 'death'}
                     amount={cashedAmount}
@@ -1916,7 +1922,7 @@ export default function SurvivGame() {
                 />
             )}
 
-            {isBR && gameReady && <SurvivBRHud stateRef={brStateRef} alive={aliveCount} kills={me?.kills || 0} outsideZone={!!me?.outsideZone} result={brResult} onLobby={handleLobby} onQueue={handlePlayAgain} />}
+            {isBR && gameReady && <SurvivBRHud stateRef={brStateRef} alive={aliveCount} kills={me?.kills || 0} outsideZone={!!me?.outsideZone} result={brResult} onLobby={handleLobby} onQueue={handlePlayAgain} highlightAction={highlights.resultAction} />}
 
             <GameSocialOverlay socket={socketRef.current} disabled={!isConnected || !gameReady || isFullMapOpen}
                 mobile={IS_MOBILE} surviv hideNames={hideNames} onEmote={handleGameEmote} onChat={handleGameChat} />

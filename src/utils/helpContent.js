@@ -74,7 +74,7 @@ export const STEPS = [
     },
     {
         num: '05',
-        title: 'Cash out anytime',
+        title: 'Cash out in supported modes',
         desc: 'In supported modes, hold the cash-out button when you\'re ready. After server confirmation and the displayed fee, the balance is credited to your Arenifi account for withdrawal.',
         icon: '💰',
     },

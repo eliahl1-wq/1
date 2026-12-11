@@ -4,6 +4,7 @@
 
 import { drawCashoutProgressRing, CASHOUT_HOLD_MS, getRemoteCashoutRingProgress } from '../cashoutRing.js';
 import { drawBalanceBadge } from '../balanceBadge.js';
+import { isHighlightWorld, submitHighlightFrame } from '../highlights/capture.js';
 import { normalizeMinimapData } from '../minimap.js';
 import { getGameScreenSize, GAME_LAYOUT_CHANGE } from '../../utils/forcedLandscape.js';
 import { isTouchDevice } from '../../utils/mobile.js';
@@ -26,6 +27,7 @@ import bgTileUrl from './background_tile.png';
 
 /** Slither.io base body radius factor (protocol sc × base). */
 const SLITHER_BASE_R = 6.2;
+const SNAKE_EYE_SIDES = [-1, 1];
 
 function parseColor(hex) {
     if (!hex || typeof hex !== 'string') return { r: 120, g: 120, b: 120 };
@@ -1847,7 +1849,7 @@ export class SlitherRenderer {
         return pack;
     }
 
-    _drawSnake(snake, toScreen, zoom) {
+    _drawSnake(snake, toScreen, zoom, privateWorld = false) {
         const isYou = !!snake.isYou;
 
         const ctx = this.ctx;
@@ -2122,7 +2124,7 @@ export class SlitherRenderer {
 
         if (specialSkin?.id === 'leviathan') {
             drawLeviathanHead(ctx, hx, hy, headEyeRadius, angle);
-        } else for (const side of [-1, 1]) {
+        } else for (const side of SNAKE_EYE_SIDES) {
             const ex = hx + fwdX * eyeFwd + perpX * eyeSide * side;
             const ey = hy + fwdY * eyeFwd + perpY * eyeSide * side;
 
@@ -2140,7 +2142,7 @@ export class SlitherRenderer {
         }
 
         if (!this.hideOverlays) {
-            if (snake.name && (!this.hideNames || isYou)) {
+            if (!privateWorld && snake.name && (!this.hideNames || isYou)) {
                 ctx.fillStyle = 'rgba(255,255,255,0.95)';
                 const fontSize = Math.max(12, headEyeRadius * 0.85);
                 ctx.font = `bold ${fontSize}px Arial, sans-serif`;
@@ -2152,7 +2154,7 @@ export class SlitherRenderer {
                 ctx.fillText(snake.name, hx, nameY);
             }
 
-            if (!this.isBattleRoyale) {
+            if (!privateWorld && !this.isBattleRoyale) {
                 const pillY = hy + headRadius + 14;
                 const displayBalance = isYou 
                     ? (this.hud.balance ?? snake.dollarBalance ?? snake.balance) 
@@ -2236,6 +2238,7 @@ export class SlitherRenderer {
 
     draw(forcedDt = null) {
         const { worldHalf } = this.state;
+        const privateWorld = isHighlightWorld(this.canvas);
         const ctx = this.ctx;
         const W = this.W;
         const H = this.H;
@@ -2382,7 +2385,7 @@ export class SlitherRenderer {
         const viewPad = isCompetitive ? Infinity : 2500;
         for (const snake of sorted) {
             if (snake.isYou) {
-                this._drawSnake(snake, toScreen, zoom);
+                this._drawSnake(snake, toScreen, zoom, privateWorld);
                 continue;
             }
             const head = snake.segments?.[0];
@@ -2417,17 +2420,21 @@ export class SlitherRenderer {
                 }
                 if (!inView) continue;
             }
-            this._drawSnake(snake, toScreen, zoom);
+            this._drawSnake(snake, toScreen, zoom, privateWorld);
         }
         this._drawMobileSteeringCue(ctx, me, toScreen, zoom, now, dt);
-        const emoteNow = performance.now();
+        if (privateWorld && me?.segments?.[0] && !this.spectatorMode) {
+            const head = toScreen(me.segments[0].x, me.segments[0].y);
+            submitHighlightFrame(this.canvas, head.x / W, head.y / H);
+        }
+        const emoteNow = now;
         ctx.save();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = '32px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
         for (const [playerId, activeEmote] of this.worldEmotes) {
             if (activeEmote.expiresAt <= emoteNow) { this.worldEmotes.delete(playerId); continue; }
-            const snake = renderSnakes.find((candidate) => candidate.id === playerId);
+            const snake = this._renderPool.get(playerId);
             const head = snake?.segments?.[0];
             if (!head) continue;
             const point = toScreen(head.x, head.y);
@@ -2441,11 +2448,11 @@ export class SlitherRenderer {
         }
         ctx.restore();
 
-        const chatNow = performance.now();
+        const chatNow = now;
         ctx.save();
         for (const [playerId, activeChat] of this.worldChats) {
             if (activeChat.expiresAt <= chatNow) { this.worldChats.delete(playerId); continue; }
-            const snake = renderSnakes.find((candidate) => candidate.id === playerId);
+            const snake = this._renderPool.get(playerId);
             const head = snake?.segments?.[0];
             if (!head) continue;
             const point = toScreen(head.x, head.y);

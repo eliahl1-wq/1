@@ -39,8 +39,9 @@ export default function GuestWelcomeBanner({
             </div>
             <div className="guest-banner-actions">
                 <button type="button" className="btn btn-primary guest-banner-cta" disabled={busy} onClick={onStart}>
-                    {busy ? 'Connecting…' : 'Start Playing'}
+                    {busy ? 'Connecting…' : 'Play Free Demo'}
                 </button>
+                <small className="guest-banner-register">No account or deposit needed</small>
                 <Link className="guest-banner-register" to={{ pathname: '/register', search }} onClick={onRegister}>
                     Create Account
                 </Link>

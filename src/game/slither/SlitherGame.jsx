@@ -15,6 +15,7 @@ import { decodeSlitherTick } from './snapshotProtocol.js';
 import { normalizeEntryFee, normalizeBREntryFee, normalizeCompetitiveEntryFee } from '../../constants/economy';
 import { BRIntroOverlay, BRVictoryOverlay } from '../../components/BRGameOverlays';
 import GameResultModal from '../../components/GameResultModal';
+import useHighlights from '../highlights/useHighlights.jsx';
 import GameSpectateHud from '../../components/GameSpectateHud';
 import GameCashoutBar from '../../components/GameCashoutBar';
 import GamePlusCursor from '../../components/GamePlusCursor';
@@ -32,7 +33,6 @@ import { isTouchDevice } from '../../utils/mobile';
 import { playFoodEatSound, unlockGameAudio } from '../../audio/synthSounds.js';
 import { clearPendingResult, loadPendingResult, savePendingResult } from '../../utils/gamePendingResult.js';
 import { getOrCreatePresenceId } from '../../utils/sitePresence.js';
-import { stopSessionRecording } from '../../utils/mixpanel';
 import '../../styles/gameInGame.css';
 import { API_URL } from '../../utils/apiBase';
 import { isPublicFreeModeEnabled } from '../../utils/freeMode.js';
@@ -320,7 +320,6 @@ export default function SlitherGame() {
     useEffect(() => {
         document.body.style.backgroundColor = '#0a0a0c';
         document.title = 'Slither | Arenifi';
-        stopSessionRecording();
     }, []);
 
     useEffect(() => {
@@ -1044,6 +1043,11 @@ export default function SlitherGame() {
 
 
 
+    const highlights = useHighlights({
+        canvasRef, mode: isCompetitiveMode ? 'Slither Arena' : 'Slither', mobile: IS_MOBILE,
+        canRecord: gameReady && isConnected && !isDead && cashedAmount === null && !isSpectating,
+        canPreviewResult: !isBattleRoyale && showResultModal && (cashedAmount !== null || isDead),
+    });
     return (
 
         <div ref={viewportRef} className={`game-viewport${IS_MOBILE ? ' game-viewport--mobile' : ''}`} style={{
@@ -1068,6 +1072,7 @@ export default function SlitherGame() {
 
             <canvas ref={canvasRef} className="gameplay-cursor-surface" style={{ display: 'block', position: 'absolute', top: 0, left: 0, zIndex: 1, touchAction: 'none', contain: 'strict' }} />
             <GamePlusCursor />
+            {highlights.controls}
 
             <MobileGameSession containerRef={viewportRef} />
 
@@ -1091,6 +1096,7 @@ export default function SlitherGame() {
             {!isBattleRoyale && (cashedAmount !== null || isDead) && showResultModal && (
                 <GameResultModal
                     modeLabel={isCompetitiveMode ? 'Slither Arena' : 'Slither'}
+                    highlightAction={highlights.resultAction}
                     demoRound={demoResultRef.current}
                     type={cashedAmount !== null ? 'cashout' : 'death'}
                     amount={cashedAmount ?? undefined}

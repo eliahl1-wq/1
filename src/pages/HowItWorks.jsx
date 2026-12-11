@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Background from '../components/Background';
 import AppTopbar from '../components/AppTopbar';
 import AppFooter from '../components/AppFooter';
@@ -7,13 +7,20 @@ import '../styles/ui.css';
 import { setPageSeo, SEO } from '../utils/seo';
 
 import { STEPS, MODES } from '../utils/helpContent.js';
+import { isAnalyticsAllowed, isAnalyticsBlocked, isMixpanelConfigured, setAnalyticsConsent } from '../utils/mixpanel.js';
 
 export default function HowItWorks() {
     const navigate = useNavigate();
+    const { hash } = useLocation();
+    const [analyticsOn, setAnalyticsOn] = useState(isAnalyticsAllowed);
+    const analyticsBlocked = isAnalyticsBlocked();
 
     useEffect(() => {
         setPageSeo(SEO.howItWorks);
     }, []);
+    useEffect(() => {
+        if (hash === '#analytics-privacy') document.getElementById('analytics-privacy')?.scrollIntoView();
+    }, [hash]);
 
     return (
         <div className="page-shell page-shell--with-topbar page-shell--scroll">
@@ -25,10 +32,17 @@ export default function HowItWorks() {
                     <p className="label">Guide</p>
                     <h1 className="info-hero-title">How Arenifi works</h1>
                     <p className="info-hero-sub">
-                        Try a free demo without signing up or depositing. The five steps below explain optional SOL-staked play.
+                        Try a free demo without signing up or depositing. The five steps below are only for optional SOL-staked play.
                     </p>
                 </div>
 
+                <section className="info-section info-cta-block">
+                    <h2 className="info-section-title">Start with Free Demo</h2>
+                    <p className="info-hero-sub">Pick Agar, Slither or Surviv and select Free Demo. Your demo balance is simulated and cannot be withdrawn. When something worth sharing is about to happen, open Clips in the arena to record it locally.</p>
+                    <button type="button" className="btn btn-primary" onClick={() => navigate('/gamemodes')}>Choose a game</button>
+                </section>
+
+                <h2 className="info-section-title">Optional SOL-staked play</h2>
                 <div className="info-steps">
                     {STEPS.map((step) => (
                         <div key={step.num} className="info-step-card">
@@ -68,6 +82,16 @@ export default function HowItWorks() {
                             Go to lobby
                         </button>
                     </div>
+                </section>
+
+                <section id="analytics-privacy" className="info-section">
+                    <h2 className="info-section-title">Analytics privacy</h2>
+                    <p className="info-hero-sub">Optional analytics count broad actions such as joining a game or saving a clip. They are off by default and do not send video, account names, wallet details or stake amounts. Changing this setting does not affect your ability to play or record a clip.</p>
+                    <label>
+                        <input type="checkbox" checked={analyticsOn && !analyticsBlocked} disabled={analyticsBlocked || !isMixpanelConfigured()} onChange={event => setAnalyticsOn(setAnalyticsConsent(event.target.checked))} />
+                        Allow optional analytics
+                    </label>
+                    {analyticsBlocked && <p>Your browser privacy signal keeps optional analytics off.</p>}
                 </section>
             </div>
 

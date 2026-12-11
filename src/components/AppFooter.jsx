@@ -9,6 +9,7 @@ export default function AppFooter({ showStatus = true }) {
                 <Link to="/tournaments">Tournaments</Link>
                 <Link to="/how-it-works">How it Works</Link>
                 <Link to="/faq">FAQ</Link>
+                <Link to="/how-it-works#analytics-privacy">Analytics privacy</Link>
                 <a href="mailto:support@arenifi.fun">Support</a>
                 {showStatus && (
                     <span className="footer-status">

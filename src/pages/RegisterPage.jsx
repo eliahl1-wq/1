@@ -12,7 +12,7 @@ import {
     GoogleAuthButton,
     PasswordControl,
 } from '../components/AuthScaffold';
-import { identifyMixpanelUser, trackMixpanelEvent } from '../utils/mixpanel';
+import { trackMixpanelEvent } from '../utils/mixpanel';
 import { setPageSeo, SEO } from '../utils/seo';
 import '../styles/ui.css';
 import { API_URL } from '../utils/apiBase';
@@ -61,7 +61,6 @@ export default function RegisterPage() {
             const data = await response.json();
             if (response.ok) {
                 if (data.userId) {
-                    identifyMixpanelUser(data.userId, { username: data.username });
                     trackMixpanelEvent('sign_up_completed', { sign_up_method: 'email', platform: 'web' });
                 }
                 clearStoredReferral();

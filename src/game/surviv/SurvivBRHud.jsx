@@ -3,7 +3,7 @@ import './survivBattleRoyale.css';
 import { playSurvivMatchCue } from '../../audio/synthSounds.js';
 import { MatchScene } from '../../components/MatchPresentation';
 
-export default function SurvivBRHud({ stateRef, alive, kills = 0, outsideZone = false, result, onLobby, onQueue }) {
+export default function SurvivBRHud({ stateRef, alive, kills = 0, outsideZone = false, result, onLobby, onQueue, highlightAction }) {
     const [now, setNow] = useState(() => performance.now());
     useEffect(() => {
         const timer = setInterval(() => setNow(performance.now()), 200);
@@ -58,6 +58,7 @@ export default function SurvivBRHud({ stateRef, alive, kills = 0, outsideZone = 
                     <div><small>{won ? 'Your prize' : 'Winner pot'}</small><strong>${Number(won ? result.amount ?? state.prizePool : state.prizePool || 0).toFixed(2)}</strong></div>
                 </div>
                 {won && <p className="match-scene__detail sbr-payout-note" role="status">{result.payoutError ? 'Payout needs attention. Contact support.' : result.confirmed ? result.simulated ? 'Test match — no real money paid.' : 'Prize sent to your wallet.' : 'Confirming your prize…'}</p>}
+                {highlightAction}
             </MatchScene>
         </div>}
     </>;

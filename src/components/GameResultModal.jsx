@@ -112,6 +112,7 @@ export default function GameResultModal({
     onSpectate,
     onClose,
     showSpectate = false,
+    highlightAction = null,
 }) {
     const isWin = type === 'cashout';
     const titleId = useId();
@@ -186,6 +187,20 @@ export default function GameResultModal({
         : formatGameSolAmount(amountSol);
     const formattedWalletSol = formatWalletBalanceAmount(walletBalanceSol);
     const formatLine = usd => formatBalanceAmount(usd, conversionPrice, currency);
+    const roundStats = Number(timeSurvivedMs) > 0 ? (
+        <div className="game-result-stats">
+            <div className="game-result-stat">
+                <div className="game-result-stat-icon game-result-stat-icon--time"><ClockIcon /></div>
+                <div className="game-result-stat-value game-result-stat-value--time">{formatTimeSurvived(timeSurvivedMs)}</div>
+                <div className="game-result-stat-label">Time survived</div>
+            </div>
+            {Number.isFinite(eliminations) && <div className="game-result-stat">
+                <div className="game-result-stat-icon game-result-stat-icon--kills"><SkullIcon /></div>
+                <div className="game-result-stat-value game-result-stat-value--kills">{eliminations}</div>
+                <div className="game-result-stat-label">Eliminations</div>
+            </div>}
+        </div>
+    ) : null;
 
     return (
         <div className="game-result-backdrop">
@@ -224,26 +239,7 @@ export default function GameResultModal({
 
                         <div className="game-result-divider" />
 
-                        <div className="game-result-stats">
-                            <div className="game-result-stat">
-                                <div className="game-result-stat-icon game-result-stat-icon--time">
-                                    <ClockIcon />
-                                </div>
-                                <div className="game-result-stat-value game-result-stat-value--time">
-                                    {formatTimeSurvived(timeSurvivedMs)}
-                                </div>
-                                <div className="game-result-stat-label">Time Survived</div>
-                            </div>
-                            <div className="game-result-stat">
-                                <div className="game-result-stat-icon game-result-stat-icon--kills">
-                                    <SkullIcon />
-                                </div>
-                                <div className="game-result-stat-value game-result-stat-value--kills">
-                                    {eliminations}
-                                </div>
-                                <div className="game-result-stat-label">Eliminations</div>
-                            </div>
-                        </div>
+                        {roundStats}
 
                         {demoRound ? <p className="game-result-caption">Free Demo · No SOL transferred</p> : <div className="game-result-wallet">
                             <WalletIcon />
@@ -255,7 +251,10 @@ export default function GameResultModal({
                         </div>}
                     </>
                 ) : (
-                    <p className="game-result-caption">{demoRound ? 'No real funds were used. Play another round anytime.' : 'Your stake was lost. Play again or return home.'}</p>
+                    <>
+                        <p className="game-result-caption">{demoRound ? 'No real funds were used. Play another round anytime.' : 'Your stake was lost. Play again or return home.'}</p>
+                        {roundStats}
+                    </>
                 )}
 
                 <div className={`game-result-actions${showSpectate ? '' : ' game-result-actions--pair'}`}>
@@ -279,6 +278,7 @@ export default function GameResultModal({
                         Home
                     </button>
                 </div>
+                {highlightAction}
             </section>
         </div>
     );

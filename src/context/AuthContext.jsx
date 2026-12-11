@@ -1,5 +1,4 @@
 import React, { createContext, useState, useContext, useEffect, useCallback, useRef } from 'react';
-import { syncMixpanelUser, resetMixpanel } from '../utils/mixpanel';
 import { flagDiscoveryForSession } from '../constants/gamemodes';
 import { API_URL } from '../utils/apiBase';
 
@@ -179,7 +178,6 @@ export const AuthProvider = ({ children }) => {
                     if (res.ok && contentType?.includes('application/json')) {
                         const userData = await res.json();
                         const formattedUser = mergeServerUser(userData);
-                        syncMixpanelUser(formattedUser);
                     } else if (res.status === 401 || res.status === 403) {
                         localStorage.removeItem('token');
                         setToken(null);
@@ -221,12 +219,10 @@ export const AuthProvider = ({ children }) => {
         clearOptimisticBalance();
         commitUser(formattedUser);
         setToken(newToken);
-        syncMixpanelUser(formattedUser);
         flagDiscoveryForSession();
     };
 
     const logout = () => {
-        resetMixpanel();
         localStorage.removeItem('token');
         clearOptimisticBalance();
         commitUser(null);

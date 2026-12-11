@@ -3,6 +3,7 @@
  */
 
 import { drawBalanceBadge, isBalanceBadgeSolLogoReady } from '../balanceBadge.js';
+import { isHighlightWorld, submitHighlightFrame } from '../highlights/capture.js';
 import { formatBalanceAmount } from '../../utils/displayCurrency.js';
 import { budgetedCanvasDpr, getGameCanvasContext } from '../renderBudget.js';
 import { isTouchDevice } from '../../utils/mobile.js';
@@ -4743,6 +4744,7 @@ export class SurvivRenderer {
 
 
     draw(dt = 1 / 60) {
+        this._highlightWorld = isHighlightWorld(this.canvas);
         this._frameDt = dt;
         this._frameNow = Date.now();
         this._roofCacheBuildsThisFrame = 0;
@@ -4951,10 +4953,12 @@ export class SurvivRenderer {
         // Solid indoor containers are part of the room itself. Draw them before
         // the darkness mask so closed doors dim both the object and its cast
         // shadow instead of making the entire object pop out of existence.
-        for (const item of this.loot) {
-            if (this.isPointInView(item.x, item.y, 70)
-                && this.shouldDrawIndoorContainerUnderShadow(item, currentHouse, currentRoom)) {
-                this.drawLoot(ctx, item);
+        if (currentHouse) {
+            for (const item of this._solidLootContainers) {
+                if (this.isPointInView(item.x, item.y, 70)
+                    && this.shouldDrawIndoorContainerUnderShadow(item, currentHouse, currentRoom)) {
+                    this.drawLoot(ctx, item);
+                }
             }
         }
         // Only use the new LOS shadow system (replaces old room shadows)
@@ -4967,8 +4971,9 @@ export class SurvivRenderer {
 
         this.drawChestBursts(ctx, currentHouse, currentRoom);
         for (const l of this.loot) {
-            if (this.shouldDrawIndoorContainerUnderShadow(l, currentHouse, currentRoom)) continue;
-            if (this.isPointInView(l.x, l.y, 70) && !this.isLootHidden(l, currentHouse, currentRoom)) this.drawLoot(ctx, l);
+            if (!this.isPointInView(l.x, l.y, 70)) continue;
+            if (currentHouse && this.shouldDrawIndoorContainerUnderShadow(l, currentHouse, currentRoom)) continue;
+            if (!this.isLootHidden(l, currentHouse, currentRoom)) this.drawLoot(ctx, l);
         }
         for (const b of this.bullets) {
             if (this.isPointInView(b.x, b.y, 110) && !this.isPointHiddenByRooms(b.x, b.y, currentHouse, currentRoom)) this.drawBullet(ctx, b);
@@ -5015,6 +5020,7 @@ export class SurvivRenderer {
         ctx.font = `${32 / this.zoom}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
         for (const [playerId, activeEmote] of this.worldEmotes) {
             if (activeEmote.expiresAt <= emoteNow) { this.worldEmotes.delete(playerId); continue; }
+            if (this._highlightWorld) continue;
             const player = this._playersById.get(playerId);
             if (!player || !this.isPointInView(player.x, player.y, 90)) continue;
             if (this.isPlayerHidden(player, currentHouse, currentRoom)) continue;
@@ -5032,6 +5038,7 @@ export class SurvivRenderer {
         ctx.save();
         for (const [playerId, activeChat] of this.worldChats) {
             if (activeChat.expiresAt <= chatNow) { this.worldChats.delete(playerId); continue; }
+            if (this._highlightWorld) continue;
             const player = this._playersById.get(playerId);
             if (!player || !this.isPointInView(player.x, player.y, 90)) continue;
             if (this.isPlayerHidden(player, currentHouse, currentRoom)) continue;
@@ -5061,6 +5068,9 @@ export class SurvivRenderer {
         // Snapping its anchor to whole CSS pixels prevents text from becoming
         // blurry while the camera smoothly follows a moving player.
         const localPlayer = this.me || this._playersById.get(this.myId);
+        if (this._highlightWorld && localPlayer && !this.spectatorMode) {
+            submitHighlightFrame(this.canvas, (localPlayer.x - camX) * z / W + 0.5, (localPlayer.y - camY) * z / H + 0.5);
+        }
         if (!this.battleRoyale && localPlayer && !this.isPlayerHidden(localPlayer, currentHouse, currentRoom)) {
             const screenX = Math.round((localPlayer.x - this.camera.x) * z + W / 2);
             const playerScreenY = (localPlayer.y - this.camera.y) * z + H / 2;
@@ -8775,7 +8785,7 @@ export class SurvivRenderer {
             ctx.restore();
 
             const amount = l.amount;
-            if ((Number(amount) || 0) > 1) {
+            if ((Number(amount) || 0) > 1 && !(this._highlightWorld && l.type === 'money')) {
                 ctx.fillStyle = 'rgba(8, 10, 9, 0.9)';
                 ctx.strokeStyle = 'rgba(255,255,255,0.2)';
                 ctx.lineWidth = 1;
@@ -9095,7 +9105,7 @@ export class SurvivRenderer {
         roundRect(ctx, p.x - barW / 2, barY, barW * hpPct, 4.5, 2);
         ctx.fill();
 
-        if (!isMe && !this.hideNames) {
+        if (!isMe && !this.hideNames && !this._highlightWorld) {
             ctx.fillStyle = 'rgba(255,255,255,0.84)';
             ctx.font = '700 9px system-ui, sans-serif';
             ctx.textAlign = 'center';
