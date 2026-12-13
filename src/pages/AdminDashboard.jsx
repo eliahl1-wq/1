@@ -1391,7 +1391,12 @@ export default function AdminDashboard() {
     const [rewardOwnership, setRewardOwnership] = useState(null);
     const [rewardOwnershipLoading, setRewardOwnershipLoading] = useState(false);
     const [rewardOwnerSearch, setRewardOwnerSearch] = useState('');
-    const [showAllRewardOwners, setShowAllRewardOwners] = useState(false);
+    const [rewardLimit, setRewardLimit] = useState(50);
+    const [selectedRewardIds, setSelectedRewardIds] = useState(new Set());
+    const [rewardResetReport, setRewardResetReport] = useState(null);
+    const [rewardHistory, setRewardHistory] = useState(null);
+    const [rewardHistoryError, setRewardHistoryError] = useState('');
+    const rewardRequest = useRef(0);
     const [bugReports, setBugReports] = useState([]);
     const [bugReportsLoading, setBugReportsLoading] = useState(false);
     const [adminIssues, setAdminIssues] = useState([]);
@@ -1657,12 +1662,28 @@ export default function AdminDashboard() {
     }, [fetchAdmin, adminIssueStatus, adminIssueCategory, adminIssueSeverity]);
 
     const fetchRewardOwnership = useCallback(async () => {
+        const request = ++rewardRequest.current;
         setRewardOwnershipLoading(true);
+        setRewardHistoryError('');
+        setSelectedRewardIds(new Set());
+        const owners = fetchAdmin('/api/admin/dashboard/rewards?section=owners');
+        fetchAdmin('/api/admin/dashboard/rewards?section=history')
+            .then(data => {
+                if (request === rewardRequest.current) setRewardHistory(data);
+            })
+            .catch(err => {
+                if (request === rewardRequest.current) setRewardHistoryError(err.message);
+            });
         try {
-            const data = await fetchAdmin('/api/admin/dashboard/rewards');
-            setRewardOwnership(data);
+            const data = await owners;
+            if (request === rewardRequest.current) setRewardOwnership(data);
+        } catch (err) {
+            if (request === rewardRequest.current) {
+                setRewardOwnership(null);
+                setError(err.message);
+            }
         } finally {
-            setRewardOwnershipLoading(false);
+            if (request === rewardRequest.current) setRewardOwnershipLoading(false);
         }
     }, [fetchAdmin]);
 
@@ -2001,22 +2022,27 @@ export default function AdminDashboard() {
         }
     };
 
-    const resetUnfinishedRewards = async (owner) => {
-        const confirmed = window.confirm(
-            `Reset only UNFINISHED rewards for ${owner.username}?\n\nThis forfeits their unused free ticket, unfinished starter reward and incomplete permanent-cycle progress. Claimable rewards, retained cashouts, tournament rewards, lifetime history, active matches and active claims are protected.`
-        );
-        if (!confirmed) return;
+    const resetUnfinishedRewards = async (owners) => {
+        if (!owners.length || owners.length > 50 || actionLoading || rewardOwnershipLoading) return;
+        const names = owners.map(owner => owner.username).join(', ');
+        if (!window.confirm(
+            'Reset UNFINISHED rewards for ' + owners.length + ' account(s)?\n\n' + names
+            + '\n\nThis forfeits unused free tickets, unfinished starter rewards and incomplete permanent cycles. Claimable balances, retained cashouts, tournament rewards and lifetime history are preserved. Busy or protected accounts will be skipped.'
+        )) return;
         setActionLoading(true);
-        setActionMsg('');
+        setRewardResetReport(null);
         try {
-            const result = await fetchAdmin(`/api/admin/users/${owner.id}/reset-unfinished-rewards`, {
+            const endpoint = owners.length === 1
+                ? '/api/admin/users/' + owners[0].id + '/reset-unfinished-rewards'
+                : '/api/admin/rewards/reset-unfinished';
+            const result = await fetchAdmin(endpoint, {
                 method: 'POST',
-                body: JSON.stringify({ confirmed: true }),
+                body: JSON.stringify({ confirmed: true, userIds: owners.map(owner => owner.id) }),
             });
-            setActionMsg(`✅ ${result.message}`);
-            await loadData();
+            setRewardResetReport(result);
+            await fetchRewardOwnership();
         } catch (err) {
-            setActionMsg(`❌ ${err.message}`);
+            setRewardResetReport({ message: err.message });
         } finally {
             setActionLoading(false);
         }
@@ -2458,10 +2484,13 @@ export default function AdminDashboard() {
         const search = rewardOwnerSearch.trim().toLowerCase();
         return !search || owner.username?.toLowerCase().includes(search) || owner.email?.toLowerCase().includes(search);
     });
-    const visibleRewardOwners = showAllRewardOwners ? filteredRewardOwners : filteredRewardOwners.slice(0, 8);
-    const recentRewardClaims = (rewardOwnership?.claims || []).slice(0, 12);
-    const recentWalletActivity = (rewardOwnership?.walletActivity || []).slice(0, 14);
-    const recentRewardActivity = (rewardOwnership?.activity || []).slice(0, 10);
+    const visibleRewardOwners = filteredRewardOwners.slice(0, rewardLimit);
+    const selectableRewards = visibleRewardOwners.filter(owner => owner.resetBlocked === null);
+    const selectedRewards = selectableRewards.filter(owner => selectedRewardIds.has(owner.id));
+    const rewardBusy = actionLoading || rewardOwnershipLoading;
+    const recentRewardClaims = (rewardHistory?.claims || []).slice(0, 12);
+    const recentWalletActivity = (rewardHistory?.walletActivity || []).slice(0, 14);
+    const recentRewardActivity = (rewardHistory?.activity || []).slice(0, 10);
     const rewardTotals = rewardOwnership?.totals || {};
     const rewardWalletBalanceUsd = Number(wallets?.rewardWallet?.balanceUsd) || 0;
     const rewardWalletLiabilityUsd = Number(rewardTotals.rewardWalletLiabilityUsd) || 0;
@@ -3299,18 +3328,51 @@ export default function AdminDashboard() {
 
                         <Panel title={`Who is owed rewards (${filteredRewardOwners.length})`} sub="One compact list for every player reward, challenge and balance. Click a user for full details.">
                             <AdminFilterBar right={
-                                <button type="button" className="btn btn-ghost" onClick={() => fetchRewardOwnership().catch(err => setError(err.message))} disabled={rewardOwnershipLoading}>
+                                <button type="button" className="btn btn-ghost" onClick={() => fetchRewardOwnership().catch(err => setError(err.message))} disabled={rewardBusy}>
                                     {rewardOwnershipLoading ? 'Updating…' : 'Refresh'}
                                 </button>
                             }>
                                 <label className="admin-filter-field">
                                     <span className="admin-filter-label">Find user</span>
-                                    <input className="admin-filter-input" value={rewardOwnerSearch} onChange={event => setRewardOwnerSearch(event.target.value)} placeholder="Username or email" />
+                                    <input className="admin-filter-input" value={rewardOwnerSearch} onChange={event => {
+                                        setRewardOwnerSearch(event.target.value);
+                                        setRewardLimit(50);
+                                        setSelectedRewardIds(new Set());
+                                    }} placeholder="Username or email" />
                                 </label>
+                                <button type="button" className="btn btn-ghost" disabled={rewardBusy || !selectableRewards.length}
+                                    onClick={() => setSelectedRewardIds(new Set(selectableRewards.slice(0, 50).map(owner => owner.id)))}>
+                                    Select {selectableRewards.length > 50 ? 'first 50' : 'eligible shown (' + selectableRewards.length + ')'}
+                                </button>
+                                <button type="button" className="btn btn-danger" disabled={rewardBusy || !selectedRewards.length}
+                                    onClick={() => resetUnfinishedRewards(selectedRewards)}>
+                                    Reset unfinished ({selectedRewards.length})
+                                </button>
+                                {selectedRewards.length > 0 && (
+                                    <button type="button" className="btn btn-ghost" disabled={rewardBusy} onClick={() => setSelectedRewardIds(new Set())}>Clear selection</button>
+                                )}
                             </AdminFilterBar>
+                            {rewardResetReport && (
+                                <div role="status" style={{ padding: '12px 0' }}>
+                                    {rewardResetReport.message}
+                                    {rewardResetReport.skipped?.map(item => <div key={item.id}>Skipped {item.username}: {item.reason}</div>)}
+                                </div>
+                            )}
                             <div className="admin-reward-scroll-region">
                             <DataTable
                                 columns={[
+                                    { key: 'select', label: 'Select', render: owner => (
+                                        <input type="checkbox" aria-label={'Select ' + owner.username}
+                                            title={owner.resetBlocked || 'Select for reset'}
+                                            disabled={rewardBusy || owner.resetBlocked !== null || (selectedRewards.length >= 50 && !selectedRewardIds.has(owner.id))}
+                                            checked={selectedRewardIds.has(owner.id)}
+                                            onChange={() => setSelectedRewardIds(previous => {
+                                                const next = new Set(previous);
+                                                if (next.has(owner.id)) next.delete(owner.id);
+                                                else if (next.size < 50) next.add(owner.id);
+                                                return next;
+                                            })} />
+                                    )},
                                     { key: 'user', label: 'User', render: owner => (
                                         <div className="admin-reward-owner-user">
                                             <button type="button" className="admin-link-btn" onClick={() => setSelectedUserId(String(owner.id))}>{owner.username}</button>
@@ -3340,23 +3402,13 @@ export default function AdminDashboard() {
                                         </div>
                                     )},
                                     { key: 'actions', label: 'Actions', render: owner => {
-                                        const hasUnfinished = owner.breakdown.starterPotentialUsd > 0
-                                            || owner.breakdown.permanentProgressUsd > 0
-                                            || owner.breakdown.permanentProgressVolumeUsd > 0
-                                            || owner.freeTicket.available
-                                            || owner.freeTicket.challengeCompleted;
-                                        const protectedReward = owner.starterChallenge.status === 'completed'
-                                            || owner.breakdown.permanentUsd > 0
-                                            || owner.breakdown.retainedUsd > 0
-                                            || owner.claimInProgress;
-                                        const disabled = actionLoading || protectedReward || !hasUnfinished;
                                         return (
                                             <button
                                                 type="button"
                                                 className="btn btn-danger"
-                                                disabled={disabled}
-                                                title={protectedReward ? 'Claimable funds are protected and cannot be reset' : !hasUnfinished ? 'No unfinished reward state to reset' : 'Forfeit only unfinished reward progress'}
-                                                onClick={() => resetUnfinishedRewards(owner)}
+                                                disabled={rewardBusy || owner.resetBlocked !== null}
+                                                title={owner.resetBlocked || 'Forfeit only unfinished reward progress'}
+                                                onClick={() => resetUnfinishedRewards([owner])}
                                                 style={{ padding: '8px 10px', fontSize: '0.7rem', whiteSpace: 'nowrap' }}
                                             >
                                                 Reset unfinished
@@ -3369,15 +3421,16 @@ export default function AdminDashboard() {
                                 emptyMessage="No users currently have reward ownership or challenge progress"
                             />
                             </div>
-                            {filteredRewardOwners.length > 8 && (
+                            {filteredRewardOwners.length > rewardLimit && (
                                 <div className="admin-reward-list-footer">
                                     <span>Showing {visibleRewardOwners.length} of {filteredRewardOwners.length}</span>
-                                    <button type="button" className="btn btn-ghost" onClick={() => setShowAllRewardOwners(value => !value)}>
-                                        {showAllRewardOwners ? 'Show fewer' : 'Show all'}
+                                    <button type="button" className="btn btn-ghost" onClick={() => setRewardLimit(value => value + 50)}>
+                                        Show more
                                     </button>
                                 </div>
                             )}
                         </Panel>
+                        {rewardHistoryError && <div role="alert">Could not refresh reward history: {rewardHistoryError}</div>}
 
                         <Panel title="Reward wallet movement" sub="Latest recorded money entering or leaving the reward wallet. Reserved amounts are shown separately and have not moved on-chain yet.">
                             <div className="admin-reward-scroll-region">
@@ -3397,7 +3450,7 @@ export default function AdminDashboard() {
                                     { key: 'status', label: 'Status', render: row => <strong className={`admin-claim-status is-${row.status}`}>{row.status}</strong> },
                                 ]}
                                 rows={recentWalletActivity}
-                                loading={rewardOwnershipLoading && !rewardOwnership}
+                                loading={!rewardHistory && !rewardHistoryError}
                                 emptyMessage="No recorded reward-wallet movement yet"
                             />
                             </div>
@@ -3414,14 +3467,14 @@ export default function AdminDashboard() {
                                     { key: 'signature', label: 'Transaction', render: claim => claim.signature ? <span className="mono" title={claim.signature}>{truncateAddr(claim.signature)}</span> : <span style={{ color: 'var(--text-3)' }}>Not broadcast</span> },
                                 ]}
                                 rows={recentRewardClaims}
-                                loading={rewardOwnershipLoading && !rewardOwnership}
+                                loading={!rewardHistory && !rewardHistoryError}
                                 emptyMessage="No reward claims yet"
                             />
                             </div>
                         </Panel>
 
                         <details className="admin-reward-secondary">
-                            <summary>Other reward events <span>{rewardOwnership?.activity?.length || 0}</span></summary>
+                            <summary>Other reward events <span>{rewardHistory?.activity?.length || 0}</span></summary>
                             <DataTable
                                 columns={[
                                     { key: 'createdAt', label: 'When', render: row => <span title={formatDate(row.createdAt)}>{formatRelativeTime(row.createdAt)}</span> },
@@ -3430,7 +3483,7 @@ export default function AdminDashboard() {
                                     { key: 'amountUsd', label: 'Amount', render: row => <strong className="mono">{row.amountUsd ? formatUsd(Math.abs(row.amountUsd)) : '—'}</strong> },
                                 ]}
                                 rows={recentRewardActivity}
-                                loading={false}
+                                loading={!rewardHistory && !rewardHistoryError}
                                 emptyMessage="No other reward activity"
                             />
                         </details>
