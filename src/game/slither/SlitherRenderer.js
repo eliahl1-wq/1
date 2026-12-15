@@ -10,7 +10,7 @@ import { isTouchDevice } from '../../utils/mobile.js';
 import { attachMobilePointer, mobileSteeringCue } from '../mobilePointer.js';
 import { unlockGameAudio } from '../../audio/synthSounds.js';
 import { drawGameEmote, drawChatBubble } from '../../components/GameSocialOverlay.jsx';
-import { rebuildPathFromSegments, resetSnakeBodyTick, resetVisualGrowth, stepSnakeBody, fitSpineToArcLength, densifySpine } from './snakePath.js';
+import { alignDrawnNeck, rebuildPathFromSegments, resetSnakeBodyTick, resetVisualGrowth, stepSnakeBody, fitSpineToArcLength, densifySpine } from './snakePath.js';
 import { getSnakeSegmentCanvas } from '../../utils/snakeRender.js';
 import { fadeColors } from '../../constants/slitherClassicSkins.js';
 import { getFlagSegmentColors, parseFlagSkin } from '../../constants/flagSkins.js';
@@ -1944,6 +1944,7 @@ export class SlitherRenderer {
         // Boost must never change how much of the body is rendered.
         const maxStamps = Math.min(Math.max(neededStamps, 6), stampCap);
         const bumps = this._interpolateSnakeDrawPath(segs, drawStepWorld, maxStamps, this._bumpsBuf);
+        alignDrawnNeck(bumps, angle, bodyRadiusWorld, drawStepWorld, s?.visualSpacing);
         if (bumps.length < 1) {
             ctx.restore();
             return;
