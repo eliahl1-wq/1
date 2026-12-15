@@ -11,22 +11,6 @@ const SPACING_GROWTH_FACTOR = 0.32;
 const MAX_PATH_POINTS = 3600;
 const MIN_HEAD_RECORD = 0.38;
 
-// Correct only the resampled draw points. Interpolating two turning server
-// snapshots and then fitting a spline can otherwise bend the rigid nose.
-export function alignDrawnNeck(points, angle, radius, step, spacing = wsepForSc(radius / BASE_RADIUS)) {
-    if (points.length < 3 || !(step > 0) || !(radius > 0)) return;
-    const head = points[0];
-    const dx = Math.cos(angle) * step;
-    const dy = Math.sin(angle) * step;
-    const rigidSteps = Math.max(2 * spacing, Math.min(4 * spacing, radius * 1.1)) / step;
-    // The final point can be a fractional tail, never move it.
-    for (let i = 1; i < points.length - 1 && i < rigidSteps + 1; i++) {
-        const weight = Math.min(1, rigidSteps + 1 - i);
-        points[i].x += (head.x - dx * i - points[i].x) * weight;
-        points[i].y += (head.y - dy * i - points[i].y) * weight;
-    }
-}
-
 function distSq(x1, y1, x2, y2) {
     const dx = x1 - x2;
     const dy = y1 - y2;

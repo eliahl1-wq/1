@@ -1,19 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alignDrawnNeck, densifySpine, fitSpineToArcLength, stepSnakeBody, updateBodyAlongPath } from './snakePath.js';
-
-test('resampled neck follows the displayed angle without moving the head or trailing body', () => {
-    const points = Array.from({ length: 10 }, (_, i) => ({ x: 7 + i / 2, y: 10 - 3 * i }));
-    const before = structuredClone(points);
-    alignDrawnNeck(points, Math.PI / 2, 7, 3);
-    assert.deepEqual(points[0], before[0]);
-    for (let i = 1; i <= 2; i++) {
-        assert.ok(Math.abs(points[i].x - 7) < 1e-8);
-        assert.equal(points[i].y, 10 - i * 3);
-    }
-    assert.ok(points[3].x > 7 && points[3].x < before[3].x);
-    assert.deepEqual(points.slice(4), before.slice(4));
-});
+import { densifySpine, fitSpineToArcLength, stepSnakeBody, updateBodyAlongPath } from './snakePath.js';
 
 test('an already dense large spine is reused without per-frame allocations', () => {
     const spine = Array.from({ length: 1200 }, (_, index) => ({ x: -index * 5, y: Math.sin(index * 0.03) * 20 }));
