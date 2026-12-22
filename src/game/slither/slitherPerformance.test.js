@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { slitherCanvasDpr, slitherQualityForFrameTime, createSlitherQualityGovernor } from './slitherPerformance.js';
+import { capSlitherFood, slitherCanvasDpr, slitherQualityForFrameTime, createSlitherQualityGovernor } from './slitherPerformance.js';
+
+test('one pellet over budget never makes half the food disappear or hides nearby pickups', () => {
+    const buckets = [];
+    const normal = Array.from({ length: 851 }, (_, i) => ({ id: i, x: i + 120, y: 0 }));
+    capSlitherFood(normal, 0, 0, 850, buckets);
+    assert.equal(normal.length, 850);
+    const golden = { golden: true, x: 900, y: 0 };
+    const drop = { deathDrop: true, x: 300, y: 0 };
+    const near = { x: 5, y: 1 };
+    normal.push(drop, near, golden);
+    capSlitherFood(normal, 0, 0, 3, buckets);
+    assert.deepEqual(normal, [golden, near, drop]);
+    assert.ok(buckets.every(bucket => bucket.length === 0));
+});
 
 test('fullscreen canvas stays inside its desktop GPU pixel budget', () => {
     const dpr1440p = slitherCanvasDpr({ width: 2560, height: 1440, rawDpr: 1.5 });

@@ -7,6 +7,7 @@ import ProductPageHeader from '../components/ProductPageHeader';
 import TournamentAdminPanel from '../components/TournamentAdminPanel';
 import AffiliateAdminPanel from '../components/AffiliateAdminPanel';
 import TokenLaunchAdminPanel from '../components/TokenLaunchAdminPanel';
+import RewardCreditAdmin from '../components/RewardCreditAdmin';
 import AdminGrowthPanel from '../components/AdminGrowthPanel';
 import AdminWalletsPanel from '../components/AdminWalletsPanel';
 import '../styles/ui.css';
@@ -1959,7 +1960,7 @@ export default function AdminDashboard() {
 
     const factoryResetRewardPool = async () => {
         const confirmation = window.prompt(
-            'DANGER: This permanently deletes every account reward and retained winning, restores eligible accounts to an unused free ticket, resets all reward-pool accounting, and sweeps the reward wallet to the owner vault while leaving about $0.50.\n\nIt is blocked only by active blockchain claims, joins, or arena players. Transaction history is preserved.\n\nType RESET REWARD POOL to continue.'
+            'DANGER: This permanently deletes every account reward and retained winning, restores eligible accounts to an unused free ticket, resets all reward-pool accounting, and sweeps the reward wallet to the owner vault while leaving about $0.50.\n\nCredit payouts must be off and all pending credit claims must be resolved. Transaction history is preserved.\n\nType RESET REWARD POOL to continue.'
         );
         if (confirmation == null) return;
         if (confirmation !== 'RESET REWARD POOL') {
@@ -3300,6 +3301,9 @@ export default function AdminDashboard() {
                             />
                         </div>
 
+                        <Panel title="Arenifi Credits" sub="Reward conversions and settlement history">
+                            <RewardCreditAdmin />
+                        </Panel>
                         <Panel title="Add funds manually" sub="Send SOL directly to the Reward Wallet. This does not change any reward or affiliate balances; it only covers the wallet on-chain.">
                             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                                 <code className="mono" style={{ overflowWrap: 'anywhere', color: 'var(--text-h)' }}>

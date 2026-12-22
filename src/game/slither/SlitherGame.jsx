@@ -1264,9 +1264,7 @@ export default function SlitherGame() {
 
             {!IS_MOBILE && (
             <div className="game-controls-hint">
-                {isBattleRoyale
-                    ? 'Mouse to Move • Click to Boost'
-                    : 'Mouse to Move • Click to Boost'}
+                Move mouse to steer • Hold left button to boost • Scroll to zoom
             </div>
             )}
 

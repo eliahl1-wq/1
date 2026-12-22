@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getSurvivWeaponRarity, SURVIV_AMMO_CATALOG, SURVIV_WEAPON_CATALOG } from './weaponCatalog.js';
-import { SURVIV_AMMO, WEAPONS } from '../../../../phantom-game-server/surviv-engine.js';
-import { SURVIV_STANDARD_FIREARM_IDS } from '../../../../phantom-game-server/surviv-weapons.js';
+import { SURVIV_AMMO, WEAPONS } from '../../../../backend/surviv-engine.js';
+import { SURVIV_STANDARD_FIREARM_IDS } from '../../../../backend/surviv-weapons.js';
 import { survivTierEconomy } from '../../constants/economy.js';
 
 test('standard loadout magazine sizes and ammo pickup capacities match server authority',()=>{

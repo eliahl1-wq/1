@@ -27,7 +27,13 @@ try {
         const sheet = page.locator('.lobby-discovery-drawer[data-peek-ready="true"]');
         await sheet.waitFor({ state: 'attached' });
         const firstCard = await sheet.locator('.discovery-tile').first().elementHandle();
-        await page.waitForFunction(() => {
+        if (mobile) {
+            assert.ok(await trigger.evaluate(button => {
+                const bounds = button.getBoundingClientRect();
+                const dock = button.closest('.pregame-bottom-dock').getBoundingClientRect();
+                return bounds.top >= dock.top && bounds.bottom <= dock.bottom && bounds.right <= innerWidth;
+            }), 'mobile gamemode opener stays inside the dock');
+        } else await page.waitForFunction(() => {
             const el = document.querySelector('.lobby-discovery-drawer .discovery-tile');
             const dockTop = document.querySelector('.pregame-bottom-dock').getBoundingClientRect().top;
             const cardTop = el.getBoundingClientRect().top;
@@ -107,8 +113,15 @@ try {
         await drawer.getByRole('button', { name: 'Back to lobby' }).click();
         await drawer.waitFor({ state: 'hidden' });
         await reopen.click();
+        const search = drawer.getByRole('searchbox');
+        await search.fill('agario');
+        await drawer.getByRole('button', { name: 'Agar Normal', exact: true }).waitFor();
+        await page.keyboard.press('Escape');
+        assert.equal(await search.inputValue(), '');
+        assert.ok(await drawer.isVisible());
         await page.keyboard.press('Escape');
         await drawer.waitFor({ state: 'hidden' });
+        await page.waitForFunction(() => document.activeElement?.classList.contains('lobby-discovery-open'));
         await page.goto(`${origin}/gamemodes?utm_source=fixture`);
         await page.getByRole('heading', { name: 'Discover games.' }).waitFor();
         assert.match(await page.title(), /Game Modes/);
@@ -124,7 +137,8 @@ try {
         await page.getByRole('searchbox').fill('not-a-mode');
         await page.getByRole('status').filter({ hasText: 'No games found' }).waitFor();
         await page.getByRole('button', { name: 'Clear search' }).click();
-        await page.getByRole('button', { name: 'Agar Normal', exact: true }).click();
+        await page.getByRole('searchbox').fill('agar.io normal');
+        await page.keyboard.press('Enter');
         await page.waitForURL(`${origin}/pre-game?utm_source=fixture`);
         await page.getByRole('heading', { name: 'Agar Normal', exact: true }).waitFor();
         assert.deepEqual(errors, []);

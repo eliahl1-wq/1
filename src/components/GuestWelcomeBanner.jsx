@@ -5,7 +5,7 @@ import { normalizePath } from '../utils/seoRoutes.js';
 import '../styles/searchHelp.css';
 
 export default function GuestWelcomeBanner({
-    title, subtitle, search = '', busy = false, onStart, onRegister,
+    title, subtitle, search = '', busy = false, demoAvailable, onStart, onRegister,
 }) {
     const { pathname } = useLocation();
     const publicPath = normalizePath(pathname);
@@ -13,7 +13,6 @@ export default function GuestWelcomeBanner({
     return (
         <section className="guest-banner" aria-labelledby="guest-welcome-title">
             <div className="guest-banner-content">
-                <p className="guest-banner-tag">Free Demo &amp; SOL arenas</p>
                 <h1 id="guest-welcome-title" className="guest-banner-title">{copy?.title ?? title}</h1>
                 <p className="guest-banner-sub">{copy?.subtitle ?? subtitle}</p>
                 {publicPath === '/' && <nav className="public-guide-links guest-banner-game-links" aria-label="Game lobbies">
@@ -39,10 +38,10 @@ export default function GuestWelcomeBanner({
             </div>
             <div className="guest-banner-actions">
                 <button type="button" className="btn btn-primary guest-banner-cta" disabled={busy} onClick={onStart}>
-                    {busy ? 'Connecting…' : 'Start Playing'}
+                    {busy ? 'Connecting…' : demoAvailable ? 'Play free demo' : 'Choose a game'}
                 </button>
                 <Link className="guest-banner-register" to={{ pathname: '/register', search }} onClick={onRegister}>
-                    Create Account
+                    Create account
                 </Link>
                 <Link className="guest-banner-register" to={{ pathname: '/login', search }}>Log in</Link>
             </div>

@@ -277,11 +277,12 @@ const drawCells = (cells, playerConfig, toggleMassState, borders, graph, highQua
         
         const nameY = cell.y - (cell.radius * 0.1);
         if (!hideNames || cell.isMe) {
-            graph.strokeText(name, cell.x, nameY);
-            graph.fillText(name, cell.x, nameY);
+            const maxNameWidth = Math.max(84, 2 * cell.radius);
+            graph.strokeText(name, cell.x, nameY, maxNameWidth);
+            graph.fillText(name, cell.x, nameY, maxNameWidth);
         }
 
-        if (!global.battleRoyale && cell.radius >= 22) {
+        if (!global.battleRoyale && (cell.isPrimary || cell.radius >= 22)) {
             drawBalanceBadge(graph, cell, nameY, fontSize);
         }
 

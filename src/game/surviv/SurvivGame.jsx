@@ -426,12 +426,14 @@ export default function SurvivGame() {
     const mapHeldRef = useRef(false);
     const mapToggledRef = useRef(false);
     const mapOpenRef = useRef(false);
+    const neutralizeInputRef = useRef(null);
     const syncFullMapVisibility = useCallback(() => {
         const visible = mapHeldRef.current || mapToggledRef.current;
+        if (visible === mapOpenRef.current) return;
         mapOpenRef.current = visible;
         setIsFullMapOpen(visible);
         if (visible) {
-            rendererRef.current?.clearInput();
+            neutralizeInputRef.current?.();
             const currentPlayer = rendererRef.current?.me;
             if (currentPlayer) setMapPlayer({ x: currentPlayer.x, y: currentPlayer.y });
             if (rendererRef.current?.zone) setMapZone(rendererRef.current.zone);
@@ -731,7 +733,8 @@ export default function SurvivGame() {
             putChestItemPendingRef.current = null;
             dropItemPendingRef.current = null;
             closeChestPendingRef.current = false;
-        };        const hideInventoryUi = () => {
+        };
+        const hideInventoryUi = () => {
             inventoryOpenRef.current = false;
             setIsInventoryOpen(false);
             setInventoryDrag(null);
@@ -770,7 +773,7 @@ export default function SurvivGame() {
 
         const onKeyDown = (e) => {
             if (blockInputRef.current || cashoutActiveRef.current) return;
-            if (isTextEntryTarget(e.target)) return;
+            if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || isTextEntryTarget(e.target)) return;
             const k = e.key.toLowerCase();
             if (k === 'tab') {
                 e.preventDefault();
@@ -791,6 +794,9 @@ export default function SurvivGame() {
                 if (mapOpenRef.current) closeFullMap();
                 return;
             }
+            // Opening the map releases held inputs. A key repeat from before
+            // the map opened must not restart movement after it closes.
+            if (mapOpenRef.current || (e.repeat && SURVIV_MOVE_KEYS.has(k))) return;
             if (k === 'x') {
                 e.preventDefault();
                 if (!e.repeat) {
@@ -870,7 +876,7 @@ export default function SurvivGame() {
         let lastWeaponWheelAt = 0;
         let wheelWeaponSlot = null;
         const onWheel = (e) => {
-            if (IS_MOBILE || blockInputRef.current || mapOpenRef.current) return;
+            if (IS_MOBILE || blockInputRef.current || mapOpenRef.current || cashoutActiveRef.current || e.ctrlKey) return;
             if (!hasJoinedRef.current || awaitingWelcomeRef.current || !e.deltaY) return;
             e.preventDefault();
             const now = performance.now();
@@ -881,15 +887,19 @@ export default function SurvivGame() {
             const currentSlot = now - lastWeaponWheelAt > 300
                 ? serverSlot
                 : (wheelWeaponSlot ?? serverSlot);
-            wheelWeaponSlot = nextWeaponSlot(currentSlot, e.deltaY, SURVIV_WEAPON_SLOTS.length);
+            const nextSlot = nextWeaponSlot(currentSlot, e.deltaY, renderer.me?.inventory?.weapons || []);
+            if (nextSlot === currentSlot) return;
+            wheelWeaponSlot = nextSlot;
             lastWeaponWheelAt = now;
             equipSlotPendingRef.current = wheelWeaponSlot;
             flushInputRef.current?.(true);
         };
         const neutralizeInput = () => {
             clearPendingActions();
+            wheelWeaponSlot = null;
             fireInput.neutralize();
         };
+        neutralizeInputRef.current = neutralizeInput;
         const onWindowBlur = () => {
             mapHeldRef.current = false;
             syncFullMapVisibility();
@@ -1429,6 +1439,7 @@ export default function SurvivGame() {
         return () => {
             worldUpdatesEnabledRef.current = false;
             if (flushInputRef.current === flushInput) flushInputRef.current = null;
+            if (neutralizeInputRef.current === neutralizeInput) neutralizeInputRef.current = null;
             clearInterval(inputIntervalRef.current);
             if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
             window.removeEventListener('keydown', onKeyDown);
@@ -1636,7 +1647,7 @@ export default function SurvivGame() {
                 </div>
             )}
 
-            {gameReady && !IS_MOBILE && !showResultModal && !isDead && !isSpectating && (
+            {gameReady && !IS_MOBILE && !isFullMapOpen && !showResultModal && !isDead && !isSpectating && (
                 <div className="surviv-controls-hint" aria-label="Game controls">
                     <span><kbd>WASD</kbd> MOVE</span>
                     <span><kbd>LMB</kbd> FIRE</span>
@@ -1751,7 +1762,7 @@ export default function SurvivGame() {
             )}
 
             {/* Weapons Vertical Hotbar */}
-            {gameReady && me && !showResultModal && (
+            {gameReady && me && !showResultModal && !isFullMapOpen && !isDead && !isSpectating && (
                 <div className="surviv-weapons-hotbar">
                     <div className="surviv-utility-stack">
                         <button
@@ -1819,6 +1830,12 @@ export default function SurvivGame() {
                         const borderRarityClass = weaponId ? `rarity-border-${weaponRarity}` : '';
                         const ammoType = WEAPON_AMMO_TYPES[weaponId];
                         const reserveAmmo = ammoType ? (me.inventory?.ammoReserves?.[ammoType] || 0) : 0;
+                        const rounds = isActive ? me.ammo : (me.weaponSlotAmmo?.[slotIdx] ?? WEAPON_CLIP_SIZES[weaponId] ?? 0);
+                        const empty = !!ammoType && rounds === 0;
+                        const low = !!ammoType && rounds <= Math.max(1, Math.floor(WEAPON_CLIP_SIZES[weaponId] * .2));
+                        const ammoLabel = isReloading ? `Reloading, ${(reloadRemaining / 1000).toFixed(1)} seconds left`
+                            : empty && !reserveAmmo ? `Out of ${ammoType} ammo`
+                            : ammoType ? `${rounds} loaded, ${reserveAmmo} in reserve` : undefined;
                         
                         return (
                             <button
@@ -1828,7 +1845,8 @@ export default function SurvivGame() {
                                 disabled={!weaponId}
                                 aria-pressed={!!isActive}
                                 aria-label={weaponId ? `Equip ${weaponLabel}` : `Weapon slot ${SURVIV_SLOT_KEYS[slotIdx]}, empty`}
-                                title={weaponLabel || `Empty weapon slot ${SURVIV_SLOT_KEYS[slotIdx]}`}
+                                aria-description={ammoLabel}
+                                title={ammoLabel ? `${weaponLabel} · ${ammoLabel}` : weaponLabel || `Empty weapon slot ${SURVIV_SLOT_KEYS[slotIdx]}`}
                                 onClick={() => {
                                     if (weaponId) {
                                         equipSlotPendingRef.current = slotIdx;
@@ -1847,9 +1865,10 @@ export default function SurvivGame() {
                                         {weaponId === 'fists' || weaponId === 'knife' ? (
                                             <span className="hotbar-slot-ammo">MELEE</span>
                                         ) : (
-                                            <span className={`hotbar-slot-ammo ${isReloading ? 'reloading' : ''}`} style={{ color: isReloading ? undefined : AMMO_TYPES[ammoType]?.color }}>
-                                                <span>{isActive ? (isReloading ? 'RELOAD' : me.ammo) : (me.weaponSlotAmmo?.[slotIdx] ?? WEAPON_CLIP_SIZES[weaponId] ?? 0)}</span>
-                                                {!isReloading && <span className="hotbar-ammo-reserve">/{reserveAmmo}</span>}
+                                            <span className={`hotbar-slot-ammo ${isReloading ? 'reloading' : empty ? 'is-empty' : low ? 'is-low' : ''}`}>
+                                                {isReloading ? `${(reloadRemaining / 1000).toFixed(1)}s`
+                                                    : empty && !reserveAmmo ? 'EMPTY'
+                                                    : <><span>{rounds}</span><span className="hotbar-ammo-reserve">/{reserveAmmo}</span></>}
                                             </span>
                                         )}
                                         {isActive && isReloading && (

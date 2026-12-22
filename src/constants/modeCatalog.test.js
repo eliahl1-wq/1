@@ -13,6 +13,9 @@ test('the library groups browser modes and does not advertise the private test t
 test('search matches both game names and variants without leaking private modes', () => {
     assert.deepEqual(getModeShelves({ query: '  bAttLe surviv  ' }).flatMap(shelf => shelf.modes.map(mode => mode.id)), ['br-surviv']);
     assert.deepEqual(getModeShelves({ query: 'triple draft' }), []);
+    assert.deepEqual(getModeShelves({ query: 'Agario' })[0].modes.map(mode => mode.id), ['agar']);
+    assert.deepEqual(getModeShelves({ query: 'surviv.io br' })[0].modes.map(mode => mode.id), ['br-surviv']);
+    assert.deepEqual(getModeShelves({ query: 'agar.io br' }), []);
     assert.equal(getModeShelves({ externalAccess: true, query: ' draft clash ' })[0].modes[0].id, 'clash-royale');
     assert.equal(getGamemodePlayingCount({ competitiveSlither: '71' }, 'competitive-slither'), 71);
 });

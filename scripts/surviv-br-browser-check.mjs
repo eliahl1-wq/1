@@ -85,6 +85,13 @@ try {
     await page.waitForTimeout(500);
     assert.equal((await fixture()).player.weapon, 'm416', 'normal weapon pickup works inside BR');
     await page.mouse.move(1030, 450);
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction(async url => (await fetch(url).then(r => r.json())).player?.weapon === 'fists',
+        `${api}/fixture`, { timeout: 3000 });
+    await page.waitForTimeout(120);
+    await page.mouse.wheel(0, -100);
+    await page.waitForFunction(async url => (await fetch(url).then(r => r.json())).player?.weapon === 'm416',
+        `${api}/fixture`, { timeout: 3000 });
     await page.mouse.down();
     await page.waitForTimeout(350);
     await page.mouse.up();
@@ -124,11 +131,23 @@ try {
     await page.screenshot({ path: resolve(output, 'in-game.png') });
     await page.keyboard.press('m');
     await page.getByRole('dialog', { name: 'Full match map' }).waitFor();
+    const mapPlayer = (await fixture()).player;
+    await page.keyboard.down('d');
+    await page.keyboard.press('1');
+    await page.waitForTimeout(300);
+    await page.keyboard.up('d');
+    const afterMapInput = (await fixture()).player;
+    assert.equal(afterMapInput.weapon, mapPlayer.weapon, 'map prevents accidental weapon swaps');
+    assert.equal(afterMapInput.x, mapPlayer.x, 'map prevents accidental movement');
     await page.screenshot({ path: resolve(output, 'safe-zone-map.png') });
     await page.keyboard.press('m');
+    const beforeRefresh = await fixture();
     await page.reload();
     await page.locator('.sbr-zone-status').waitFor();
-    assert.equal((await fixture()).active, 1, 'refresh resumes rather than joining a second match');
+    const resumed = await fixture();
+    assert.ok(beforeRefresh.matchId);
+    assert.equal(resumed.matchId, beforeRefresh.matchId, 'refresh resumes the same match');
+    assert.equal(resumed.active, beforeRefresh.active, 'refresh does not create another match');
     await page.setViewportSize({ width: 844, height: 390 });
     await page.screenshot({ path: resolve(output, 'compact-in-game.png') });
     await act('finish');

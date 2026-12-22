@@ -20,7 +20,7 @@ import { MatchSignal } from '../components/MatchPresentation';
 import PregameStakePicker, { PregameStakeButton } from '../components/PregameStakePicker';
 import { clashMatchPath, clashPregamePath, clearClashPregame, getGamemodePlayingCount, isClashMode, readClashPregame } from '../constants/modeCatalog';
 import RewardsWidget from '../components/RewardsWidget';
-import { markGamemodePlayed } from '../constants/gamemodes';
+import { getGamemodeConfig, markGamemodePlayed } from '../constants/gamemodes';
 import { ENTRY_TIERS, BR_ENTRY_TIERS, COMPETITIVE_ENTRY_TIERS, SURVIV_ENTRY_TIERS, DEFAULT_ENTRY_FEE, DEFAULT_BR_ENTRY_FEE, DEFAULT_COMPETITIVE_ENTRY_FEE, DEFAULT_SURVIV_ENTRY_FEE, tierEconomy, competitiveTierEconomy, survivTierEconomy, formatUsd } from '../constants/economy';
 import { setPageSeo, SEO } from '../utils/seo';
 import { trackMixpanelEvent } from '../utils/mixpanel';
@@ -564,7 +564,8 @@ export default function PreGame() {
                 ? DEFAULT_BR_ENTRY_FEE
                 : DEFAULT_ENTRY_FEE;
 
-    const freePlay = !!user?.freePlay || publicFreeMode;
+    const demoAvailable = !!demoGamePath(selectedMode) || (isAuthenticated && selectedMode === 'br-surviv');
+    const freePlay = !!user?.freePlay || (demoAvailable && publicFreeMode);
 
     useEffect(() => {
         setPublicFreeModeEnabled(publicFreeMode);
@@ -573,7 +574,7 @@ export default function PreGame() {
 
     useEffect(() => {
         if (isAlreadyInGame || clashLobby) return;
-        if (publicFreeMode && (!selectedMode || (isBattleRoyaleMode && selectedMode !== 'br-surviv'))) {
+        if (publicFreeMode && !demoAvailable) {
             setPublicFreeMode(false);
             return;
         }
@@ -581,7 +582,7 @@ export default function PreGame() {
         if (selectedEntryFee !== fixedFreeModeEntryFee) {
             setSelectedEntryFee(fixedFreeModeEntryFee);
         }
-    }, [freePlay, publicFreeMode, isAlreadyInGame, selectedMode, isBattleRoyaleMode, fixedFreeModeEntryFee, selectedEntryFee, clashLobby]);
+    }, [freePlay, publicFreeMode, isAlreadyInGame, selectedMode, isBattleRoyaleMode, fixedFreeModeEntryFee, selectedEntryFee, clashLobby, demoAvailable]);
 
     useEffect(() => {
         if (!clashLobby && selectedEntryFee !== null && !tierOptions.includes(selectedEntryFee)) {
@@ -978,7 +979,7 @@ export default function PreGame() {
     const handleFreeDemo = async (source = 'lobby') => {
         if (!selectedMode || isMatchmaking || serverUpdating || isAlreadyInGame) return;
         const path = demoGamePath(selectedMode);
-        if (!path && !(isAuthenticated && selectedMode === 'br-surviv')) {
+        if (!demoAvailable) {
             setDemoLaunchError('Choose Agar, Slither, Slither Arena or Surviv Normal to play a demo.');
             openModeDrawer();
             return;
@@ -1586,6 +1587,7 @@ export default function PreGame() {
             {/* ── Main layout ── */}
             {!isAuthenticated && !tournamentId && !clashLobby && <GuestWelcomeBanner
                 {...guestSeoCopy}
+                demoAvailable={demoAvailable}
                 search={location.search}
                 busy={isMatchmaking}
                 onStart={() => {
@@ -1784,25 +1786,9 @@ export default function PreGame() {
                                             renderEntryFee={renderEntryFee} accountSlot={clashAccountSlot} adminSlot={clashAdminSlot} />
                                     </Suspense>
                             ) : <div className="game-card main-card pregame-play-card">
-                                {/* Nickname field */}
-                                <div style={{ marginBottom: '18px' }}>
-                                    {!hideNames && <>
-                                        <label className="label" style={{ display: 'block', marginBottom: '5px' }}>
-                                            Nickname
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={nickname}
-                                            onChange={e => setNickname(e.target.value)}
-                                            maxLength={15}
-                                            placeholder="Enter name…"
-                                            className="nickname-input"
-                                        />
-                                    </>}
-                                    <label
-                                        htmlFor="hide-names-toggle"
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '6px', cursor: 'pointer', userSelect: 'none' }}
-                                    >
+                                <div className="lobby-identity">
+                                    {isAuthenticated ? <label htmlFor="match-nickname">Nickname</label> : <strong>Guest player</strong>}
+                                    <label className="lobby-switch">
                                         <input
                                             id="hide-names-toggle"
                                             type="checkbox"
@@ -1812,15 +1798,24 @@ export default function PreGame() {
                                                 setHideNames(val);
                                                 localStorage.setItem('hide_player_names', val ? 'true' : 'false');
                                             }}
-                                            style={{ accentColor: '#9099ff', width: '11px', height: '11px', cursor: 'pointer', flexShrink: 0 }}
                                         />
-                                        <span style={{ fontSize: '0.62rem', color: 'var(--text-3)', fontWeight: 500 }}>Turn off names</span>
+                                        <span>Hide names</span>
                                     </label>
+                                    {isAuthenticated && <input
+                                        id="match-nickname"
+                                        type="text"
+                                        value={hideNames ? '' : nickname}
+                                        disabled={hideNames}
+                                        onChange={e => setNickname(e.target.value)}
+                                        maxLength={15}
+                                        placeholder={hideNames ? 'Names hidden' : 'Enter name…'}
+                                        className="nickname-input"
+                                    />}
                                 </div>
 
                                 {/* Paid stakes stay visible alongside the direct demo action. */}
                                 <PregameStakePicker
-                                    demo={(demoGamePath(selectedMode) || (isAuthenticated && selectedMode === 'br-surviv') || !selectedMode) && {
+                                    demo={(demoAvailable || !selectedMode) && {
                                                 checked: freePlay,
                                                 disabled: !selectedMode || isAlreadyInGame || isMatchmaking || serverUpdating || !!user?.freePlay,
                                                 onChange: enabled => {
@@ -1873,7 +1868,7 @@ export default function PreGame() {
                                     variant={playBtnVariant}
                                     showIcon={showPlayIcon}
                                     onClick={() => {
-                                        if (freePlay && !isAlreadyInGame && (demoGamePath(selectedMode) || (isAuthenticated && selectedMode === 'br-surviv'))) {
+                                        if (freePlay && !isAlreadyInGame && demoAvailable) {
                                             void handleFreeDemo();
                                         } else {
                                             handleStartMatch();
@@ -1887,7 +1882,7 @@ export default function PreGame() {
 
                                 {isAlreadyInGame && currentGameMode && (
                                     <div style={{ marginTop: '10px', fontSize: '0.72rem', color: 'var(--accent)', textAlign: 'center', fontWeight: 600 }}>
-                                        Active session: {currentGameMode.startsWith('br-') ? 'Battle Royale' : (currentGameMode === 'slither' ? 'Slither' : 'Agar')}
+                                        Active session: {getGamemodeConfig(currentGameMode)?.title || currentGameMode}
                                         {activeEntryFee != null && !freePlay && ` · ${formatUsd(activeEntryFee)} entry`}
                                         {activeGameBalance != null && !currentGameMode.startsWith('br-') && ` · $${Number(activeGameBalance).toFixed(2)} in arena`}
                                     </div>
@@ -1895,7 +1890,11 @@ export default function PreGame() {
 
 
                                 <div className={`hiw-wrap${selectedMode ? '' : ' hiw-wrap--placeholder'}`} aria-hidden={!selectedMode}>
-                                    <div
+                                    <button
+                                        type="button"
+                                        aria-expanded={showHowItWorks}
+                                        aria-controls="lobby-game-details"
+                                        disabled={!selectedMode}
                                         className="hiw-toggle"
                                         onClick={() => selectedMode && setShowHowItWorks(v => !v)}
                                     >
@@ -1904,8 +1903,8 @@ export default function PreGame() {
                                             style={{ transform: showHowItWorks ? 'rotate(180deg)' : 'rotate(0)', transition: '0.2s' }}>
                                             <path d="M6 9l6 6 6-6" />
                                         </svg>
-                                    </div>
-                                    <div className={`hiw-dropdown${showHowItWorks ? ' hiw-dropdown--open' : ''}`}>
+                                    </button>
+                                    <div id="lobby-game-details" aria-hidden={!showHowItWorks} className={`hiw-dropdown${showHowItWorks ? ' hiw-dropdown--open' : ''}`}>
                                         <div className="hiw-content">
                                             {isBattleRoyaleMode ? (
                                                 <>
@@ -2127,7 +2126,7 @@ export default function PreGame() {
                         </div>
                     ) : (
                         <div className="right-panel-stack">
-                            <div className="leaderboard-card" style={{ height: leaderboardHeight }}>
+                            <div className="leaderboard-card lobby-leaderboard" style={{ height: leaderboardHeight }}>
                                 <div className="tab-bar leaderboard-tab-bar">
                                     {[
                                         { id: 'alltime', label: 'Leaderboard' },
@@ -2136,6 +2135,7 @@ export default function PreGame() {
                                         <button
                                             key={tab.id}
                                             onClick={() => setLeaderboardTab(tab.id)}
+                                            aria-pressed={leaderboardTab === tab.id}
                                             className={[
                                                 'tab-btn',
                                                 leaderboardTab === tab.id ? 'active' : '',
@@ -2294,7 +2294,7 @@ export default function PreGame() {
                 </div>
 
                 <div className="pregame-bottom-dock__right">
-                    <RewardsWidget />
+                    <RewardsWidget inDock />
                 </div>
             </div>
 

@@ -6,12 +6,12 @@ await mkdir('.local/surviv-loot',{recursive:true});
 try {
     const page=await browser.newPage({viewport:{width:1440,height:1120},deviceScaleFactor:1.5});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto('http://127.0.0.1:5174/surviv-playtest.html');
+    await page.goto((process.env.SURVIV_PLAYTEST_ORIGIN || 'http://127.0.0.1:5174') + '/surviv-playtest.html');
     await page.waitForFunction(()=>window.__survivPlaytest?.renderer.me);
     const result=await page.evaluate(async()=>{
         const game=window.__survivPlaytest,r=game.renderer;
-        const engine=await import('/@fs/C:/Users/eli/Documents/c/agarstake/phantom-game-server/surviv-engine.js');
-        const {SURVIV_STANDARD_FIREARM_IDS:ids}=await import('/@fs/C:/Users/eli/Documents/c/agarstake/phantom-game-server/surviv-weapons.js');
+        const {engine}=game;
+        const {SURVIV_STANDARD_FIREARM_IDS:ids}=engine;
         const {getSurvivWeaponRarity}=await import('/src/game/surviv/weaponCatalog.js');
         const {drawGameMinimap}=await import('/src/game/minimap.js');
         const {SURVIV_RARITY_COLORS:colors}=await import('/src/game/surviv/lootConfig.js');

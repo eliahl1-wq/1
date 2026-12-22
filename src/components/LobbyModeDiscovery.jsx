@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import ModeCatalog, { ModeArtwork, ModeChevron } from './ModeCatalog';
 import { getGamemodeConfig } from '../constants/gamemodes';
 import { getClashCatalogEntry, isClashMode } from '../constants/modeCatalog';
@@ -20,7 +20,7 @@ export function LobbyModeCard({ mode, playing, entryFeeLabel, cardRef, onBrowse 
                     : <div><dt>Playing</dt><dd><i aria-hidden="true" />{playing}</dd></div>}
                 <div><dt>Entry</dt><dd>{entryFeeLabel}</dd></div>
             </dl>}
-            <button type="button" className="lobby-mode-brief__browse" onClick={onBrowse}>
+            <button type="button" className="lobby-mode-brief__browse" aria-haspopup="dialog" onClick={onBrowse}>
                 {config ? 'Change game' : 'Browse games'} <ModeChevron />
             </button>
         </div>
@@ -41,6 +41,8 @@ export function LobbyModeHandle({ onOpen, expanded, guide }) {
 }
 
 export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, onClose, onSelect, ...catalogProps }) {
+    const titleId = useId();
+    const opener = useRef(null);
     const dialog = useRef(null);
     const backdrop = useRef(null);
     const closeButton = useRef(null);
@@ -70,7 +72,7 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
     }, []);
     const measurePeek = useCallback(() => {
         const el = dialog.current;
-        const card = el?.querySelector('.discovery-tile');
+        const card = el?.querySelector('.discovery-tile,.discovery-empty');
         const dock = dockRef.current;
         if (!el?.open || !card || !dock) return;
         const first = card.getBoundingClientRect().top - el.getBoundingClientRect().top + scrollport.current.scrollTop;
@@ -87,7 +89,7 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
     }, [stopMotion]);
     useLayoutEffect(() => {
         const observer = new ResizeObserver(measurePeek);
-        for (const el of [dialog.current, dockRef.current, ...dialog.current.querySelectorAll('.discovery-masthead,.discovery-shelves,.lobby-discovery-drawer__bar,.discovery-shelf__heading')]) {
+        for (const el of [dialog.current, dockRef.current, ...dialog.current.querySelectorAll('.discovery-masthead,.discovery-shelves,.discovery-shelf__heading')]) {
             if (el) observer.observe(el);
         }
         measurePeek();
@@ -103,6 +105,7 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
     }, [onClose, paint, stopMotion]);
     useLayoutEffect(() => {
         if (!expanded) return;
+        if (!dialog.current.contains(document.activeElement)) opener.current = document.activeElement;
         stopMotion();
         const motion = scrollMotion.current;
         const initialProgress = travel.current.value / travel.current.max;
@@ -111,7 +114,7 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
             dialog.current.dataset.scrollSettled = 'true';
             travel.current.value = travel.current.max;
             paint();
-            closeButton.current?.focus({ preventScroll: true });
+            if (!dialog.current.contains(document.activeElement)) closeButton.current?.focus({ preventScroll: true });
         };
         if (initialProgress >= 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
             finish();
@@ -130,6 +133,12 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
         motion.frame = requestAnimationFrame(tick);
         return stopMotion;
     }, [expanded, paint, stopMotion]);
+    useLayoutEffect(() => {
+        if (!active && !expanded && opener.current) {
+            opener.current.focus({ preventScroll: true });
+            opener.current = null;
+        }
+    }, [active, expanded]);
     useLayoutEffect(() => {
         if (!active) return;
         const overflow = document.body.style.overflow;
@@ -187,16 +196,13 @@ export function LobbyModeDrawer({ expanded, dockRef, scopeRef, gestureEnabled, o
     } });
     return <>
         <div ref={backdrop} className="lobby-discovery-backdrop" aria-hidden="true" onClick={() => dismiss()} />
-        <dialog ref={dialog} className="lobby-discovery-drawer" aria-label="Game library" aria-hidden="true">
-            <div className="lobby-discovery-drawer__bar">
+        <dialog ref={dialog} className="lobby-discovery-drawer" aria-labelledby={titleId} aria-hidden="true">
+            <ModeCatalog {...catalogProps} titleId={titleId} scrollport={scrollport} active={active}
+                onSelect={mode => dismiss(() => onSelect(mode))}>
                 <button ref={closeButton} type="button" className="discovery-icon-button" aria-label="Close game library" onClick={() => dismiss()}>
                     <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
                 </button>
-            </div>
-            <div ref={scrollport} className="lobby-discovery-drawer__inside">
-                <ModeCatalog {...catalogProps} inDrawer
-                    onSelect={mode => dismiss(() => onSelect(mode))} />
-            </div>
+            </ModeCatalog>
             <footer className="lobby-discovery-drawer__footer">
                 <button type="button" className="lobby-discovery-trigger lobby-discovery-return" onClick={() => dismiss()}>
                     <span className="lobby-discovery-arrow" aria-hidden="true"><ModeChevron up /></span>Back to lobby

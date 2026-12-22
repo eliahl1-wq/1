@@ -15,13 +15,15 @@ const SolLogo = ({ size = 13, style }) => (
     />
 );
 
-export default function RewardsWidget() {
+const compactDock = '(max-width: 1120px), (max-height: 680px)';
+
+export default function RewardsWidget({ inDock = false }) {
     const { user, refreshUser } = useAuth();
     const [balanceCurrency] = useBalanceCurrency();
     const navigate = useNavigate();
     const location = useLocation();
     const { snapshot: agarMarket, launchReady: agarLaunchReady, openAgarModal, config: agarConfig } = useAgarToken();
-    const [expanded, setExpanded] = useState(() => !window.matchMedia('(max-width: 768px)').matches);
+    const [expanded, setExpanded] = useState(false);
     const [isInitialized, setIsInitialized] = useState(false);
     const [hasSeen, setHasSeen] = useState(false);
     const [claimStatus, setClaimStatus] = useState(null); // { type: 'success'|'error'|'loading', message: string }
@@ -32,14 +34,16 @@ export default function RewardsWidget() {
     useEffect(() => {
         const storedState = localStorage.getItem('rewards_widget_expanded');
         const storedSeen = localStorage.getItem('rewards_notif_seen');
-        if (storedState !== null) {
-            const isExpanded = storedState === 'true';
-            setExpanded(isExpanded);
-        }
+        // Keep the play controls visible when opening a lobby on a small screen.
+        const compact = window.matchMedia(compactDock);
+        setExpanded(!compact.matches && storedState !== 'false');
+        const collapse = () => { if (compact.matches) setExpanded(false); };
+        compact.addEventListener('change', collapse);
         if (storedSeen === 'true') {
             setHasSeen(true);
         }
         setIsInitialized(true);
+        return () => compact.removeEventListener('change', collapse);
     }, []);
 
     useEffect(() => {
@@ -81,9 +85,11 @@ export default function RewardsWidget() {
 
         if (localStorage.getItem(popupKey) === 'shown') return;
 
-        setExpanded(true);
+        if (!window.matchMedia(compactDock).matches) {
+            setExpanded(true);
+            localStorage.setItem('rewards_widget_expanded', 'true');
+        }
         setHasSeen(false);
-        localStorage.setItem('rewards_widget_expanded', 'true');
         localStorage.removeItem('rewards_notif_seen');
         localStorage.setItem(popupKey, 'shown');
     }, [hasTicketChallenge, hasUnusedTicket, isInitialized, user]);
@@ -112,7 +118,7 @@ export default function RewardsWidget() {
 
     const allowedPaths = ['/', '/pre-game', '/agar', '/slither', '/surviv', '/competitive-slither', '/competitive-agar'];
     if (!allowedPaths.includes(location.pathname)) return null;
-    const isPregame = location.pathname === '/' || location.pathname === '/pre-game';
+    const isPregame = inDock || location.pathname === '/' || location.pathname === '/pre-game';
 
     const promoBalance = Number(user.sponsoredRewardsBalance) || 0;
     const permanentRewards = user.permanentRewards || {};
@@ -374,11 +380,11 @@ export default function RewardsWidget() {
                     <button
                         type="button"
                         className="btn btn-green"
-                        onClick={handleClaim}
+                        onClick={user.rewardCreditPayouts ? goToRewards : handleClaim}
                         disabled={claimStatus?.type === 'loading' || user.rewardClaimInProgress}
                         style={{ width: '100%', padding: '11px', marginBottom: '12px' }}
                     >
-                        {claimStatus?.type === 'loading' || user.rewardClaimInProgress ? 'CLAIMING...' : 'CLAIM REWARD'}
+                        {claimStatus?.type === 'loading' || user.rewardClaimInProgress ? 'CLAIMING...' : user.rewardCreditPayouts ? 'REVIEW REWARDS' : 'CLAIM REWARD'}
                     </button>
                 )}
                 <button
@@ -419,7 +425,7 @@ export default function RewardsWidget() {
                     </button>
                 )}
                 {isPregame && (
-                    <div className="sol-price-pill" style={{ position: 'static', margin: 0, height: '28px', display: 'flex', alignItems: 'center', gap: '6px', boxSizing: 'border-box' }}>
+                    <div className="sol-price-pill" style={{ position: 'static', margin: 0, height: '28px', alignItems: 'center', gap: '6px', boxSizing: 'border-box' }}>
                         <SolLogo size={14} />
                         <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--green)', fontWeight: 700 }}>
                             {user?.liveSolPrice > 0 ? `$${user.liveSolPrice.toFixed(2)}` : '—'}

@@ -9,7 +9,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import ChatClient from './chat-client.js';
 import * as renderUtils from './render.js';
 import { DEFAULT_ENTRY_FEE, normalizeEntryFee, normalizeBREntryFee } from '../../constants/economy';
-import { BRIntroOverlay, BRVictoryOverlay } from '../../components/BRGameOverlays';
+import { BRVictoryOverlay } from '../../components/BRGameOverlays';
+import { MatchScene } from '../../components/MatchPresentation';
 import GameResultModal from '../../components/GameResultModal';
 import GameSpectateHud from '../../components/GameSpectateHud';
 import GameCashoutBar from '../../components/GameCashoutBar';
@@ -21,7 +22,6 @@ import BrandLogo from '../../components/BrandLogo';
 import GameAdminControls from '../../components/GameAdminControls';
 import { useSpectatorCamera } from '../../hooks/useSpectatorCamera';
 import { useSpectatorFollow } from '../../hooks/useSpectatorFollow';
-import GameBRHud from '../../components/GameBRHud';
 import MobileGameSession from '../../components/MobileGameSession';
 import { AgarMobileControls } from '../../components/MobileGameControls';
 import { isTouchDevice, getMobileCanvasDpr } from '../../utils/mobile';
@@ -35,7 +35,8 @@ import { stopSessionRecording } from '../../utils/mixpanel';
 import '../../styles/gameInGame.css';
 import { API_URL } from '../../utils/apiBase';
 import { adjustPlayerWheelZoom } from '../../utils/gameWheel.js';
-import { attachMobilePointer } from '../mobilePointer.js';
+import { attachMobilePointer, mobileSteeringCue } from '../mobilePointer.js';
+import { agarCameraZoom, agarKeyboardAction, agarZoneGuide, sendAgarAction } from './controls.js';
 import { isPublicFreeModeEnabled } from '../../utils/freeMode.js';
 import { formatBalanceAmount, getStoredBalanceCurrency } from '../../utils/displayCurrency.js';
 import { agarInputSignature, createLatestInputSender } from '../latestInput.js';
@@ -80,22 +81,27 @@ function pruneAgarFoodCache(foodMap, px, py, screenW, screenH, users, myId) {
     }
 }
 
-function getAgarCameraZoom(cells) {
-    if (!Array.isArray(cells) || cells.length === 0) return 1;
-    const areaRadius = Math.sqrt(cells.reduce((sum, cell) => {
-        const radius = Number(cell.radius) || 0;
-        return sum + radius * radius;
-    }, 0));
-    if (areaRadius <= 48) return 1;
-    return Math.max(0.38, Math.min(1, Math.pow(58 / areaRadius, 0.36)));
+function drawSteeringCue(ctx, player, aim, zoom, width, height) {
+    const distance = Math.hypot(aim.x, aim.y) * zoom;
+    if (distance < 8 || !player.cells?.length) return;
+    const largest = player.cells.reduce((a, b) => a.radius >= b.radius ? a : b);
+    const { gap, size } = mobileSteeringCue(distance, largest.radius * zoom);
+    ctx.save();
+    ctx.translate(width / 2 + (largest.x - player.x) * zoom, height / 2 + (largest.y - player.y) * zoom);
+    ctx.rotate(Math.atan2(aim.y, aim.x));
+    ctx.beginPath();
+    ctx.moveTo(gap - size * .5, -size * .72);
+    ctx.lineTo(gap + size * .3, 0);
+    ctx.lineTo(gap - size * .5, size * .72);
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.strokeStyle = '#080910bf';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = '#f6f3ff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
 }
-
-
-/**
- * Version v11 - Full Agar.io Clone Logic Integrated
- * Version v12 - Full Agar.io Clone Logic Integrated (Frontend)
- * Arenifi core game component (multiplayer engine)
- */
 
 export default function Game() {
     const canvasRef = useRef(null);
@@ -117,7 +123,7 @@ export default function Game() {
     const navigate = useNavigate();
     const socketRef = useRef(null);
     const inputSenderRef = useRef(null);
-    const latestInputRef = useRef({ x: IS_MOBILE ? 0 : 220, y: 0 });
+    const latestInputRef = useRef({ x: 0, y: 0 });
     const touchSteeringRef = useRef(null);
     const inputIntervalRef = useRef(null);
     const queueSteering = useCallback((payload, options = {}) => {
@@ -206,20 +212,14 @@ export default function Game() {
         return mode.startsWith('br-') || !!location.state?.battleRoyale;
     };
     const [isBattleRoyale, setIsBattleRoyale] = useState(initialBR);
-    const [brZone, setBrZone] = useState(null);
     const brZoneRef = useRef(null);
-    const brZoneUiAtRef = useRef(0);
     const updateBrZone = useCallback(zone => {
         brZoneRef.current = zone;
-        const now = performance.now();
-        if (now - brZoneUiAtRef.current >= 100 || brZoneUiAtRef.current === 0) {
-            brZoneUiAtRef.current = now;
-            setBrZone(zone);
-        }
     }, []);
     const [brPrizePool, setBrPrizePool] = useState(0);
     const [brAliveCount, setBrAliveCount] = useState(0);
     const [brVictoryAmount, setBrVictoryAmount] = useState(null);
+    const [brElimination, setBrElimination] = useState(null);
     const [brShowIntro, setBrShowIntro] = useState(false);
     const [brPlayerCount, setBrPlayerCount] = useState(0);
     const brIntroTriggeredRef = useRef(false);
@@ -238,7 +238,16 @@ export default function Game() {
     const cameraFrameTimeRef = useRef(0);
     const cameraViewportRef = useRef({ zoom: 1, sentAt: 0 });
 
-    const dismissBrIntro = useCallback(() => setBrShowIntro(false), []);
+    useEffect(() => {
+        if (!brShowIntro) return;
+        const timer = setTimeout(() => setBrShowIntro(false), 1800);
+        return () => clearTimeout(timer);
+    }, [brShowIntro]);
+    const performAction = useCallback(action => {
+        if (!gameReadyRef.current || !worldUpdatesEnabledRef.current || blockAutoJoinRef.current
+            || cashoutActiveRef.current || global.battleRoyale || document.hidden) return;
+        sendAgarAction(socketRef.current, queueSteering, action);
+    }, [queueSteering]);
 
     const baseViewZoom = getMobileViewZoom();
     const { camRef: specCamRef, seed: seedSpecCam } = useSpectatorCamera({
@@ -503,7 +512,7 @@ export default function Game() {
 
         socketRef.current = socket;
         inputIntervalRef.current = setInterval(() => {
-            if (gameReadyRef.current && worldUpdatesEnabledRef.current && !cashoutActiveRef.current) queueSteering({});
+            if (gameReadyRef.current && worldUpdatesEnabledRef.current && !blockAutoJoinRef.current && !cashoutActiveRef.current && !document.hidden) queueSteering({});
         }, 25);
 
         socket.on('connect', () => {
@@ -569,6 +578,7 @@ export default function Game() {
             worldUpdatesEnabledRef.current = true;
             setCashoutPending(false);
             setIsDead(false);
+            setBrElimination(null);
             setCashedAmount(null);
             setCashoutRetainedForClaim(false);
             setSessionStats({ timeSurvivedMs: 0, eliminations: 0 });
@@ -621,7 +631,7 @@ export default function Game() {
                 const { width, height } = getGameScreenSize();
                 const viewZoom = getMobileViewZoom();
                 queueSteering({
-                    x: IS_MOBILE ? 0 : 220,
+                    x: 0,
                     y: 0,
                     screenWidth: width / viewZoom,
                     screenHeight: height / viewZoom,
@@ -717,13 +727,17 @@ export default function Game() {
             }
         });
         socket.on('brZoneUpdate', updateBrZone);
+        let returnToModesTimer;
         socket.on('brVictory', ({ amount }) => {
+            blockAutoJoinRef.current = true;
+            worldUpdatesEnabledRef.current = false;
             setBrVictoryAmount(amount);
             localStorage.removeItem('current_game_mode');
-            setTimeout(() => navigate('/gamemodes', { state: { selectedMode: 'agar' } }), 5000);
+            returnToModesTimer = setTimeout(() => navigate('/gamemodes', { state: { selectedMode: 'agar' } }), 5000);
         });
-        socket.on('brEliminated', ({ placement, playersRemaining }) => {
-            setBrAliveCount(playersRemaining);
+        socket.on('brEliminated', result => {
+            setBrElimination(result);
+            setBrAliveCount(result.playersRemaining);
         });
 
         socket.on('leaderboard', (data) => {
@@ -790,6 +804,7 @@ export default function Game() {
         });
 
         const handleDeath = () => {
+            if (blockAutoJoinRef.current) return;
             cashoutReconnectRef.current = false;
             blockAutoJoinRef.current = true;
             worldUpdatesEnabledRef.current = false;
@@ -810,20 +825,20 @@ export default function Game() {
             setSessionStats(stats);
             setShowResultModal(true);
             setIsSpectating(false);
-            savePendingResult(resultKey, {
+            const wasBR = joinParamsRef.current.mode === 'br-agar';
+            if (!wasBR) savePendingResult(resultKey, {
                 demoRound: demoResultRef.current,
                 type: 'death',
                 cashedAmount: null,
                 ...stats,
             });
-            const wasBR = localStorage.getItem('current_game_mode')?.startsWith('br-');
             if (joinParamsRef.current.isTournament) {
                 localStorage.setItem('current_game_mode', 'tournament-agar');
             } else {
                 localStorage.removeItem('current_game_mode');
             }
             if (wasBR) {
-                setTimeout(() => {
+                returnToModesTimer = setTimeout(() => {
                     navigate('/gamemodes', { state: { selectedMode: 'agar' } });
                 }, 4000);
             }
@@ -952,16 +967,19 @@ export default function Game() {
         });
 
         const handleKeyDown = (e) => {
-            if (!gameReadyRef.current || cashoutActiveRef.current) return;
-            if (e.repeat) return;
-            if (e.code === 'Space') { 
-                e.preventDefault();
-                socketRef.current?.emit('2'); // Split
-            } else if (e.code === 'KeyW') {
-                socketRef.current?.emit('1'); // Eject
-            }
+            const action = agarKeyboardAction(e);
+            if (!action || global.battleRoyale || blockAutoJoinRef.current || !gameReadyRef.current) return;
+            e.preventDefault();
+            performAction(action);
         };
+        const stopSteering = () => {
+            if (IS_MOBILE || !gameReadyRef.current || blockAutoJoinRef.current || cashoutActiveRef.current) return;
+            queueSteering({ x: 0, y: 0 }, { reliable: true });
+        };
+        const onVisibilityChange = () => { if (document.hidden) stopSteering(); };
 
+        window.addEventListener('blur', stopSteering);
+        document.addEventListener('visibilitychange', onVisibilityChange);
         window.addEventListener('resize', handleResize);
         window.visualViewport?.addEventListener('resize', handleResize);
         document.addEventListener('fullscreenchange', handleResize);
@@ -970,6 +988,9 @@ export default function Game() {
         handleResize();
 
         return () => {
+            clearTimeout(returnToModesTimer);
+            window.removeEventListener('blur', stopSteering);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
             clearInterval(inputIntervalRef.current);
             inputIntervalRef.current = null;
             worldUpdatesEnabledRef.current = false;
@@ -991,7 +1012,7 @@ export default function Game() {
             global.battleRoyale = false;
             hasJoinedGameRef.current = false;
         };
-    }, [token, navigate, location.state?.nickname, startCashoutCountdown, liveSession]);
+    }, [token, navigate, location.state?.nickname, startCashoutCountdown, liveSession, performAction, queueSteering]);
 
     const handleResize = () => {
         const canvas = canvasRef.current;
@@ -1048,7 +1069,7 @@ export default function Game() {
             const frameDelta = Math.min(0.1, Math.max(0.001, (frameNow - previousFrame) / 1000));
             cameraFrameTimeRef.current = frameNow;
             if (hasPlayer && !isSpectating) {
-                const targetZoom = getAgarCameraZoom(player.cells) * playerWheelZoomRef.current;
+                const targetZoom = agarCameraZoom(player, width / baseViewZoom, height / baseViewZoom) * playerWheelZoomRef.current;
                 const easing = 1 - Math.exp(-frameDelta * 4.5);
                 cameraZoomRef.current += (targetZoom - cameraZoomRef.current) * easing;
             }
@@ -1102,6 +1123,16 @@ export default function Game() {
                     graph.arc(zx, zy, brZone.radius * viewZoom, 0, Math.PI * 2);
                     graph.stroke();
                     graph.setLineDash([]);
+                    if (global.battleRoyale && brZone.targetRadius > 0 && brZone.targetRadius < brZone.radius
+                        && Number.isFinite(brZone.targetX) && Number.isFinite(brZone.targetY)) {
+                        const next = worldToScreen(brZone.targetX, brZone.targetY);
+                        graph.beginPath();
+                        graph.arc(next.x, next.y, brZone.targetRadius * viewZoom, 0, Math.PI * 2);
+                        graph.strokeStyle = '#fffde8b0';
+                        graph.lineWidth = 2;
+                        graph.setLineDash([8, 8]);
+                        graph.stroke();
+                    }
                     graph.restore();
                 }
                 
@@ -1159,12 +1190,16 @@ export default function Game() {
                 for (const u of users) {
                     const totalCellMass = (u.cells || []).reduce((sum, cell) => sum + (Number(cell.balance) || 0), 0);
                     const totalDollarBalance = Number(u.dollarBalance ?? u.balance ?? 0) || 0;
+                    const primaryCell = u.id === myIdRef.current && u.cells?.length
+                        ? u.cells.reduce((a, b) => a.radius >= b.radius ? a : b)
+                        : null;
                     for (const c of u.cells || []) {
                         const massShare = totalCellMass > 0 ? (Number(c.balance) || 0) / totalCellMass : 0;
                         const index = cellsToDraw.length;
                         const drawCell = cellPool[index] || (cellPool[index] = {});
                         Object.assign(drawCell, c, {
                             name: u.username,
+                            isPrimary: c === primaryCell,
                             isMe: u.id === myIdRef.current,
                             isCashingOut: u.isCashingOut,
                             cashOutEndTime: u.cashOutEndTime,
@@ -1181,6 +1216,9 @@ export default function Game() {
                 }
                 
                 renderUtils.drawCells(cellsToDraw, { border: 6 * viewZoom, textBorderSize: 3 * viewZoom, textColor: '#fff', textBorder: '#000' }, 1, borders, graph, IS_MOBILE, hideNames);
+                if (IS_MOBILE && hasPlayer && !isSpectating && !cashoutActiveRef.current) {
+                    drawSteeringCue(graph, player, latestInputRef.current, viewZoom, width, height);
+                }
                 const emoteNow = performance.now();
                 graph.save();
                 graph.textAlign = 'center';
@@ -1307,6 +1345,7 @@ export default function Game() {
     const entryFeeUsd = normalizeEntryFee(localStorage.getItem('selected_entry_fee'));
 
     const rewardInfo = gameData.current.rewardInfo;
+    const zoneGuide = isBattleRoyale && agarZoneGuide(rewardInfo?.zone, rewardInfo?.snapshotAt, gameData.current.player);
 
     const formatResetTimer = () => {
         if (!rewardInfo?.resetTime) return null;
@@ -1356,10 +1395,10 @@ export default function Game() {
                 />
             )}
 
-            {IS_MOBILE && gameReady && isConnected && !isDead && cashedAmount === null && !isSpectating && (
-                <AgarMobileControls 
-                    onSplit={() => socketRef.current?.emit('2')} 
-                    onEject={() => socketRef.current?.emit('1')} 
+            {IS_MOBILE && !isBattleRoyale && gameReady && isConnected && !cashoutPending && !isDead && cashedAmount === null && !isSpectating && (
+                <AgarMobileControls
+                    onSplit={() => performAction('split')}
+                    onEject={() => performAction('eject')}
                 />
             )}
 
@@ -1386,113 +1425,17 @@ export default function Game() {
             )}
 
             {isBattleRoyale && isDead && (
-                <div className="modern-overlay-backdrop death">
-                    <div className="modern-overlay-card death">
-                        <div className="overlay-badge error">Eliminated</div>
-                        <h2 className="overlay-heading">Out of the Zone</h2>
-                        <div className="overlay-icon error">
-                            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <line x1="18" y1="6" x2="6" y2="18"></line>
-                                <line x1="6" y1="6" x2="18" y2="18"></line>
-                            </svg>
-                        </div>
-                        <div className="overlay-divider" />
-                        <p className="overlay-caption">
-                            {`${brAliveCount} players remain. Prize pool: ${formatBalanceAmount(brPrizePool, gameSolPrice, balanceCurrency)}`}
+                <div className="match-stage-backdrop match-stage-backdrop--fixed match-stage-backdrop--br-result">
+                    <MatchScene eyebrow="Agar · Battle Royale" title="Eliminated" icon="flag" motion="settle"
+                        description={brElimination?.reason === 'zone' ? 'You left the safe zone.' : 'Your run has ended.'}
+                        footer={<button className="btn btn-primary" type="button" onClick={handleLobby}>Back to lobby</button>}>
+                        <p className="match-scene__detail">
+                            {brElimination?.placement && <strong>#{brElimination.placement} of {brElimination.playerCount} · </strong>}
+                            {brElimination?.kills ?? 0} eliminations · {formatBalanceAmount(brPrizePool, gameSolPrice, balanceCurrency)} prize pool
                         </p>
-                    </div>
+                    </MatchScene>
                 </div>
             )}
-
-            <style>{`
-                .modern-overlay-backdrop {
-                    position: fixed;
-                    top: 0;
-                    left: 0;
-                    right: 0;
-                    bottom: 0;
-                    z-index: 99999;
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    justify-content: center;
-                    background: rgba(5, 5, 7, 0.98);
-                    backdrop-filter: blur(20px);
-                    animation: overlayIn 0.3s ease-out forwards;
-                    width: 100vw;
-                    height: 100vh;
-                }
-                .modern-overlay-backdrop.death { background: rgba(12, 3, 3, 0.98); }
-                
-                .modern-overlay-card {
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    justify-content: center;
-                    width: 100%;
-                    max-width: 640px;
-                    padding: 100px 40px;
-                    animation: contentIn 0.6s cubic-bezier(0.2, 1, 0.2, 1) forwards;
-                }
-
-                .overlay-badge {
-                    display: inline-block;
-                    padding: 6px 12px;
-                    border-radius: 100px;
-                    font-size: 0.65rem;
-                    font-weight: 800;
-                    text-transform: uppercase;
-                    letter-spacing: 1.2px;
-                    margin-bottom: 80px;
-                }
-                .overlay-badge.success { background: rgba(20, 241, 149, 0.1); color: #14F195; }
-                .overlay-badge.error { background: rgba(255, 59, 48, 0.1); color: #FF3B30; }
-
-                .overlay-heading {
-                    color: white;
-                    font-size: 2.2rem;
-                    font-weight: 800;
-                    margin: 0 0 40px 0;
-                    letter-spacing: -0.5px;
-                    line-height: 1.2;
-                    text-align: center;
-                }
-
-                .overlay-amount {
-                    font-size: 6rem;
-                    font-weight: 900;
-                    letter-spacing: -3px;
-                    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-                    line-height: 0.9;
-                    margin-bottom: 90px;
-                    text-align: center;
-                }
-                .overlay-amount.success { color: #14F195; text-shadow: 0 0 40px rgba(20, 241, 149, 0.15); }
-                .overlay-amount .unit { opacity: 0.2; margin-right: 4px; }
-
-                .overlay-icon { margin: 40px 0; opacity: 0.7; display: flex; justify-content: center; }
-                .overlay-icon.error { color: #FF3B30; }
-
-                .overlay-divider {
-                    width: 32px;
-                    height: 2px;
-                    background: rgba(255, 255, 255, 0.1);
-                    margin: 80px auto;
-                }
-
-                .overlay-caption {
-                    color: rgba(255, 255, 255, 0.4);
-                    font-size: 0.95rem;
-                    font-weight: 500;
-                    line-height: 1.5;
-                }
-
-                @keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
-                @keyframes contentIn {
-                    from { opacity: 0; transform: translateY(40px) scale(0.96); }
-                    to { opacity: 1; transform: translateY(0) scale(1); }
-                }
-            `}</style>
 
             {liveSession && (!isConnected || !gameReady) && !showResultModal && (
                 <GameConnectionOverlay
@@ -1507,17 +1450,25 @@ export default function Game() {
                 />
             )}
 
-            {isBattleRoyale && (
-                <GameBRHud
-                    prizePool={brPrizePool}
-                    aliveCount={brAliveCount}
-                    playerCount={brPlayerCount}
-                    solPrice={gameSolPrice}
-                    currency={balanceCurrency}
-                />
+            {isBattleRoyale && gameReady && !isDead && brVictoryAmount == null && (
+                <div className="agar-br-hud">
+                    <div className="agar-br-stats">
+                        <span>Alive<strong>{brAliveCount || brPlayerCount}</strong></span>
+                        <span>Prize pool<strong>{formatBalanceAmount(brPrizePool, gameSolPrice, balanceCurrency)}</strong></span>
+                        {zoneGuide && <span>Next zone<strong>{zoneGuide.seconds}s</strong></span>}
+                    </div>
+                    {brShowIntro && !zoneGuide?.outside && <h2>Fight!</h2>}
+                    {zoneGuide?.outside && <div role="status" className="agar-zone-warning">
+                        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"
+                            style={{ transform: `rotate(${zoneGuide.angle}rad)` }}>
+                            <path fill="currentColor" d="M1 1L15 8L1 15L4 8Z" />
+                        </svg>
+                        Move to safety
+                    </div>}
+                </div>
             )}
 
-            {gameReady && !isBattleRoyale && cashedAmount === null && (
+            {gameReady && !isBattleRoyale && !isDead && !isSpectating && cashedAmount === null && (
                 <GameCashoutBar
                     disabled={!cashoutReady}
                     onHoldStart={handleHoldStart}
@@ -1534,23 +1485,18 @@ export default function Game() {
                 <BRVictoryOverlay show amount={brVictoryAmount} solPrice={gameSolPrice} currency={balanceCurrency} />
             )}
 
-            <BRIntroOverlay
-                show={brShowIntro && isBattleRoyale && brVictoryAmount == null}
-                prizePool={brPrizePool}
-                playerCount={brPlayerCount}
-                entryFeeUsd={normalizeBREntryFee(localStorage.getItem('selected_entry_fee'))}
-                solPrice={gameSolPrice}
-                currency={balanceCurrency}
-                onComplete={dismissBrIntro}
-            />
-
-            {!IS_MOBILE && gameReady && (
-            <div className="game-controls-hint">
-                SPACE to Split • W to Eject • Mouse to Move
-            </div>
+            {!IS_MOBILE && gameReady && !isDead && !isSpectating && cashedAmount === null && brVictoryAmount == null && (
+                <div className="game-controls-hint agar-controls" aria-label="Game controls">
+                    <span><kbd>Mouse</kbd> Move</span>
+                    {!isBattleRoyale && <>
+                        <span><kbd>Space</kbd> Split</span>
+                        <span><kbd>W</kbd> Eject</span>
+                    </>}
+                    <span><kbd>Wheel</kbd> Zoom</span>
+                </div>
             )}
 
-            {user?.isAdmin && <GameAdminControls socketRef={socketRef} token={token} mode="agar" />}
+            {user?.isAdmin && !isBattleRoyale && <GameAdminControls socketRef={socketRef} token={token} mode="agar" />}
 
             {/* Logo/Name */}
             <div className="game-logo-wrap" style={{ 
@@ -1564,10 +1510,10 @@ export default function Game() {
             }}>
                 <BrandLogo className="brand-lockup--game" labelled />
                 <div className="game-logo-sub" style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.8rem' }}>
-                    {isBattleRoyale ? 'Battle Royale' : 'Alpha Demo v0.1'}
+                    {isBattleRoyale ? 'Agar · Battle Royale' : demoResultRef.current ? 'Agar · Free Demo' : joinParamsRef.current.isTournament ? 'Agar · Tournament' : 'Agar Normal'}
                 </div>
                 {!isBattleRoyale && (
-                <div className="game-logo-reset" style={{ color: 'rgba(255,255,255,0.15)', fontSize: '0.65rem', marginTop: '4px', fontWeight: '700', letterSpacing: '0.5px' }}>
+                <div className="game-logo-reset" style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '4px', fontWeight: '600', fontVariantNumeric: 'tabular-nums' }}>
                     {formatResetTimer()}
                 </div>
                 )}

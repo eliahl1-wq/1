@@ -1,3 +1,20 @@
+// Bucket only overflowing views. Keep nearby pickups and golden food, then
+// death drops and regular food from near to far, without sorting every frame.
+export function capSlitherFood(food, cx, cy, limit, buckets) {
+    if (food.length <= limit) return;
+    for (const pellet of food) {
+        const ring = Math.min(63, Math.floor(Math.hypot(pellet.x - cx, pellet.y - cy) / 32));
+        const priority = pellet.golden ? 0 : (ring < 3 || pellet.deathDrop ? 1 : 64) + ring;
+        (buckets[priority] ??= []).push(pellet);
+    }
+    food.length = 0;
+    for (const bucket of buckets) {
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length && food.length < limit; i++) food.push(bucket[i]);
+        bucket.length = 0;
+    }
+}
+
 export function slitherCanvasDpr({ width, height, rawDpr = 1, isMobile = false, quality = 1 }) {
     const safeArea = Math.max(1, (Number(width) || 1) * (Number(height) || 1));
     const pixelBudget = isMobile ? 2_400_000 : 2_800_000;

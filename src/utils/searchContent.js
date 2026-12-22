@@ -20,7 +20,7 @@ export const clashRoyaleInfo = {
 export const lobbyCopy = {
     '/': {
         title: 'Multiplayer browser games on Arenifi',
-        subtitle: 'Play Agar, Slither or Surviv in your browser, or find a Clash Royale opponent. Try a browser-game demo without an account or deposit.',
+        subtitle: 'Try a free demo without an account or deposit, or sign in to play for SOL.',
         sections: [
             ['Choose a game', 'In Agar you grow a cell by eating pellets and smaller cells. In Slither you steer a snake and cut off rivals. In Surviv you collect equipment and fight from a top-down view. None of these browser games requires an installation.'],
             ['Free demo vs. SOL matches', 'The demo lets you try the controls without a wallet, account or deposit. Demo balances are not withdrawable. Optional SOL matches are separate and only available in eligible modes.'],
@@ -33,7 +33,7 @@ export const lobbyCopy = {
         sections: [
             ['How to play Arenifi Agar', 'Start by collecting small pellets away from the busiest part of the arena. As your cell gets larger, go after smaller cells, but leave yourself a path away from any player big enough to absorb you.'],
             ['When should you split?', 'Splitting can close a gap to a smaller cell, but both pieces are easier targets than your original cell. Look past the target before committing. If a bigger player can intercept either half, keep collecting instead.'],
-            ['Try it without a deposit', 'Choose Start Playing in the Agar lobby to start a guest demo. Practice first and switch to another mode whenever you want. Playing the demo does not earn withdrawable funds.'],
+            ['Try it without a deposit', 'Choose Play free demo in the Agar lobby to start a guest demo. Practice first and switch to another mode whenever you want. Playing the demo does not earn withdrawable funds.'],
         ],
     },
     '/slither': {
@@ -42,7 +42,7 @@ export const lobbyCopy = {
         sections: [
             ['How to play Arenifi Slither', 'Collect food to grow your snake. If your head hits another snake’s body, you lose that run. To take out a rival, move ahead of its head and turn across its path without hitting it yourself. A long body can help you close off space, but even a short snake can take out a long one.'],
             ['Slither Normal vs. Slither Arena', 'Normal is the place to learn food routes and practice a short boost into a turn. Arena uses a round map with a boundary that shrinks before a reset. Keep an escape route toward the center instead of chasing along the outside edge.'],
-            ['Play for free in your browser', 'Open the Slither lobby and choose Start Playing to launch a guest demo. There is no download or deposit, and the demo balance is not withdrawable.'],
+            ['Play for free in your browser', 'Open the Slither lobby and choose Play free demo to launch a guest demo. There is no download or deposit, and the demo balance is not withdrawable.'],
         ],
     },
     '/surviv': {
@@ -62,7 +62,7 @@ export const tournamentSummary = [
 ];
 
 export const modeSelectionHelp = [
-    ['Start in a free demo', 'Use the links below to visit the Agar, Slither or Surviv lobby directly. Choose Start Playing in the guest welcome panel to try the controls without a deposit. The Battle Royale queue is separate from the Surviv Normal demo.'],
+    ['Start in a free demo', 'Use the links below to visit the Agar, Slither or Surviv lobby directly. Choose Play free demo in the guest welcome panel to try the controls without a deposit. The Battle Royale queue is separate from the Surviv Normal demo.'],
     ['Choose by pace', 'Agar rewards picking when to split a cell. In Slither Normal the key is controlling space with a single snake; Slither Arena adds a boundary that closes before reset. Surviv switches to top-down movement, equipment and cover.'],
 ];
 

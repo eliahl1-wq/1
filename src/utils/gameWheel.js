@@ -11,9 +11,14 @@ export function adjustPlayerWheelZoom(current, deltaY) {
     return Math.max(PLAYER_WHEEL_ZOOM_MIN, Math.min(PLAYER_WHEEL_ZOOM_MAX, Number(next.toFixed(2))));
 }
 
-export function nextWeaponSlot(currentSlot, deltaY, slotCount = 3) {
-    const count = Math.max(1, Math.floor(slotCount));
-    const current = Number.isInteger(currentSlot) ? currentSlot : count - 1;
+// Inventory stores only the two firearm slots. Slot 2 always has melee.
+export function nextWeaponSlot(currentSlot, deltaY, weapons) {
+    const current = [0, 1, 2].includes(currentSlot) ? currentSlot : 2;
+    if (!Number.isFinite(deltaY) || !deltaY) return current;
     const direction = deltaY < 0 ? -1 : 1;
-    return (current + direction + count) % count;
+    for (let step = 1; step <= 3; step++) {
+        const slot = (current + step * direction + 3) % 3;
+        if (slot === 2 || !weapons || weapons[slot]) return slot;
+    }
+    return current;
 }

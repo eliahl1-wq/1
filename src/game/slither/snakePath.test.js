@@ -12,6 +12,12 @@ test('long network edges are still subdivided for smooth bends', () => {
     const dense = densifySpine(spine, 6);
     assert.notEqual(dense, spine);
     assert.ok(dense.length > spine.length);
+    assert.ok(spine.every(point => dense.includes(point)), 'existing points are reused');
+    const trimmed = fitSpineToArcLength(dense, 19);
+    assert.equal(trimmed[0], spine[0]);
+    const arc = trimmed.slice(1).reduce((sum, p, i) =>
+        sum + Math.hypot(p.x - trimmed[i].x, p.y - trimmed[i].y), 0);
+    assert.ok(Math.abs(arc - 19) < 1e-6);
 });
 
 test('downsampled curve loss cannot become a long rigid tail extension', () => {

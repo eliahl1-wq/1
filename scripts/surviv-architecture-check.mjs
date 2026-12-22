@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { generateSurvivMap, SURVIV } from '../../phantom-game-server/surviv-engine.js';
+import { generateSurvivMap, SURVIV } from '../../backend/surviv-engine.js';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_EXECUTABLE });
 await mkdir('.local/surviv-architecture', { recursive: true });
@@ -8,7 +8,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1400, height: 1440 }, deviceScaleFactor: 1.5 });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto('http://127.0.0.1:5174');
+    await page.goto(process.env.SURVIV_PLAYTEST_ORIGIN || 'http://127.0.0.1:5174');
     const result = await page.evaluate(async () => {
         const { SurvivRenderer } = await import('/src/game/surviv/SurvivRenderer.js');
         document.body.innerHTML = '<canvas id="gallery" width="1400" height="1440"></canvas>';

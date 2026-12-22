@@ -10,13 +10,14 @@ import { isTouchDevice } from '../../utils/mobile.js';
 import { attachMobilePointer, mobileSteeringCue } from '../mobilePointer.js';
 import { unlockGameAudio } from '../../audio/synthSounds.js';
 import { drawGameEmote, drawChatBubble } from '../../components/GameSocialOverlay.jsx';
-import { rebuildPathFromSegments, resetSnakeBodyTick, resetVisualGrowth, stepSnakeBody, fitSpineToArcLength, densifySpine } from './snakePath.js';
+import { fitSpineToArcLength, densifySpine } from './snakePath.js';
+import { SlitherPresentation } from './presentation.js';
 import { getSnakeSegmentCanvas } from '../../utils/snakeRender.js';
 import { fadeColors } from '../../constants/slitherClassicSkins.js';
 import { getFlagSegmentColors, parseFlagSkin } from '../../constants/flagSkins.js';
 import { adjustPlayerWheelZoom, PLAYER_WHEEL_ZOOM_MIN } from '../../utils/gameWheel.js';
 import { drawSlitherSpecialBody, drawSlitherSpecialDetails, drawLeviathanHead, getSlitherSpecialSkin } from '../../constants/slitherSpecialSkins.js';
-import { slitherCanvasDpr, createSlitherQualityGovernor } from './slitherPerformance.js';
+import { capSlitherFood, slitherCanvasDpr, createSlitherQualityGovernor } from './slitherPerformance.js';
 import { decodeSlitherTick } from './snapshotProtocol.js';
 import { GameMinimapCache } from '../minimapCache.js';
 import { budgetedCanvasDpr, getGameCanvasContext } from '../renderBudget.js';
@@ -129,15 +130,14 @@ export class SlitherRenderer {
         this._externalCameraGetter = null;
         this._sortDirty = true;
         this._foodAnimCache = new Map();
+        this._foodVersion = 0;
         this._slurpGhosts = [];
         this._mouthValid = false;
         this._mouthX = 0;
         this._mouthY = 0;
         this._mouthR = 6;
         this._holdStartAt = 0;
-        this._mouseInputTimer = null;
-        this._lastMouseX = 0;
-        this._lastMouseY = 0;
+        this._mouseBoostId = null;
         this.isMobile = typeof options.forceMobile === 'boolean'
             ? options.forceMobile
             : isTouchDevice();
@@ -152,7 +152,8 @@ export class SlitherRenderer {
         this.state = { snakes: [], food: [], you: null, worldHalf: 2400, zone: null, minimap: [], circularMap: true };
         // Latest authoritative snakes from the server + smoothed render copies (interpolation)
         this.targetSnakes = [];
-        this.smooth = new Map();
+        this._presentation = new SlitherPresentation();
+        this.smooth = this._presentation.states;
         this.worldEmotes = new Map();
         this.worldChats = new Map();
         this._foodDrawList = [];
@@ -160,8 +161,7 @@ export class SlitherRenderer {
         this._foodSpatialGrid = new Map();
         this._foodGridDirty = true;
         this._maxFoodDraw = this.isMobile ? 650 : 850;
-        this._slurpSetPool = new Set();
-        this._foodNearBuf = [];
+        this._foodBuckets = [];
         this._FOOD_CELL = 256;
         this.hud = { balance: 1, balanceCurrency: 'USD', solPrice: 0, cashoutSeconds: 0, cashoutTotal: 10, cashoutEndAt: 0, holdProgress: 0 };
         this.camera = { x: 0, y: 0 };
@@ -191,8 +191,6 @@ export class SlitherRenderer {
         this._hideMinimap = !!options.hideMinimap;
         this._balanceBadgeScale = Math.max(0.4, Math.min(1.5, Number(options.balanceBadgeScale) || 1));
         this.hideNames = localStorage.getItem('hide_player_names') === 'true';
-        this._inputEmitQueued = false;
-        this._inputEmitTimer = null;
         this.running = false;
         this._raf = null;
         this._frame = 0;
@@ -201,8 +199,6 @@ export class SlitherRenderer {
         this._bumpsBuf = [];
         this._renderPool = new Map();
         this._bumpPool = [];
-        this._boostTrailPool = new Map();
-        this._smoothSeen = new Set();
         this._screenScratch = { x: 0, y: 0 };
         this._quality = 1;
         this._qualityGovernor = createSlitherQualityGovernor();
@@ -210,9 +206,6 @@ export class SlitherRenderer {
         this._qualityEvalFrame = 0;
         this._rainbowStampPack = null;
         this._flagStampPacks = new Map();
-        this._deathClusterBuf = [];
-        this._deathClusterIds = new Set();
-        this._deathFoodScratch = [];
         this._minimapFallback = { players: [], food: [] };
         this._minimapCache = new GameMinimapCache();
         this._minimapFrame = 0;
@@ -226,21 +219,27 @@ export class SlitherRenderer {
             this._cachedRect = null;
             this.resize();
         };
-        this._onMouseMove = (e) => this._handleMouse(e);
+        // Use the physical pointer type so a mouse also works on touch laptops.
+        // The socket sender already rate-limits moves and retries the latest aim.
+        this._onMouseMove = (e) => {
+            if (e.pointerType !== 'mouse' || !this._inputEnabled || this.spectatorMode) return;
+            const changed = this._setInputFromScreen(e.clientX, e.clientY);
+            if (this._mouseBoostId === e.pointerId && !(e.buttons & 1)) this.setBoost(false);
+            else if (changed) this._emitInput?.();
+        };
         this._onMouseDown = (e) => {
-            if (this.isMobile || !this._inputEnabled || this.spectatorMode) return;
-            if (e.target !== this.canvas || e.button !== 0) return;
+            if (e.pointerType !== 'mouse' || e.button !== 0 || !this._inputEnabled || this.spectatorMode) return;
             unlockGameAudio();
-            this.boost = true;
-            this._emitInput?.();
+            this._setInputFromScreen(e.clientX, e.clientY);
+            this._mouseBoostId = e.pointerId;
+            try { this.canvas.setPointerCapture(e.pointerId); } catch { /* Window listeners also handle release. */ }
+            this.setBoost(true);
         };
         this._onMouseUp = (e) => {
-            if (e.button !== 0 || !this.boost) return;
-            this.boost = false;
-            this._emitInput?.({ reliable: true });
+            if (e.pointerId === this._mouseBoostId) this.setBoost(false);
         };
         this._onWheel = (e) => {
-            if (this.isMobile || this.spectatorMode || e.target !== this.canvas) return;
+            if (this.isMobile || !this._inputEnabled || this.spectatorMode || e.target !== this.canvas) return;
             e.preventDefault();
             this._playerWheelZoom = adjustPlayerWheelZoom(this._playerWheelZoom, e.deltaY);
         };
@@ -254,16 +253,20 @@ export class SlitherRenderer {
                 this._setInputFromScreen(event.clientX, event.clientY, true);
                 this._emitInput?.({ reliable: true });
             },
-            onMove: event => this._setInputFromScreen(event.clientX, event.clientY, true),
+            onMove: event => {
+                if (this._setInputFromScreen(event.clientX, event.clientY, true)) this._emitInput?.();
+            },
             onEnd: () => { if (this._steerCue) this._steerCue.releasedAt = performance.now(); },
         }) : null;
         this._onInputInterruption = () => {
+            this._releaseMouseCapture();
             this.boost = false;
             this._mobilePointer?.reset();
             this._emitInput?.({ reliable: true, force: true });
         };
         this._onVisibilityChange = () => {
             if (document.hidden) this._onInputInterruption();
+            this._presentation.reset();
             this._lastFrameTime = 0;
         };
 
@@ -271,22 +274,23 @@ export class SlitherRenderer {
         window.visualViewport?.addEventListener('resize', this._onResize);
         document.addEventListener('fullscreenchange', this._onResize);
         window.addEventListener(GAME_LAYOUT_CHANGE, this._onLayoutChange);
-        document.addEventListener('mousemove', this._onMouseMove);
-        document.addEventListener('mousedown', this._onMouseDown);
-        document.addEventListener('mouseup', this._onMouseUp);
+        window.addEventListener('pointermove', this._onMouseMove);
+        this.canvas.addEventListener('pointerdown', this._onMouseDown);
+        this.canvas.addEventListener('lostpointercapture', this._onMouseUp);
+        window.addEventListener('pointerup', this._onMouseUp);
+        window.addEventListener('pointercancel', this._onMouseUp);
         this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
         window.addEventListener('blur', this._onInputInterruption);
+        window.addEventListener('pagehide', this._onInputInterruption);
         document.addEventListener('visibilitychange', this._onVisibilityChange);
 
         this.resize();
     }
 
-    _pickDpr() {
+    _pickDpr(width, height) {
         if (this._fixedDpr > 0) return this._fixedDpr;
         // Fullscreen and screen capture make fill-rate the bottleneck. Cap total
         // backing pixels. Cosmetic quality never resizes this surface mid-match.
-        const width = this.W || window.innerWidth;
-        const height = this.H || window.innerHeight;
         return budgetedCanvasDpr({ width, height, baseDpr: slitherCanvasDpr({
             width, height, rawDpr: window.devicePixelRatio || 1,
             isMobile: this.isMobile, quality: 1,
@@ -295,10 +299,11 @@ export class SlitherRenderer {
 
     _applyCanvasDpr(width, height) {
         if (!width || !height || isNaN(width) || isNaN(height)) return;
-        const dpr = this._pickDpr();
+        const dpr = this._pickDpr(width, height);
         const nextW = Math.round(width * dpr);
         const nextH = Math.round(height * dpr);
-        if (this._dpr === dpr && this.canvas.width === nextW && this.canvas.height === nextH) return;
+        if (this.W === width && this.H === height && this._dpr === dpr &&
+            this.canvas.width === nextW && this.canvas.height === nextH) return;
         this._dpr = dpr;
         this.canvas.width = nextW;
         this.canvas.height = nextH;
@@ -325,14 +330,10 @@ export class SlitherRenderer {
         this._applyCanvasDpr(width, height);
     }
 
-    _scheduleInputEmit() {
-        if (this._inputEmitQueued) return;
-        this._inputEmitQueued = true;
-        this._inputEmitTimer = setTimeout(() => {
-            this._inputEmitTimer = null;
-            this._inputEmitQueued = false;
-            this._emitInput?.();
-        }, 0);
+    _releaseMouseCapture() {
+        const id = this._mouseBoostId;
+        this._mouseBoostId = null;
+        if (id != null && this.canvas.hasPointerCapture?.(id)) this.canvas.releasePointerCapture(id);
     }
 
     _setInputFromScreen(sx, sy, touch = false) {
@@ -357,7 +358,7 @@ export class SlitherRenderer {
         if (Math.abs(ndx - this.inputDx) < 0.02 && Math.abs(ndy - this.inputDy) < 0.02) return;
         this.inputDx = ndx;
         this.inputDy = ndy;
-        this._scheduleInputEmit();
+        return true;
     }
 
     setInputEmitter(fn) {
@@ -366,20 +367,10 @@ export class SlitherRenderer {
 
     setBoost(active) {
         if (active && (!this._inputEnabled || this.spectatorMode)) return;
+        if (!active) this._releaseMouseCapture();
         if (this.boost === !!active) return;
         this.boost = !!active;
         this._emitInput?.({ reliable: true });
-    }
-
-    _handleMouse(e) {
-        if (this.isMobile || !this._inputEnabled || this.spectatorMode) return;
-        this._lastMouseX = e.clientX;
-        this._lastMouseY = e.clientY;
-        if (this._mouseInputTimer != null) return;
-        this._mouseInputTimer = setTimeout(() => {
-            this._mouseInputTimer = null;
-            this._setInputFromScreen(this._lastMouseX, this._lastMouseY);
-        }, 0);
     }
 
     getInput() {
@@ -396,28 +387,30 @@ export class SlitherRenderer {
         tick = decodeSlitherTick(tick);
         if (tick.snakes) {
             this.targetSnakes = tick.snakes;
+            this._presentation.update(tick.snakes, performance.now());
+            for (const id of this._renderPool.keys()) {
+                if (!this.smooth.has(id)) this._renderPool.delete(id);
+            }
             this._sortDirty = true;
         }
         if (tick.food) {
-            const prevById = new Map();
-            for (let i = 0; i < this._foodDrawList.length; i++) {
-                const pf = this._foodDrawList[i];
-                if (pf?.id != null) prevById.set(pf.id, pf);
-            }
-
-            const list = this._foodDrawList;
-            list.length = tick.food.length;
-            const seenFood = new Set();
-            for (let i = 0; i < tick.food.length; i++) {
-                list[i] = tick.food[i];
-                if (tick.food[i]?.id) seenFood.add(tick.food[i].id);
+            // Only drawn pellets need pickup animations. Mark existing entries
+            // in place instead of recreating two arena-wide lookup tables.
+            this._foodDrawList = tick.food;
+            this._foodVersion++;
+            for (const food of tick.food) {
+                const anim = this._foodAnimCache.get(food?.id);
+                if (anim) {
+                    anim.food = food;
+                    anim.version = this._foodVersion;
+                }
             }
 
             const ghostStart = performance.now();
             let ghostSpawned = 0;
-            for (const [id, prev] of prevById) {
-                if (seenFood.has(id)) continue;
-                const anim = this._foodAnimCache.get(id);
+            for (const [id, anim] of this._foodAnimCache) {
+                if (anim.version === this._foodVersion) continue;
+                const prev = anim.food;
                 if (prev && this._mouthValid && ghostSpawned < 4) {
                     const foodR = prev.radius || 3;
                     const visualReach = (this._mouthR + foodR) * 1.55 + 14 + this._mouthR * 0.55;
@@ -440,9 +433,6 @@ export class SlitherRenderer {
                 }
                 this._foodAnimCache.delete(id);
             }
-            for (const id of this._foodAnimCache.keys()) {
-                if (!seenFood.has(id)) this._foodAnimCache.delete(id);
-            }
             if (this._foodAnimCache.size > 5000) {
                 let trimmed = 0;
                 for (const id of this._foodAnimCache.keys()) {
@@ -464,13 +454,11 @@ export class SlitherRenderer {
             minimap: tick.minimap ?? this.state.minimap,
             circularMap: tick.circularMap ?? this.state.circularMap,
             competitiveSlither: isCompetitive,
+            battleRoyale: tick.battleRoyale ?? this.state.battleRoyale,
         };
-        if (tick.battleRoyale !== undefined) {
-            this.state.battleRoyale = !!tick.battleRoyale;
-        }
         if (isCompetitive && tick.dollarBalance != null) {
             this.hud.balance = tick.dollarBalance;
-        } else if (!isCompetitive && tick.balance != null && !tick.battleRoyale) {
+        } else if (!isCompetitive && tick.balance != null && !this.state.battleRoyale) {
             this.hud.balance = tick.balance;
         }
 
@@ -496,30 +484,6 @@ export class SlitherRenderer {
         this._foodGridDirty = false;
     }
 
-    _capVisibleFoodBuf(dest, cx, cy, maxCount) {
-        if (dest.length <= maxCount) return;
-        const priority = [];
-        const normal = [];
-        for (let i = 0; i < dest.length; i++) {
-            const f = dest[i];
-            if (f.golden || f.deathDrop) priority.push(f);
-            else normal.push(f);
-        }
-        dest.length = 0;
-        const priorityKeep = Math.min(priority.length, maxCount);
-        for (let i = 0; i < priorityKeep; i++) dest.push(priority[i]);
-        const budget = maxCount - dest.length;
-        if (budget <= 0 || normal.length === 0) return;
-        if (normal.length <= budget) {
-            for (let i = 0; i < normal.length; i++) dest.push(normal[i]);
-            return;
-        }
-        // Cheap cap — avoid O(n log n) sort every frame during death-drop floods.
-        const stride = Math.max(1, Math.ceil(normal.length / budget));
-        for (let i = 0; i < normal.length && dest.length < maxCount; i += stride) {
-            dest.push(normal[i]);
-        }
-    }
 
     _rebuildVisibleFoodBuf(cx = this.camera.x, cy = this.camera.y, halfW = null, halfH = null) {
         const W = this.W;
@@ -561,47 +525,11 @@ export class SlitherRenderer {
             : this._quality <= 0.8
                 ? (this.isMobile ? 480 : 620)
                 : this._maxFoodDraw;
-        if (dest.length > qualityFoodCap) {
-            this._capVisibleFoodBuf(dest, cx, cy, qualityFoodCap);
-        }
-    }
-
-    _foodNearPoint(grid, wx, wy, reach, out) {
-        if (!out) out = this._foodNearBuf;
-        out.length = 0;
-        const cell = this._FOOD_CELL;
-        const minCx = Math.max(-100, Math.min(100, Math.floor((wx - reach) / cell)));
-        const maxCx = Math.max(-100, Math.min(100, Math.floor((wx + reach) / cell)));
-        const minCy = Math.max(-100, Math.min(100, Math.floor((wy - reach) / cell)));
-        const maxCy = Math.max(-100, Math.min(100, Math.floor((wy + reach) / cell)));
-        if (isNaN(minCx) || isNaN(maxCx) || isNaN(minCy) || isNaN(maxCy)) return out;
-        for (let cx = minCx; cx <= maxCx; cx++) {
-            for (let cy = minCy; cy <= maxCy; cy++) {
-                const key = (cx + 2000) + (cy + 2000) * 10000;
-                const bucket = grid.get(key);
-                if (!bucket) continue;
-                for (let i = 0; i < bucket.length; i++) {
-                    const f = bucket[i];
-                    if (!f || f.x == null || f.y == null) continue;
-                    out.push(f);
-                }
-            }
-        }
-        return out;
-    }
-
-    _smoothSeg(s, i, x, y) {
-        let p = s.segments[i];
-        if (!p) {
-            p = { x: 0, y: 0 };
-            s.segments[i] = p;
-        }
-        p.x = x;
-        p.y = y;
-        return p;
+        capSlitherFood(dest, cx, cy, qualityFoodCap, this._foodBuckets);
     }
 
     resetSession() {
+        this._releaseMouseCapture();
         this._mobilePointer?.reset();
         this._steerCue = null;
         this._inputEnabled = true;
@@ -610,25 +538,29 @@ export class SlitherRenderer {
         this.inputDx = 0;
         this.inputDy = 0;
         this.boost = false;
-        this.smooth.clear();
+        this._presentation.reset();
         this.worldEmotes.clear();
         this.worldChats.clear();
         this._renderPool.clear();
-        this._boostTrailPool.clear();
         this._foodAnimCache.clear();
-        this._foodDrawList.length = 0;
+        this._foodDrawList = [];
         this._visibleFoodBuf.length = 0;
         this._foodSpatialGrid.clear();
         this._foodGridDirty = true;
         this._slurpGhosts.length = 0;
-        this._deathClusterBuf.length = 0;
-        this._deathClusterIds.clear();
+        this._mouthValid = false;
+        this._minimapFrame = 0;
+        this._minimapCache.nextAt = 0;
+        this._minimapFallback.players.length = 0;
         this._cameraInit = false;
         this.camera.x = 0;
         this.camera.y = 0;
         this.zoom = this.baseZoom;
         this._playerWheelZoom = 1;
         this.targetSnakes = [];
+        this._sortedRenderSnakes.length = 0;
+        this._renderSnakeBuf.length = 0;
+        this._sortDirty = true;
         this._holdStartAt = 0;
         this.hud.cashoutEndAt = 0;
         this.hud.cashoutSeconds = 0;
@@ -651,7 +583,7 @@ export class SlitherRenderer {
         if (!id) return;
         this.smooth.delete(id);
         this._renderPool.delete(id);
-        this._boostTrailPool.delete(id);
+        this._sortDirty = true;
         this.targetSnakes = this.targetSnakes.filter(s => s.id !== id);
         if (this.state.you === id) {
             this.state = { ...this.state, you: null };
@@ -664,7 +596,7 @@ export class SlitherRenderer {
         }
     }
 
-    /** Wall-clock hold start for Q / button hold ring (progress computed in draw loop). */
+    /** Monotonic timestamp shared with GameCashoutBar. */
     setHoldStart(atMs) {
         this._holdStartAt = atMs ? atMs : 0;
     }
@@ -714,87 +646,11 @@ export class SlitherRenderer {
         this.hideOverlays = !!hide;
     }
 
-    /**
-     * Local snake: path body at display rate. Remote snakes: lerp spine only (cheaper).
-     */
-    _updateSmoothing(dt) {
-        const SNAP_SQ = 220 * 220;
-        const seen = this._smoothSeen;
-        seen.clear();
-        const cx = this.camera.x;
-        const cy = this.camera.y;
-        const viewR = 3200;
-
-        for (const snake of this.targetSnakes) {
-            seen.add(snake.id);
-            const tgt = snake.segments || [];
-            const spineLen = tgt.length;
-            if (spineLen === 0 || !tgt[0]) continue;
-
-            const segCount = snake.sct || spineLen;
-            const head = tgt[0];
-            const offScreen = head && !snake.isYou && (head.x - cx) ** 2 + (head.y - cy) ** 2 > viewR * viewR;
-
-            let s = this.smooth.get(snake.id);
-            if (!s) {
-                s = { segments: [], angle: snake.angle || 0, path: null };
-                this.smooth.set(snake.id, s);
-                for (let i = 0; i < spineLen; i++) this._smoothSeg(s, i, tgt[i].x, tgt[i].y);
-                s.angle = snake.angle || 0;
-                rebuildPathFromSegments(s, s.segments);
-                resetVisualGrowth(s, null, snake.fam ?? 0, segCount);
-                continue;
-            }
-
-            if (offScreen) {
-                for (let i = 0; i < spineLen; i++) this._smoothSeg(s, i, tgt[i].x, tgt[i].y);
-                s.angle = snake.angle || 0;
-                continue;
-            }
-
-            const meta = {
-                segmentCount: segCount,
-                fam: snake.fam ?? 0,
-            };
-
-            const headDx = tgt[0].x - (s.segments[0]?.x ?? tgt[0].x);
-            const headDy = tgt[0].y - (s.segments[0]?.y ?? tgt[0].y);
-            if (headDx * headDx + headDy * headDy > SNAP_SQ) {
-                for (let i = 0; i < spineLen; i++) this._smoothSeg(s, i, tgt[i].x, tgt[i].y);
-                s.angle = snake.angle || 0;
-                rebuildPathFromSegments(s, s.segments);
-                resetVisualGrowth(s, null, snake.fam ?? 0, segCount);
-                resetSnakeBodyTick(s);
-                delete s._prevSrvHead;
-                delete s._extrapX;
-                delete s._extrapY;
-            }
-            // Densify is done in _interpolateSnakeDrawPath at render time — skip here.
-            stepSnakeBody(s, meta, tgt, snake.angle || 0, dt, performance.now(), {
-                skipDensify: true,
-                // The local snake already includes network latency. Do not add the
-                // full remote-snake smoothing delay on top of the player's input.
-                smoothTime: snake.isYou ? 0.024 : 0.06,
-                angleSmoothTime: snake.isYou ? 0.018 : 0.045,
-            });
-        }
-
-        for (const id of this.smooth.keys()) {
-            if (!seen.has(id)) this.smooth.delete(id);
-        }
-        for (const id of this._renderPool.keys()) {
-            if (!seen.has(id)) this._renderPool.delete(id);
-        }
-        for (const id of this._boostTrailPool.keys()) {
-            if (!seen.has(id)) this._boostTrailPool.delete(id);
-        }
-    }
-
     start() {
         if (this.running) return;
         this.running = true;
         this._lastFrameTime = 0;
-        const loop = () => {
+        const loop = (timestamp) => {
             if (!this.running) return;
             if (document.hidden) {
                 this._lastFrameTime = 0;
@@ -809,8 +665,7 @@ export class SlitherRenderer {
                     if (cam.zoom != null) this.zoom = cam.zoom;
                 }
             }
-            this._frame++;
-            this.draw();
+            this.draw(null, timestamp);
             this._raf = requestAnimationFrame(loop);
         };
         this._raf = requestAnimationFrame(loop);
@@ -941,7 +796,8 @@ export class SlitherRenderer {
 
         const radius = zone?.radius ?? worldHalf;
         const pattern = this._getBgPattern(ctx);
-        const { x: zx, y: zy } = { x: (0 - cx) * zoom + W / 2, y: (0 - cy) * zoom + H / 2 };
+        const zx = ((zone?.cx ?? zone?.x ?? 0) - cx) * zoom + W / 2;
+        const zy = ((zone?.cy ?? zone?.y ?? 0) - cy) * zoom + H / 2;
         const screenRadius = radius * zoom;
 
         // Draw hex tile on full viewport (no clip — red mask below covers outside the circle).
@@ -1125,126 +981,6 @@ export class SlitherRenderer {
         });
     }
 
-    /**
-     * Group nearby death-drop pellets into visual blobs (render only — server pellets unchanged).
-     * Fewer draw calls, larger orbs, same per-pellet pickup value.
-     */
-    _buildDeathFoodClusters(foodList, cx, cy, halfW, halfH, minCluster = 3) {
-        const scratch = this._deathFoodScratch;
-        scratch.length = 0;
-        for (let i = 0; i < foodList.length; i++) {
-            const f = foodList[i];
-            if (!f?.deathDrop || f.golden) continue;
-            const dx = f.x - cx;
-            const dy = f.y - cy;
-            if (Math.abs(dx) > halfW || Math.abs(dy) > halfH) continue;
-            scratch.push(f);
-        }
-        const clusters = this._deathClusterBuf;
-        clusters.length = 0;
-        const clusteredIds = this._deathClusterIds;
-        clusteredIds.clear();
-        if (scratch.length < minCluster * 2) {
-            return clusteredIds;
-        }
-
-        const mergeR = 22;
-        const mergeR2 = mergeR * mergeR;
-        const cell = mergeR;
-        const grid = new Map();
-        for (let i = 0; i < scratch.length; i++) {
-            const f = scratch[i];
-            const key = (Math.floor(f.x / cell) + 500) + (Math.floor(f.y / cell) + 500) * 10000;
-            let bucket = grid.get(key);
-            if (!bucket) {
-                bucket = [];
-                grid.set(key, bucket);
-            }
-            bucket.push(i);
-        }
-
-        const visited = new Uint8Array(scratch.length);
-        for (let si = 0; si < scratch.length; si++) {
-            if (visited[si]) continue;
-            const queue = [si];
-            visited[si] = 1;
-            const members = [];
-
-            while (queue.length) {
-                const idx = queue.pop();
-                const f = scratch[idx];
-                members.push(f);
-
-                const gx = Math.floor(f.x / cell);
-                const gy = Math.floor(f.y / cell);
-                for (let ox = -1; ox <= 1; ox++) {
-                    for (let oy = -1; oy <= 1; oy++) {
-                        const key = (gx + ox + 500) + (gy + oy + 500) * 10000;
-                        const bucket = grid.get(key);
-                        if (!bucket) continue;
-                        for (let bi = 0; bi < bucket.length; bi++) {
-                            const j = bucket[bi];
-                            if (visited[j]) continue;
-                            const o = scratch[j];
-                            if (o.tint !== f.tint) continue;
-                            const ddx = o.x - f.x;
-                            const ddy = o.y - f.y;
-                            if (ddx * ddx + ddy * ddy <= mergeR2) {
-                                visited[j] = 1;
-                                queue.push(j);
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (members.length < minCluster) continue;
-
-            let sx = 0;
-            let sy = 0;
-            let hueSum = 0;
-            let massSum = 0;
-            for (let mi = 0; mi < members.length; mi++) {
-                const m = members[mi];
-                sx += m.x;
-                sy += m.y;
-                hueSum += m.hue ?? 120;
-                massSum += m.radius || 3;
-                if (m.id != null) clusteredIds.add(m.id);
-            }
-            const n = members.length;
-            const avgR = massSum / n;
-            clusters.push({
-                x: sx / n,
-                y: sy / n,
-                hue: Math.round(hueSum / n / 12) * 12,
-                tint: members[0].tint,
-                count: n,
-                radius: Math.min(14, avgR * 0.55 + Math.sqrt(n) * 1.45 + 1.2),
-            });
-        }
-        return clusteredIds;
-    }
-
-    _drawDeathFoodClusters(ctx, clusters, toScreen, safeZoom) {
-        const spriteR = 4;
-        for (let i = 0; i < clusters.length; i++) {
-            const c = clusters[i];
-            const { x: fx, y: fy } = toScreen(c.x, c.y);
-            const screenR = Math.max(9, c.radius * safeZoom * 1.62);
-            const sprite = this._foodSprite(
-                c.hue,
-                spriteR,
-                false,
-                true,
-                !!this.state.competitiveSlither,
-                c.tint,
-            );
-            const size = sprite.width * (screenR / spriteR);
-            const half = size / 2;
-            ctx.drawImage(sprite, Math.round(fx - half), Math.round(fy - half), size, size);
-        }
-    }
 
     _drawFood(ctx, foodList, toScreen, W, H, zoom, dt = 1 / 60) {
         const now = performance.now();
@@ -1254,20 +990,10 @@ export class SlitherRenderer {
         const halfW = W / 2 / safeZoom + 160 / safeZoom;
         const halfH = H / 2 / safeZoom + 160 / safeZoom;
         const isCompetitive = !!this.state.competitiveSlither;
-        const animateFood = true;
-        const simpleFood = false;
-        const foodStride = 1;
         const crowdedView = foodList.length > 120;
         const farCullR = Math.min(halfW, halfH) * 0.58;
         const farCullR2 = farCullR * farCullR;
-
         let deathDropCount = 0;
-        for (let i = 0; i < foodList.length; i++) {
-            if (foodList[i]?.deathDrop) deathDropCount++;
-        }
-
-        const clusteredDeathIds = this._deathClusterIds;
-        this._deathClusterIds.clear();
 
         const mouthValid = this._mouthValid;
         const mouthX = this._mouthX;
@@ -1277,36 +1003,9 @@ export class SlitherRenderer {
         const maxSlurpReach = (mouthR + 4) * 1.55 + 14 + mouthR * 0.55;
         const maxSlurpReach2 = maxSlurpReach * maxSlurpReach;
 
-        this._ensureFoodGrid();
-        const foodGrid = this._foodSpatialGrid;
-        const slurpSet = this._slurpSetPool;
-        slurpSet.clear();
-        if (mouthValid && !this._holdActive && !crowdedView && this._quality >= 0.65) {
-            const near = this._foodNearPoint(foodGrid, mouthX, mouthY, maxSlurpReach);
-            for (let ni = 0; ni < near.length; ni++) slurpSet.add(near[ni]);
-        }
-
-        if (this._deathClusterBuf.length > 0) {
-            this._drawDeathFoodClusters(ctx, this._deathClusterBuf, toScreen, safeZoom);
-        }
-
-        const simpleFoodGroups = {};
-
-        for (let fi = 0; fi < foodList.length; fi += foodStride) {
-            const f = foodList[fi];
-            const dxCam = f.x - cx;
-            const dyCam = f.y - cy;
-            if (Math.abs(dxCam) > halfW || Math.abs(dyCam) > halfH) continue;
-
-            if (f.deathDrop && f.id != null && clusteredDeathIds.has(f.id)) continue;
-
-            if (f.deathDrop && crowdedView) {
-                const d2cam = dxCam * dxCam + dyCam * dyCam;
-                if (d2cam > farCullR2 * 1.2 && (fi & 1) === 1) continue;
-            } else if (f.deathDrop && foodList.length > 90) {
-                const d2cam = dxCam * dxCam + dyCam * dyCam;
-                if (d2cam > farCullR2 * 1.35 && (fi & 3) === 3) continue;
-            }
+        // The visibility pass has already clipped the food to this viewport.
+        for (const f of foodList) {
+            if (f.deathDrop) deathDropCount++;
 
             let anim = f.id != null ? this._foodAnimCache.get(f.id) : null;
             if (!anim) {
@@ -1314,6 +1013,8 @@ export class SlitherRenderer {
                 const id = String(f.id ?? `${f.x},${f.y}`);
                 for (let i = 0; i < id.length; i++) h = ((h << 5) - h + id.charCodeAt(i)) | 0;
                 anim = {
+                    food: f,
+                    version: this._foodVersion,
                     phase: (Math.abs(h) % 1000) / 1000 * Math.PI * 2,
                     sizeMul: 0.78 + (Math.abs(h) % 100) / 100 * 0.55,
                     driftAmp: 1.5 + (Math.abs(h >> 4) % 90) / 90 * 1.4,
@@ -1321,8 +1022,14 @@ export class SlitherRenderer {
                 };
                 if (f.id != null) this._foodAnimCache.set(f.id, anim);
             }
-            if (anim.slurp == null) anim.slurp = 0;
-            if (anim.driftAmp == null) anim.driftAmp = 2.2;
+            // A stable per-pellet choice avoids alternating which drops flash
+            // in and out when a different pellet is eaten or enters the view.
+            if (f.deathDrop && !f.golden && foodList.length > 90) {
+                const d2cam = (f.x - cx) ** 2 + (f.y - cy) ** 2;
+                if (crowdedView
+                    ? d2cam > farCullR2 * 1.2 && anim.phase < Math.PI
+                    : d2cam > farCullR2 * 1.35 && anim.phase < Math.PI / 2) continue;
+            }
 
             let wx = f.x;
             let wy = f.y;
@@ -1340,23 +1047,17 @@ export class SlitherRenderer {
                 alpha = 0.84 + pulse * 0.08;
             } else if (f.deathDrop) {
                 sizeMul = 1.2 + ((f.radius || 3) - 2) * 0.14;
-                if (animateFood) {
-                    const amp = anim.driftAmp;
-                    wx += Math.sin(now * 0.0024 + anim.phase) * amp;
-                    wy += Math.cos(now * 0.0028 + anim.phase * 1.3) * amp;
-                }
             } else {
                 sizeMul = anim.sizeMul * (1 + Math.sin(now * 0.004 + anim.phase) * 0.10);
-                if (animateFood) {
-                    const amp = anim.driftAmp;
-                    wx += Math.sin(now * 0.0024 + anim.phase) * amp;
-                    wy += Math.cos(now * 0.0028 + anim.phase * 1.3) * amp;
-                }
+            }
+            if (!isGolden) {
+                wx += Math.sin(now * 0.0024 + anim.phase) * anim.driftAmp;
+                wy += Math.cos(now * 0.0028 + anim.phase * 1.3) * anim.driftAmp;
             }
 
             const runSlurp = mouthValid && !this._holdActive && !f.deathDrop && !isGolden
-                && (!crowdedView || ((wx - mouthX) ** 2 + (wy - mouthY) ** 2) < maxSlurpReach2 * 0.35)
-                && (slurpSet.has(f) || anim.slurp > 0.001);
+                && (anim.slurp > 0.001 || (this._quality >= 0.65
+                    && (wx - mouthX) ** 2 + (wy - mouthY) ** 2 < maxSlurpReach2));
 
             if (runSlurp) {
                 const dxm = mouthX - wx;
@@ -1395,14 +1096,6 @@ export class SlitherRenderer {
             const screenScale = isGolden ? 1.65 : (f.deathDrop ? 1.35 : 1.48);
             const screenR = Math.max(f.deathDrop ? 4.5 : 4.2, baseR * safeZoom * screenScale);
 
-            if (simpleFood && !isGolden && !f.deathDrop && !f.tint) {
-                if (!simpleFoodGroups[hue]) {
-                    simpleFoodGroups[hue] = [];
-                }
-                simpleFoodGroups[hue].push({ x: fx, y: fy, r: screenR * 0.52 });
-                continue;
-            }
-
             // Render the layered glow at twice the normal source resolution so
             // its transparency fade remains smooth on high-DPI displays.
             const spriteR = isGolden ? 8 : 4;
@@ -1417,35 +1110,10 @@ export class SlitherRenderer {
             const size = sprite.width * (screenR / spriteR);
             const half = size / 2;
 
-            if (isGolden) {
-                ctx.globalAlpha = alpha;
-                ctx.drawImage(sprite, Math.round(fx - half), Math.round(fy - half), size, size);
-                ctx.globalAlpha = 1.0;
-            } else {
-                if (alpha < 0.99) {
-                    ctx.globalAlpha = alpha;
-                    ctx.drawImage(sprite, Math.round(fx - half), Math.round(fy - half), size, size);
-                    ctx.globalAlpha = 1.0;
-                } else {
-                    ctx.drawImage(sprite, Math.round(fx - half), Math.round(fy - half), size, size);
-                }
-            }
+            if (alpha !== 1) ctx.globalAlpha = alpha;
+            ctx.drawImage(sprite, fx - half, fy - half, size, size);
+            if (alpha !== 1) ctx.globalAlpha = 1;
         }
-
-        // Draw batched simple food
-        ctx.globalAlpha = 0.58;
-        for (const hue in simpleFoodGroups) {
-            ctx.fillStyle = `hsla(${hue}, 88%, 62%, 0.52)`;
-            ctx.beginPath();
-            const list = simpleFoodGroups[hue];
-            for (let i = 0; i < list.length; i++) {
-                const item = list[i];
-                ctx.moveTo(item.x + item.r, item.y);
-                ctx.arc(item.x, item.y, item.r, 0, Math.PI * 2);
-            }
-            ctx.fill();
-        }
-        ctx.globalAlpha = 1.0;
 
         if (deathDropCount < 80 && this._quality >= 0.6) {
             this._drawSlurpGhosts(ctx, toScreen, zoom, now, mouthValid ? mouthX : null, mouthValid ? mouthY : null);
@@ -1529,39 +1197,40 @@ export class SlitherRenderer {
         if (count < 6 || radius <= 0) return;
         const stride = this.isMobile ? 12 : 10;
         const phase = (this._frame * 0.45) % stride;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        for (let i = Math.floor(phase); i < count - 2; i += stride) {
-            if (i < 3) continue; // Skip head area to keep head/eyes clean
-            const p = bumps[i];
-            if (!p || p.x < -80 || p.y < -80 || p.x > this.W + 80 || p.y > this.H + 80) continue;
-            
-            const tailFade = 1 - (i / (count - 1));
-            const shimmer = 0.8 + 0.2 * Math.sin(this._frame * 0.2 + i * 0.5);
-            ctx.globalAlpha = 0.48 * pulse * tailFade * shimmer;
-            
-            ctx.save();
-            ctx.translate(p.x, p.y);
-            ctx.rotate(this._bumpTangent(bumps, i) + Math.PI / 2);
-            
-            const w = radius * 1.35; // wave half-width across body (overflows body for wrap-around glow)
-            const h = radius * 0.85; // wave half-thickness along body (thick and soft)
-            ctx.scale(w, h);
-            
-            const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        const wave = this._getSprite('boost-wave', 64, (g, size) => {
+            const half = size / 2;
+            const grad = g.createRadialGradient(half, half, 0, half, half, half);
             grad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
             grad.addColorStop(0.3, 'rgba(255, 255, 255, 0.55)');
             grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.15)');
             grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-            ctx.fillStyle = grad;
-            
-            ctx.beginPath();
-            ctx.arc(0, 0, 1, 0, Math.PI * 2);
-            ctx.fill();
+            g.fillStyle = grad;
+            g.fillRect(0, 0, size, size);
+        });
+        const w = radius * 1.35;
+        const h = radius * 0.85;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let index = phase; index < count - 2; index += stride) {
+            if (index < 3) continue;
+            const i = Math.floor(index);
+            const p = bumps[i];
+            if (p.x < -80 || p.y < -80 || p.x > this.W + 80 || p.y > this.H + 80) continue;
+            const next = bumps[i + 1];
+            const x = p.x + (next.x - p.x) * (index - i);
+            const y = p.y + (next.y - p.y) * (index - i);
+            const fade = Math.min(1, index - 3) * (1 - index / (count - 1));
+            const shimmer = 0.8 + 0.2 * Math.sin(this._frame * 0.2 + index * 0.5);
+            ctx.globalAlpha = 0.48 * pulse * fade * shimmer;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(this._bumpTangent(bumps, i) + Math.PI / 2);
+            ctx.drawImage(wave, -w, -h, w * 2, h * 2);
             ctx.restore();
         }
         ctx.restore();
     }
+
     _paintSnakeSegment(g, c, rPx, cs, contrast = 1, preserveTone = false, material = '') {
         const segmentCanvas = getSnakeSegmentCanvas(rPx, cs, preserveTone, material);
         g.save();
@@ -1999,30 +1668,18 @@ export class SlitherRenderer {
             bodySS = stamp.bodySS;
             stampScale = bodySS * (cacheR / bodyRadius);
         }
-        const halfT = trailGlow ? trailGlow.width / 2 : 0;
         const bumpCount = bumps.length;
-
-        const headBump = bumps[0];
-
-        let trail = this._boostTrailPool.get(snake.id);
-        if (!trail) {
-            trail = [];
-            this._boostTrailPool.set(snake.id, trail);
-        }
-        if (boosting) {
-            trail.unshift({ x: headBump.x, y: headBump.y, a: angle });
-            if (trail.length > 6) trail.length = 6;
-        } else if (trail.length > 0) {
-            trail.length = 0;
-        }
-
-        if (boosting && trailGlow && trail.length > 1) {
+        // Anchor the short trail to the spine. Previous screen coordinates
+        // pile up at the center when the camera tracks the player's head.
+        if (boosting && trailGlow) {
+            const size = trailGlow.width * bodyRadius / cacheR;
+            const count = Math.min(6, bumpCount);
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            for (let t = 1; t < trail.length; t++) {
-                const tr = trail[t];
-                ctx.globalAlpha = (1 - t / trail.length) * 0.12 * pulse;
-                ctx.drawImage(trailGlow, tr.x - halfT, tr.y - halfT);
+            for (let i = 1; i < count; i++) {
+                const p = bumps[i];
+                ctx.globalAlpha = (1 - i / count) * 0.12 * pulse;
+                ctx.drawImage(trailGlow, p.x - size / 2, p.y - size / 2, size, size);
             }
             ctx.restore();
         }
@@ -2047,7 +1704,7 @@ export class SlitherRenderer {
                     const gdw = currentGlow.width / currentGlowScale;
                     const gdh = currentGlow.height / currentGlowScale;
                     const ghalf = gdw / 2;
-                    ctx.drawImage(currentGlow, (p.x - ghalf) | 0, (p.y - ghalf) | 0, gdw, gdh);
+                    ctx.drawImage(currentGlow, p.x - ghalf, p.y - ghalf, gdw, gdh);
                 }
             }
             ctx.restore();
@@ -2152,7 +1809,7 @@ export class SlitherRenderer {
                 ctx.fillText(snake.name, hx, nameY);
             }
 
-            if (!this.isBattleRoyale) {
+            if (!this.state.battleRoyale) {
                 const pillY = hy + headRadius + 14;
                 const displayBalance = isYou 
                     ? (this.hud.balance ?? snake.dollarBalance ?? snake.balance) 
@@ -2234,24 +1891,25 @@ export class SlitherRenderer {
         });
     }
 
-    draw(forcedDt = null) {
+    draw(forcedDt = null, now = performance.now()) {
         const { worldHalf } = this.state;
         const ctx = this.ctx;
         const W = this.W;
         const H = this.H;
 
-        const now = performance.now();
         this._frameWallTime = Date.now();
         const rawFrameMs = this._lastFrameTime ? now - this._lastFrameTime : 16.67;
         let dt = Number.isFinite(forcedDt) && forcedDt > 0
             ? forcedDt
             : rawFrameMs / 1000;
         this._lastFrameTime = now;
-        if (dt > 0.1) dt = 0.1;
+        dt = Math.max(0, Math.min(0.1, dt));
+        // Skin and boost effects are authored at 60 Hz. Drive them by elapsed
+        // time so a high refresh display doesn't make them run twice as fast.
+        this._frame += dt * 60;
 
-        const nowMs = Date.now();
-        this._holdActive = this._isHoldActive(nowMs);
-        this._cashoutActive = this._isCashoutActive(nowMs);
+        this._holdActive = this._isHoldActive(now);
+        this._cashoutActive = this._isCashoutActive(this._frameWallTime);
 
         if (!Number.isFinite(forcedDt)) this._updateAdaptiveQuality(rawFrameMs);
 
@@ -2270,7 +1928,7 @@ export class SlitherRenderer {
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
 
-        this._updateSmoothing(dt);
+        this._presentation.sample(now, dt, Number.isFinite(forcedDt));
 
         // Build render snakes without per-frame object spreads
         const renderSnakes = this._renderSnakeBuf;
@@ -2496,12 +2154,7 @@ export class SlitherRenderer {
 
     destroy() {
         this.pause();
-        if (this._mouseInputTimer != null) clearTimeout(this._mouseInputTimer);
-        if (this._inputEmitTimer != null) clearTimeout(this._inputEmitTimer);
-        this._mouseInputTimer = null;
-        this._inputEmitTimer = null;
-        this._inputEmitQueued = false;
-        this._boostTrailPool.clear();
+        this._releaseMouseCapture();
         this._sprites.clear();
         this._prImgs.clear();
         this._foodAnimCache.clear();
@@ -2510,18 +2163,21 @@ export class SlitherRenderer {
         this._foodSpatialGrid.clear();
         this._foodGridDirty = true;
         this._renderPool.clear();
-        this.smooth.clear();
+        this._presentation.reset();
         this._holdStartAt = 0;
         window.removeEventListener('resize', this._onResize);
         window.visualViewport?.removeEventListener('resize', this._onResize);
         document.removeEventListener('fullscreenchange', this._onResize);
         window.removeEventListener(GAME_LAYOUT_CHANGE, this._onLayoutChange);
-        document.removeEventListener('mousemove', this._onMouseMove);
-        document.removeEventListener('mousedown', this._onMouseDown);
-        document.removeEventListener('mouseup', this._onMouseUp);
+        window.removeEventListener('pointermove', this._onMouseMove);
+        this.canvas.removeEventListener('pointerdown', this._onMouseDown);
+        this.canvas.removeEventListener('lostpointercapture', this._onMouseUp);
+        window.removeEventListener('pointerup', this._onMouseUp);
+        window.removeEventListener('pointercancel', this._onMouseUp);
         this.canvas.removeEventListener('wheel', this._onWheel);
         this._mobilePointer?.destroy();
         window.removeEventListener('blur', this._onInputInterruption);
+        window.removeEventListener('pagehide', this._onInputInterruption);
         document.removeEventListener('visibilitychange', this._onVisibilityChange);
     }
 }

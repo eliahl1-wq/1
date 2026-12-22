@@ -7,12 +7,15 @@ export function PregameStakeButton({ active = false, locked = false, children, .
 
 export default function PregameStakePicker({ demo, tiers, children }) {
     return <div className="lobby-stake-selection">
-        {demo && <label className="lobby-demo-checkbox">
-            <input type="checkbox" checked={demo.checked} disabled={demo.disabled}
-                onChange={event => demo.onChange(event.target.checked)} />
-            <span>Free Demo</span>
-        </label>}
-        <div className="lobby-tier-row">{tiers}</div>
+        <div className="lobby-entry-heading">
+            <strong>Entry</strong>
+            {demo && <label className="lobby-switch lobby-demo-checkbox">
+                <input type="checkbox" checked={demo.checked} disabled={demo.disabled}
+                    onChange={event => demo.onChange(event.target.checked)} />
+                <span>Free Demo</span>
+            </label>}
+        </div>
+        <div className="lobby-tier-row" role="group" aria-label="Entry options">{tiers}</div>
         {children}
     </div>;
 }

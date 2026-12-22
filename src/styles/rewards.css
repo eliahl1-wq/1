@@ -268,6 +268,28 @@
 }
 
 .rewards-claim-card{align-items:center;text-align:center}
+.credit-estimate,.credit-history,.credit-receipt a{display:block;color:#bba5ff;font-size:.82rem;font-weight:650;line-height:1.5;overflow-wrap:anywhere}
+.credit-estimate{margin:4px 0;font-variant-numeric:tabular-nums}
+.credit-explainer,.credit-parts,.credit-dialog small{color:var(--text-2);font-size:.8rem;line-height:1.5}
+.credit-explainer{margin:-4px 0 14px}
+.credit-parts{margin-bottom:12px}
+.credit-dialog{max-height:90dvh;overflow:auto;overflow-wrap:anywhere}
+.credit-dialog code{display:block;user-select:all;color:var(--text-2);font-size:.83rem}
+.credit-details{margin:18px 0;display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:left;font-size:.82rem}
+.credit-details strong{text-align:right}
+.credit-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:22px}
+.credit-actions button,.rewards-claim-card .btn{min-height:44px}
+.rewards-claim-card .btn + .btn{margin-top:8px}
+.credit-receipt{display:block;margin-top:10px;color:var(--text-h)}
+.credit-history,.credit-receipt a{text-decoration:underline;text-underline-offset:3px}
+.credit-history{font-size:.73rem;white-space:normal}
+.credit-route-fee{display:block;margin-top:8px}
+.rewards-active-content>span.credit-estimate{color:#bba5ff;font-size:.8rem}
+.credit-dialog .credit-actions button{flex:1 1 auto}
+.credit-dialog .credit-details{font-size:.86rem}
+.credit-dialog .credit-details strong{color:var(--text-h)}
+.credit-dialog .credit-receipt{overflow-wrap:anywhere}
+.rewards-claim-chips{flex-wrap:wrap}
 .rewards-claim-card .rewards-card-head{align-self:stretch}
 .rewards-claim-amount{
     margin-top:31px;

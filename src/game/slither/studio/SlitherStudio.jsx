@@ -90,10 +90,9 @@ export default function SlitherStudio() {
                 const delta = Math.min(100, now - (lastFrameAtRef.current || now));
                 accumulatorRef.current += delta;
                 while (accumulatorRef.current >= STUDIO_TICK_MS && !simulation.finished) {
-                    simulation.step();
+                    renderer.updateState(simulation.step());
                     accumulatorRef.current -= STUDIO_TICK_MS;
                 }
-                renderer.updateState(simulation.getRenderState());
                 setElapsed(simulation.elapsedSeconds);
                 if (simulation.finished) {
                     setPlaying(false);

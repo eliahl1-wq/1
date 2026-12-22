@@ -21,3 +21,12 @@ test('Surviv mouse wheel cycles both gun slots and melee in either direction', (
     assert.equal(nextWeaponSlot(2, 100), 0);
     assert.equal(nextWeaponSlot(0, -100), 2);
 });
+
+test('Surviv skips unoccupied gun slots and keeps melee selected without guns', () => {
+    assert.equal(nextWeaponSlot(2, 100, []), 2);
+    assert.equal(nextWeaponSlot(2, -100, ['m416', null]), 0);
+    assert.equal(nextWeaponSlot(0, 100, ['m416', null]), 2);
+    assert.equal(nextWeaponSlot(2, 100, [null, 'm416']), 1);
+    assert.equal(nextWeaponSlot(1, -100, [null, 'm416']), 2);
+    assert.equal(nextWeaponSlot(0, 0, ['m416']), 0);
+});

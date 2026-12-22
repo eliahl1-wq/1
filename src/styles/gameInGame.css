@@ -330,6 +330,77 @@ body.game-session-active #root {
     line-height: 1.4;
 }
 
+.agar-br-hud {
+    position: absolute;
+    top: max(10px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    pointer-events: none;
+    white-space: nowrap;
+}
+.agar-br-stats, .agar-br-hud h2, .agar-zone-warning {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    padding: 8px 0;
+    background: rgb(18 18 24 / .9);
+    border: 1px solid var(--border-2);
+    border-radius: var(--r-lg);
+    color: var(--text-h);
+    font: 700 14px/1.2 var(--ui);
+}
+.agar-br-stats span {
+    display: grid;
+    gap: 3px;
+    padding-inline: clamp(6px, 1.4vw, 18px);
+    color: var(--text);
+    text-align: center;
+    font-size: 11px;
+}
+.agar-br-stats span + span { border-left: 1px solid var(--border-2); }
+.agar-br-stats strong { color: var(--text-h); font: 700 15px var(--mono); }
+.agar-br-hud h2, .agar-zone-warning { padding: 6px 12px; }
+.agar-zone-warning { gap: 6px; color: #ffce84; font-size: 12px; }
+@media (max-width: 520px) {
+    .agar-br-hud {
+        left: calc(92px + env(safe-area-inset-left, 0px));
+        right: max(8px, env(safe-area-inset-right, 0px));
+        transform: none;
+    }
+    .agar-br-stats { width: 100%; justify-content: space-evenly; }
+    .agar-br-stats span { font-size: 9px; }
+    .agar-br-stats strong { font-size: 11px; }
+    .agar-br-hud ~ .game-logo-wrap { display: none !important; }
+    .game-viewport .agar-br-hud ~ .arena-leaderboard { top: max(62px, env(safe-area-inset-top) + 52px); }
+    .game-viewport .agar-br-hud:has(h2, .agar-zone-warning) ~ .arena-leaderboard {
+        top: max(100px, env(safe-area-inset-top) + 90px);
+    }
+}
+.game-controls-hint.agar-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    max-width: min(390px, 42vw);
+    padding: 6px 10px;
+    background: rgb(18 18 24 / .84);
+    border: 1px solid var(--border-2);
+    border-radius: var(--r-lg);
+    font: 600 11px/1.5 var(--ui);
+    color: var(--text);
+}
+.agar-controls span { white-space: nowrap; }
+.agar-controls kbd {
+    padding: 1px 4px;
+    color: var(--text-h);
+    background: var(--control-hover);
+    border-radius: var(--r-sm);
+    font: 600 10px var(--mono);
+}
+
 /* On-screen action buttons (boost / split) */
 
 .game-mobile-controls {
@@ -3788,12 +3859,12 @@ body.game-session-active #root {
     position: absolute;
     left: 18px;
     bottom: 3px;
-    width: 94px;
+    width: 74px;
     overflow: hidden;
     color: rgba(226, 232, 230, 0.74);
-    font-family: "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
-    font-size: 0.6rem;
-    font-weight: 900;
+    font-family: var(--ui);
+    font-size: 10px;
+    font-weight: 700;
     line-height: 1;
     text-align: center;
     text-overflow: ellipsis;
@@ -3830,18 +3901,23 @@ body.game-session-active #root {
     min-width: 25px;
     padding: 0;
     background: transparent;
-    color: rgba(230, 236, 234, 0.7) !important;
-    font-size: 0.52rem;
+    color: var(--surviv-hud-muted);
+    font: 700 11px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
     text-align: right;
     text-shadow: 0 1px 1px rgba(0, 0, 0, 0.85);
 }
 
 .surviv-game-page .surviv-weapons-hotbar .surviv-weapon-stack .active-slot .hotbar-slot-ammo {
-    color: rgba(250, 252, 251, 0.94) !important;
+    color: var(--surviv-hud-text);
 }
 
-.surviv-game-page .surviv-weapons-hotbar .hotbar-slot-ammo.reloading {
-    color: rgba(245, 222, 151, 0.9) !important;
+.surviv-game-page .surviv-weapons-hotbar .surviv-weapon-stack .hotbar-slot-ammo:is(.is-low,.reloading) {
+    color: #ffda84;
+}
+
+.surviv-game-page .surviv-weapons-hotbar .surviv-weapon-stack .hotbar-slot-ammo.is-empty {
+    color: #ff9a94;
 }
 
 .surviv-game-page .surviv-weapons-hotbar .hotbar-reload-sweep {
@@ -4042,7 +4118,7 @@ body.game-session-active #root {
 @media (pointer: coarse), (max-width: 900px) and (max-height: 560px) {
     .game-viewport--mobile.surviv-game-page .surviv-hud-status-bars {
         top: max(8px, calc(env(safe-area-inset-top, 0px) + 5px));
-        left: max(9px, calc(env(safe-area-inset-left, 0px) + 5px));
+        left: max(92px, calc(env(safe-area-inset-left, 0px) + 5px));
         bottom: auto;
         width: 106px;
         padding: 5px 7px;
@@ -4075,7 +4151,7 @@ body.game-session-active #root {
     .game-viewport--mobile.surviv-game-page .surviv-weapons-hotbar .surviv-weapon-stack .hotbar-slot {
         width: 106px;
         min-width: 106px;
-        height: 42px;
+        height: 44px;
         padding: 1px 25px 10px 12px;
     }
 
@@ -4084,9 +4160,13 @@ body.game-session-active #root {
     }
 
     .game-viewport--mobile.surviv-game-page .surviv-weapons-hotbar .surviv-weapon-stack .hotbar-slot-name-compact {
-        left: 12px;
-        width: 66px;
-        font-size: 0.4rem;
+        left: 4px;
+        width: 53px;
+        font-size: 9px;
+    }
+
+    .game-viewport--mobile.surviv-game-page .surviv-weapons-hotbar .surviv-weapon-stack .hotbar-slot-ammo {
+        font-size: 9px;
     }
 
     .game-viewport--mobile.surviv-game-page .surviv-weapons-hotbar .surviv-utility-stack {

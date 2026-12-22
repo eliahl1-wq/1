@@ -4,7 +4,8 @@ import { SurvivRenderer } from '../src/game/surviv/SurvivRenderer.js';
 import { createPrimaryFireInput, listenForInputInterruption } from '../src/game/surviv/inputLifecycle.js';
 import { applySurvivFireInput, broadcastSurvivState, createSurvivPlayer,
     equipSurvivWeaponSlot, generateSurvivMap, processSurvivRoom,
-    spawnSurvivAirdrop, toggleSurvivDoor, beginSurvivReload, cancelSurvivAction } from '../../phantom-game-server/surviv-engine.js';
+    spawnSurvivAirdrop, toggleSurvivDoor, beginSurvivReload, cancelSurvivAction, fundSurvivEntry, WEAPONS } from '../../backend/surviv-engine.js';
+import { SURVIV_STANDARD_FIREARM_IDS } from '../../backend/surviv-weapons.js';
 
 if (!import.meta.env.DEV) throw new Error('Local playtest requires the development server.');
 const canvas = document.querySelector('#game');
@@ -103,4 +104,7 @@ window.addEventListener('pagehide', () => { clearInterval(interval); removeInter
 
 // Read the already-running instance: dynamically importing this Vite HTML entry
 // can create a second module instance under a different URL and reset the canvas.
-window.__survivPlaytest = { renderer, reset, get room() { return room; }, get me() { return me; } };
+window.__survivPlaytest = {
+    renderer, reset, get room() { return room; }, get me() { return me; },
+    engine: { equipSurvivWeaponSlot, fundSurvivEntry, WEAPONS, SURVIV_STANDARD_FIREARM_IDS },
+};

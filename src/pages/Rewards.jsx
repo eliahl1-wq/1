@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import AppTopbar from '../components/AppTopbar';
 import Background from '../components/Background';
 import AffiliateRewardsPanel from '../components/AffiliateRewardsPanel';
+import { CreditEstimate, CreditReceipt, CreditReview, tokenAmount, usd, useCreditEstimates } from '../components/RewardCredits';
 import { API_URL } from '../utils/apiBase';
 import { hasUnlockedFreeTicket } from '../utils/freeTicket';
 import '../styles/rewards.css';
@@ -21,6 +22,9 @@ export default function Rewards() {
     const [affiliateData, setAffiliateData] = useState(null);
     const [activeView, setActiveView] = useState(() => window.location.hash === '#affiliate-rewards' ? 'affiliate' : 'game');
     const claimLockRef = useRef(false);
+    const credits = !!user?.rewardCreditPayouts;
+    const [estimates, refreshEstimates] = useCreditEstimates(user, activeView === 'game');
+    const creditSuccess = claim => ({ type: 'success', message: usd(claim.amountUsd) + ' reward claimed successfully.', claim });
     const solPrice = Number(user?.solPrice) || 0;
     const isSolView = balanceCurrency === 'SOL' && solPrice > 0;
     const rewardMoney = (value, prefix = '') => {
@@ -71,19 +75,21 @@ export default function Rewards() {
     }, [user]);
 
     useEffect(() => {
-        if (!user?.rewardClaimInProgress) return undefined;
+        if (!user?.rewardClaimInProgress || claimLockRef.current) return undefined;
         let cancelled = false;
-        setClaimStatus({ type: 'loading', message: 'Waiting for blockchain confirmation…' });
+        setClaimStatus({ type: 'loading', waiting: true, message: 'Waiting for blockchain confirmation…' });
         const poll = async () => {
             try {
-                const res = await fetch(`${API_URL}/api/user/reward-claim-status`, {
+                const id = user.activeRewardClaimId;
+                const res = await fetch(`${API_URL}/api/user/reward-claim-status` + (id ? '?id=' + encodeURIComponent(id) : ''), {
                     headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
                 });
                 const data = await res.json();
                 if (cancelled) return;
                 if (data.claim?.status === 'confirmed') {
                     await refreshUser();
-                    setClaimStatus({ type: 'success', message: `Successfully claimed ${rewardMoney(data.claim.amountUsd)}!` });
+                    setClaimStatus(data.claim.payoutAsset === 'ARC' ? creditSuccess(data.claim)
+                        : { type: 'success', message: `Successfully claimed ${rewardMoney(data.claim.amountUsd)}!` });
                 } else if (data.claim?.status === 'failed') {
                     await refreshUser();
                     setClaimStatus({ type: 'error', message: data.claim.error || 'Reward claim failed.' });
@@ -95,7 +101,7 @@ export default function Rewards() {
         poll();
         const id = setInterval(poll, 3000);
         return () => { cancelled = true; clearInterval(id); };
-    }, [user?.rewardClaimInProgress, refreshUser]);
+    }, [user?.rewardClaimInProgress, user?.activeRewardClaimId, refreshUser]);
 
     useEffect(() => {
         if (!user?.tournamentRewardClaimInProgress) return undefined;
@@ -162,6 +168,9 @@ export default function Rewards() {
         ? permanentBalance + (isCompleted ? promoBalance : 0)
         : 0);
     const canClaim = claimableBalance > 0;
+    const eligibleUsd = user.rewardsDisabled ? 0 : permanentBalance + (isCompleted ? promoBalance : 0);
+    const estimate = estimates?.estimates?.available;
+    const currentEstimate = estimate && Math.abs(eligibleUsd - estimate.usd) < .000001 ? estimate : null;
     const tournamentBalance = Number(user.tournamentRewardsBalance) || 0;
     const affiliateMetrics = affiliateData?.metrics || {};
     const affiliatePending = Number(affiliateMetrics.pendingCommissionUsd) || 0;
@@ -200,44 +209,51 @@ export default function Rewards() {
     const normal5Progress = Math.min(req5, user.completedFiveDollarNormalGames ?? 0);
     const normal10Progress = Math.min(req10, user.completedTenDollarNormalGames ?? 0);
 
-    const waitForClaim = async () => {
+    const waitForClaim = async id => {
         for (let attempt = 0; attempt < 40; attempt += 1) {
             await new Promise(resolve => setTimeout(resolve, 3000));
-            const res = await fetch(`${API_URL}/api/user/reward-claim-status`, {
+            const res = await fetch(`${API_URL}/api/user/reward-claim-status` + (id ? '?id=' + encodeURIComponent(id) : ''), {
                 headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
             });
             const data = await res.json();
             if (data.claim?.status === 'confirmed') {
                 await refreshUser();
-                setClaimStatus({ type: 'success', message: `Successfully claimed ${rewardMoney(data.claim.amountUsd)}!` });
+                setClaimStatus(data.claim.payoutAsset === 'ARC' ? creditSuccess(data.claim)
+                    : { type: 'success', message: `Successfully claimed ${rewardMoney(data.claim.amountUsd)}!` });
                 return;
             }
             if (data.claim?.status === 'failed') throw new Error(data.claim.error || 'Reward claim failed.');
         }
-        throw new Error('Claim is still processing. It is safe to close this page and check again later.');
+        await refreshUser();
+        setClaimStatus({ type: 'pending', message: 'Verification is still in progress. You can close this page and check Activity later.' });
     };
 
-    const handleClaim = async () => {
+    const handleClaim = async (source = 'standard', preview) => {
         if (claimLockRef.current || claimStatus?.type === 'loading' || !canClaim) return;
         claimLockRef.current = true;
-        setClaimStatus({ type: 'loading', message: 'Reserving and processing your claim… Please wait.' });
+        const converting = source === 'credits';
+        setClaimStatus({ type: 'loading', message: converting ? 'Converting to Arenifi Credits…' : 'Processing reward…' });
         try {
             const res = await fetch(`${API_URL}/api/user/claim-rewards`, {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+                headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ source, preview }),
             });
             const data = await res.json();
             if (res.status === 202 && data.processing) {
-                setClaimStatus({ type: 'loading', message: 'Payment submitted. Waiting for blockchain confirmation…' });
-                await waitForClaim();
+                setClaimStatus({ type: 'loading', waiting: true, message: 'Confirming transaction…' });
+                await waitForClaim(data.claim?.id);
                 return;
             }
-            if (!res.ok || !data.success) throw new Error(data.error || 'Failed to claim rewards.');
+            if (!res.ok || !data.success) throw new Error(data.error || data.claim?.error || 'Failed to claim rewards.');
             await refreshUser();
-            setClaimStatus({ type: 'success', message: `Successfully claimed ${rewardMoney(data.amount)}!` });
+            setClaimStatus(converting ? creditSuccess(data.claim) : { type: 'success', message: `Successfully claimed ${rewardMoney(data.amount)}!` });
         } catch (err) {
-            setClaimStatus({ type: 'error', message: err.message || 'Error claiming rewards. Try again later.' });
+            await refreshUser().catch(() => {});
+            setClaimStatus(err instanceof TypeError ? { type: 'pending', message: 'Connection interrupted. Check Activity before trying again.' }
+                : { type: 'error', message: err.message || 'Unable to claim rewards.' });
         } finally {
+            if (converting) refreshEstimates();
             claimLockRef.current = false;
         }
     };
@@ -285,7 +301,8 @@ export default function Rewards() {
             return { title: 'Free ticket unlocked', type: 'Completed', value: '1 ticket', tone: 'purple' };
         }
         if (tx.meta?.event === 'sponsored_rewards_claim') {
-            return { title: 'Game rewards claimed', type: 'Claim', value: rewardMoney(tx.meta.amountUsd, '-'), tone: 'green' };
+            return { title: 'Game rewards claimed', type: 'Claim', value: tx.meta.payoutAsset === 'ARC'
+                ? '-' + usd(tx.meta.amountUsd) : rewardMoney(tx.meta.amountUsd, '-'), tone: 'green' };
         }
         if (tx.meta?.isRentExemptFallback) {
             const amount = (Number(tx.amount) || 0) * Number(tx.meta.solPrice || 64);
@@ -335,8 +352,9 @@ export default function Rewards() {
                             <div><span>Earned</span><strong className="mono">{rewardMoney(totalClaimedAllTime)}</strong></div>
                         </div>
                         <div className="rewards-overview-progress-head">
-                            <strong>Next reward {nextRewardLabel}</strong>
+                            <strong>Next reward {credits ? usd(permanentCycleReward) : nextRewardLabel}</strong>
                         </div>
+                        {credits && <CreditEstimate quote={estimates?.estimates?.next} loading={!estimates} />}
                         <div className="rewards-overview-track" role="progressbar" aria-label="Next game reward" aria-valuemin="0" aria-valuemax={permanentCycleVolume} aria-valuenow={permanentProgress}>
                             <div style={{ width: `${Math.min(100, permanentProgressPct)}%` }} />
                         </div>
@@ -348,18 +366,32 @@ export default function Rewards() {
 
                     <section className="rewards-block">
                         <h2>Claim</h2>
+                        {credits && <p className="credit-explainer">Rewards are paid out in Arenifi Credits at the current exchange rate when claimed.</p>}
                         <div className="rewards-claim-grid">
                             <article className="rewards-dashboard-card rewards-claim-card">
                                 <div className="rewards-card-head"><span>Game rewards</span><span className="rewards-status-dot" /></div>
-                                <div className="rewards-claim-amount mono">{rewardMoney(claimableBalance)}</div>
+                                <div className="rewards-claim-amount mono">{credits ? usd(eligibleUsd) : rewardMoney(claimableBalance)}</div>
+                                {credits && eligibleUsd > 0 && <CreditEstimate quote={currentEstimate} loading={!estimates} />}
                                 <span className="rewards-claim-caption">Available</span>
                                 <div className="rewards-claim-chips">
                                     <span>Game <b className="mono">{rewardMoney(starterOwedBalance + permanentBalance + permanentProgressReward)}</b></span>
                                     <span>Retained <b className="mono">{rewardMoney(rentFallbackBalance)}</b></span>
                                 </div>
-                                <button type="button" className="btn btn-primary rewards-full-button" onClick={handleClaim} disabled={!canClaim || claimStatus?.type === 'loading' || user.rewardClaimInProgress}>
-                                    {user.rewardClaimInProgress || claimStatus?.type === 'loading' ? 'CLAIMING…' : canClaim ? `CLAIM ${rewardMoney(claimableBalance)}` : 'NOTHING TO CLAIM'}
+                                {credits && permanentBalance > 0 && isCompleted && promoBalance > 0 && <div className="credit-parts">
+                                    Starter {usd(promoBalance)} <CreditEstimate quote={estimates?.estimates?.starter} />
+                                    Gameplay {usd(permanentBalance)} <CreditEstimate quote={estimates?.estimates?.permanent} />
+                                </div>}
+                                {credits && eligibleUsd > 0 && estimates && !currentEstimate && !user.rewardClaimInProgress &&
+                                    <button type="button" className="rewards-card-link" onClick={refreshEstimates}>Refresh estimate</button>}
+                                <button type="button" className="btn btn-primary rewards-full-button"
+                                    onClick={() => credits ? setClaimStatus({ type: 'review', snapshot: estimates }) : handleClaim()}
+                                    disabled={(credits ? !currentEstimate || !estimates?.preview : !canClaim) || claimStatus?.type === 'loading' || user.rewardClaimInProgress}>
+                                    {user.rewardClaimInProgress || claimStatus?.type === 'loading' ? 'CLAIMING…' : credits ? 'Claim reward' : canClaim ? `CLAIM ${rewardMoney(claimableBalance)}` : 'NOTHING TO CLAIM'}
                                 </button>
+                                {credits && rentFallbackBalance > 0 && <button type="button" className="btn rewards-full-button"
+                                    onClick={() => handleClaim('retained')} disabled={!!claimStatus || user.rewardClaimInProgress}>
+                                    Claim retained {usd(rentFallbackBalance)} in SOL
+                                </button>}
                             </article>
 
                             <article className="rewards-dashboard-card rewards-active-card">
@@ -384,7 +416,8 @@ export default function Rewards() {
                                 ) : user.freeTicketUsed && !isCompleted && !user.rewardsDisabled ? (
                                     <div className="rewards-active-content rewards-starter-content">
                                         <strong>Starter reward</strong>
-                                        <span>Next reward: {rewardMoney(promoBalance)}</span>
+                                        <span>Next reward {credits ? usd(promoBalance) : rewardMoney(promoBalance)}</span>
+                                        {credits && promoBalance > 0 && <CreditEstimate quote={estimates?.estimates?.starter} loading={!estimates} />}
                                         <div className="rewards-mini-task">
                                             <div><span>{req5} × $5 games</span><b>{normal5Progress}/{req5}</b></div>
                                             <i><em style={{ width: `${(normal5Progress / req5) * 100}%` }} /></i>
@@ -433,7 +466,9 @@ export default function Rewards() {
                                 const item = activityDisplay(tx);
                                 return (
                                     <div className="rewards-activity-row" key={tx._id}>
-                                        <strong>{item.title}</strong>
+                                        <strong>{item.title}{tx.meta?.payoutAsset === 'ARC' && <a className="credit-history"
+                                            href={'https://solscan.io/tx/' + tx.meta.signature} target="_blank" rel="noopener noreferrer">
+                                            {tokenAmount(tx.meta.received, tx.meta.decimals, true)} Credits ↗</a>}</strong>
                                         <span><b className={`rewards-type-pill is-${item.tone}`}>{item.type}</b></span>
                                         <time>{new Date(tx.createdAt || Date.now()).toLocaleDateString()}</time>
                                         <em className={`is-${item.tone}`}>{item.value}</em>
@@ -455,10 +490,16 @@ export default function Rewards() {
                         background: 'rgba(0,0,0,0.85)', display: 'flex', justifyContent: 'center', alignItems: 'center',
                         zIndex: 9999, padding: '20px', backdropFilter: 'blur(8px)'
                     }}>
-                        <div className="panel" style={{
+                        <div className="panel credit-dialog" role="dialog" aria-modal="true" aria-label="Reward claim" style={{
                             maxWidth: '400px', width: '100%', padding: '30px', textAlign: 'center',
                             border: claimStatus.type === 'error' ? '1px solid rgba(239, 68, 68, 0.4)' : claimStatus.type === 'success' ? '1px solid rgba(34, 197, 94, 0.4)' : '1px solid var(--border)'
                         }}>
+                            {claimStatus.type === 'review' ? <CreditReview snapshot={claimStatus.snapshot}
+                                onCancel={() => setClaimStatus(null)}
+                                onConfirm={expired => {
+                                    if (expired) { setClaimStatus(null); refreshEstimates(); }
+                                    else handleClaim('credits', claimStatus.snapshot.preview);
+                                }} /> : <>
                             <div style={{ marginBottom: '20px' }}>
                                 {claimStatus.type === 'loading' && <div className="spinner" style={{ margin: '0 auto' }} />}
                                 {claimStatus.type === 'success' && (
@@ -477,13 +518,18 @@ export default function Rewards() {
                             </div>
 
                             <h3 style={{ margin: '0 0 10px', color: 'var(--text-h)', fontSize: '1.25rem', fontWeight: '700' }}>
-                                {claimStatus.type === 'loading' ? 'Claiming Rewards' : claimStatus.type === 'success' ? 'Success!' : 'Failed'}
+                                {claimStatus.type === 'loading' ? 'Claiming Rewards' : claimStatus.type === 'pending' ? 'Pending' : claimStatus.type === 'success' ? 'Success!' : 'Failed'}
                             </h3>
 
                             <p style={{ margin: '0 0 24px', color: 'var(--text-2)', fontSize: '0.95rem', lineHeight: '1.5' }}>
                                 {claimStatus.message}
+                                {claimStatus.claim && <CreditReceipt claim={claimStatus.claim} />}
                             </p>
 
+                            {claimStatus.waiting && <button type="button" className="btn" onClick={() => {
+                                setClaimStatus(null);
+                                refreshUser();
+                            }}>Check later in Activity</button>}
                             {claimStatus.type !== 'loading' && (
                                 <button
                                     className="btn btn-green"
@@ -493,6 +539,7 @@ export default function Rewards() {
                                     Dismiss
                                 </button>
                             )}
+                            </>}
                         </div>
                     </div>
                 )}

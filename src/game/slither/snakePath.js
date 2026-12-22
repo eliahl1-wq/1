@@ -96,7 +96,7 @@ function recordHeadOnPath(path, headX, headY, minDist) {
     }
 }
 
-function syncSegmentCount(state, targetCount, spacing, refHead, angle = 0) {
+function syncSegmentCount(state, targetCount, refHead) {
     const segments = state.segments;
     while (segments.length < targetCount) {
         const tail = segments[segments.length - 1] || refHead;
@@ -239,7 +239,7 @@ export function fitSpineToArcLength(segments, targetArc, maxExtension = 0) {
     if (Math.abs(currentArc - targetArc) < 0.08) return segments;
 
     if (currentArc > targetArc) {
-        const out = [{ x: segments[0].x, y: segments[0].y }];
+        const out = [segments[0]];
         let remain = targetArc;
         for (let i = 1; i < segments.length && remain > 1e-4; i++) {
             const ax = segments[i - 1].x;
@@ -248,7 +248,7 @@ export function fitSpineToArcLength(segments, targetArc, maxExtension = 0) {
             const by = segments[i].y;
             const edge = dist(ax, ay, bx, by);
             if (edge <= remain + 1e-4) {
-                out.push({ x: bx, y: by });
+                out.push(segments[i]);
                 remain -= edge;
             } else if (edge > 1e-6) {
                 const t = remain / edge;
@@ -313,7 +313,9 @@ export function densifySpine(spine, maxEdgeLen) {
     }
     if (!needsSubdivision) return spine;
 
-    const out = [{ x: spine[0].x, y: spine[0].y }];
+    // Both draw passes only read the spine. Reuse the original endpoints and
+    // allocate just the new samples between them.
+    const out = [spine[0]];
     for (let i = 1; i < spine.length; i++) {
         const p1 = spine[i - 1];
         const p2 = spine[i];
@@ -322,7 +324,7 @@ export function densifySpine(spine, maxEdgeLen) {
 
         const edge = dist(p1.x, p1.y, p2.x, p2.y);
         const steps = Math.max(1, Math.ceil(edge / maxEdgeLen));
-        for (let s = 1; s <= steps; s++) {
+        for (let s = 1; s < steps; s++) {
             const t = s / steps;
             const t2 = t * t;
             const t3 = t2 * t;
@@ -341,6 +343,7 @@ export function densifySpine(spine, maxEdgeLen) {
             );
             out.push({ x, y });
         }
+        out.push(p2);
     }
     return out;
 }
@@ -412,38 +415,35 @@ function lerpAngle(a, b, t) {
     return a + da * t;
 }
 
-function copySpineSnapshot(segments, maxPoints) {
-    const n = Math.min(segments.length, maxPoints);
-    const out = new Array(n);
-    for (let i = 0; i < n; i++) {
-        out[i] = { x: segments[i].x, y: segments[i].y };
+/** Sample two confirmed spines into reusable display points. */
+export function interpolateSnakeBody(state, from, to, mix, dt) {
+    const a = from.segments;
+    const b = to.segments;
+    const count = to.sct || b.length;
+    stepVisualGrowth(state, { segmentCount: count, fam: to.fam }, dt);
+    syncSegmentCount(state, b.length, b[0]);
+    // A long snake can change network sampling density as it grows. Match
+    // points by distance along the body to avoid pulling bends toward the tail.
+    const remap = a.length !== b.length && (from.sct > a.length || count > b.length);
+    const scale = remap
+        ? (a.length - 1) / Math.max(1, (from.sct || a.length) - 1) * (count - 1) / Math.max(1, b.length - 1)
+        : 1;
+    for (let i = 0; i < b.length; i++) {
+        const pos = Math.min(i * scale, a.length - 1);
+        const index = Math.floor(pos);
+        let { x, y } = a[index];
+        if (pos > index) {
+            const next = a[index + 1];
+            x += (next.x - x) * (pos - index);
+            y += (next.y - y) * (pos - index);
+        }
+        state.segments[i].x = x + (b[i].x - x) * mix;
+        state.segments[i].y = y + (b[i].y - y) * mix;
     }
-    return out;
+    state.angle = lerpAngle(from.angle ?? 0, to.angle ?? 0, mix);
 }
 
-function spinePointAt(snap, idx) {
-    const n = snap.length;
-    if (n === 0) return { x: 0, y: 0 };
-    return snap[Math.min(idx, n - 1)];
-}
-
-/** Reset snapshot interpolation after teleport / respawn. */
-export function resetSnakeBodyTick(state) {
-    delete state._snapA;
-    delete state._snapB;
-    delete state._snapAT;
-    delete state._snapBT;
-    delete state._snapAAngle;
-    delete state._snapBAngle;
-    delete state._tickMs;
-    delete state._lastSnapKey;
-    delete state._segmentVel;
-}
-
-/**
- * Interpolate between the previous and current server spine snapshots.
- * Avoids backward head jumps and path re-simulation fighting server data.
- */
+/** Damped follow for fixed-step renders without live snapshot timing. */
 export function stepSnakeBody(state, meta, serverSegments, serverAngle, dt, nowMs = performance.now(), options = {}) {
     const spineLen = serverSegments?.length || 0;
     if (spineLen === 0 || !serverSegments[0]) return;
@@ -454,7 +454,7 @@ export function stepSnakeBody(state, meta, serverSegments, serverAngle, dt, nowM
     if (!state.segments[0]) {
         state.segments[0] = { x: serverHead.x, y: serverHead.y };
     }
-    syncSegmentCount(state, spineLen, 1, serverHead, serverAngle ?? state.angle ?? 0);
+    syncSegmentCount(state, spineLen, serverHead);
 
     // Follow the newest spine continuously at display rate. A critically
     // damped follow preserves velocity across server updates, so bends do not

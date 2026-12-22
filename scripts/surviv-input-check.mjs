@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const playtest = (process.env.SURVIV_PLAYTEST_ORIGIN || 'http://127.0.0.1:5174') + '/surviv-playtest.html';
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE
     ? { executablePath: process.env.CHROME_EXECUTABLE } : {}) });
 try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto('http://127.0.0.1:5174/surviv-playtest.html');
+    await page.goto(playtest);
     await page.locator('#status').filter({ hasText: 'simulation' }).waitFor();
     const shooting = () => page.evaluate(() => window.__survivPlaytest.renderer.getInputPayload().shooting);
     await page.mouse.move(1100, 600); await page.mouse.down();
@@ -28,7 +29,7 @@ try {
     // Mount the actual mobile component in a touch browser, with no accounts.
     const mobile = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
     mobile.on('pageerror', error => errors.push(error.message));
-    await mobile.goto('http://127.0.0.1:5174/surviv-playtest.html');
+    await mobile.goto(playtest);
     await mobile.locator('#status').filter({ hasText: 'simulation' }).waitFor();
     await mobile.evaluate(async () => {
         const reactModule = await import('/node_modules/.vite/deps/react.js');
@@ -53,8 +54,14 @@ try {
     const stick = mobile.getByRole('application', { name: 'Move', exact: true });
     await stick.waitFor();
     const bounds = await stick.boundingBox();
-    await mobile.mouse.move(bounds.x + bounds.width * .85, bounds.y + bounds.height * .5);
-    await mobile.mouse.down();
+    async function dragStick() {
+        const y = bounds.y + bounds.height * .5;
+        await mobile.mouse.move(bounds.x + bounds.width * .5, y);
+        await mobile.mouse.down();
+        assert.deepEqual(await mobile.evaluate(() => window.inputSamples.move.at(-1)), [0, 0, 0], 'floating stick starts neutral');
+        await mobile.mouse.move(bounds.x + bounds.width * .85, y);
+    }
+    await dragStick();
     assert.ok(await mobile.evaluate(() => Math.hypot(...window.inputSamples.move.at(-1).slice(0, 2)) > .1));
     await mobile.evaluate(() => window.dispatchEvent(new Event('orientationchange')));
     assert.deepEqual(await mobile.evaluate(() => window.inputSamples.move.at(-1)), [0, 0, 0]);
@@ -69,8 +76,7 @@ try {
     await mobile.evaluate(() => window.renderControls());
     assert.equal(await mobile.getByRole('button', { name: 'Reload weapon', exact: true }).isDisabled(), true);
     assert.equal(await mobile.getByRole('button', { name: 'Use medkit', exact: true }).isDisabled(), true);
-    await mobile.mouse.move(bounds.x + bounds.width * .85, bounds.y + bounds.height * .5);
-    await mobile.mouse.down();
+    await dragStick();
     assert.ok(await mobile.evaluate(() => window.inputSamples.move.at(-1)[2] > .1), 'stick can be reacquired after interruption');
     await mobile.mouse.up();
     assert.deepEqual(errors, []);
